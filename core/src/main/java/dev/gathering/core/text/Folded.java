@@ -20,8 +20,9 @@ public final class Folded {
             return "";
         }
         String lower = text.toLowerCase(Locale.ROOT);
-        // Nearly every name is plain, and a search asks this of every card in a collection.
-        if (lower.chars().allMatch(letter -> letter < 0x80)) {
+        // Nearly everything is plain but for the dash every creature's type line has in it, and a
+        // search asks this of every card in a collection.
+        if (lower.chars().allMatch(letter -> letter < 0x80 || letter >= 0x2010 && letter <= 0x2027)) {
             return lower;
         }
         StringBuilder plain = new StringBuilder(lower.length());

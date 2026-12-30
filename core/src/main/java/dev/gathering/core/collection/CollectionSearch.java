@@ -167,7 +167,7 @@ public final class CollectionSearch {
         if (!isColors(about, asked.colors())) {
             return false;
         }
-        return CardSearch.matches(about, row.count(), terms);
+        return CardSearch.matches(about, row.count(), row.card().foil(), terms);
     }
 
     // ------------------------------------------------------------- the rules
