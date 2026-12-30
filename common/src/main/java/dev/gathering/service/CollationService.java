@@ -135,7 +135,9 @@ public final class CollationService implements AutoCloseable {
      * about what comes out of a product: that is {@link #catalogFor}, read when somebody
      * actually opens one.
      * <p>Never fails the future: a list that could not be fetched comes back empty and says so
-     * in the log, the same way a set with no file does.
+     * in the log, the same way a set with no file does. An empty answer is not kept, though: it is
+     * what a server whose network was down for its first minute got, and keeping it left that server
+     * with nothing to find and nothing to buy until somebody restarted it.
      */
     public CompletableFuture<Map<String, MtgjsonProducts.Reading>> everySetsProducts() {
         CompletableFuture<Map<String, MtgjsonProducts.Reading>> known = everySet;
@@ -143,26 +145,43 @@ public final class CollationService implements AutoCloseable {
             return known;
         }
         synchronized (this) {
-            if (everySet == null) {
-                everySet = CompletableFuture.supplyAsync(() -> {
-                    try {
-                        JsonObject list = feed.setList().orElse(null);
-                        if (list == null) {
-                            LOGGER.warn("MTGJSON has no list of sets, so this server knows of "
-                                    + "no sealed product beyond the sets it reads in full");
-                            return Map.<String, MtgjsonProducts.Reading>of();
-                        }
-                        return MtgjsonProducts.readSetList(list);
-                    } catch (IOException | RuntimeException
-                            | dev.gathering.core.booster.BoosterCodecException couldNotRead) {
-                        LOGGER.warn("Could not read the list of every set, so this server knows "
-                                + "of no sealed product beyond the sets it reads in full: {}",
-                                couldNotRead.getMessage());
-                        return Map.<String, MtgjsonProducts.Reading>of();
-                    }
-                }, executor);
+            if (everySet != null) {
+                return everySet;
             }
-            return everySet;
+            CompletableFuture<Map<String, MtgjsonProducts.Reading>> asking =
+                    CompletableFuture.supplyAsync(this::readEverySet, executor);
+            everySet = asking;
+            asking.whenComplete((read, failure) -> {
+                if (failure != null || read.isEmpty()) {
+                    forgetEverySet(asking);
+                }
+            });
+            return asking;
+        }
+    }
+
+    private Map<String, MtgjsonProducts.Reading> readEverySet() {
+        try {
+            JsonObject list = feed.setList().orElse(null);
+            if (list == null) {
+                LOGGER.warn("MTGJSON has no list of sets, so this server knows of "
+                        + "no sealed product beyond the sets it reads in full");
+                return Map.of();
+            }
+            return MtgjsonProducts.readSetList(list);
+        } catch (IOException | RuntimeException
+                | dev.gathering.core.booster.BoosterCodecException couldNotRead) {
+            LOGGER.warn("Could not read the list of every set, so this server knows "
+                    + "of no sealed product beyond the sets it reads in full: {}",
+                    couldNotRead.getMessage());
+            return Map.of();
+        }
+    }
+
+    /** Drops an answer that turned out to be no answer, so whoever asks next asks again. */
+    private synchronized void forgetEverySet(CompletableFuture<Map<String, MtgjsonProducts.Reading>> which) {
+        if (everySet == which) {
+            everySet = null;
         }
     }
 

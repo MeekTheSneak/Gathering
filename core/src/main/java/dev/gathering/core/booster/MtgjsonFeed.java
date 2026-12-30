@@ -251,6 +251,9 @@ public final class MtgjsonFeed {
 
     /**
      * One set's file, from the cache if it is there and recent, otherwise from MTGJSON.
+     * <p>And from the cache whatever its age if MTGJSON cannot be reached. A file a week old says
+     * the same thing as this week's in all but a corrected line or two, and refusing it because the
+     * network was down left a server that had every file it needed with nothing to sell.
      *
      * @return empty if MTGJSON has no file for that set, which is an answer rather than a
      *         failure - not every set code is a set with a file
@@ -274,6 +277,22 @@ public final class MtgjsonFeed {
 
     private Optional<JsonObject> file(String code) throws IOException {
         Path cached = cacheRoot.resolve(code + ".json");
+        try {
+            return freshFile(cached, code);
+        } catch (IOException couldNotFetch) {
+            if (!Files.isRegularFile(cached)) {
+                throw couldNotFetch;
+            }
+            try {
+                return Optional.of(parse(Files.readString(cached, StandardCharsets.UTF_8), code));
+            } catch (IOException unreadable) {
+                couldNotFetch.addSuppressed(unreadable);
+                throw couldNotFetch;
+            }
+        }
+    }
+
+    private Optional<JsonObject> freshFile(Path cached, String code) throws IOException {
         if (isFresh(cached, code)) {
             synchronized (recentlyParsed) {
                 JsonObject parsed = recentlyParsed.get(code);

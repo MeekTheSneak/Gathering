@@ -31,10 +31,9 @@ public final class DraftActions {
 
     /**
      * Shows this player the pack in front of them, or says why there is none.
-     * <p>Also the second chance at handing the pools out. A pod can only finish when every
-     * drafter has declared, so everybody was online moments before - but somebody who logs
-     * out in the gap between their own last pick and the last one in the pod would otherwise
-     * leave the pod holding pools nothing ever offered again.
+     * <p>Also the second chance at handing the pools out, for a pod that finished and was saved
+     * before it could: a server stopped between the last pick and the giving, or a world last
+     * played when a finished pod still waited for every drafter to be online at once.
      */
     public static void openFor(ServerPlayer player, BlockPos tableOrigin) {
         ServerLevel level = player.serverLevel();
@@ -53,7 +52,7 @@ public final class DraftActions {
             player.sendSystemMessage(Component.translatable("message.gathering.draft_not_yours"));
             return;
         }
-        DraftBroadcast.sendTo(player, tableOrigin, pod, mine, true);
+        DraftBroadcast.sendTo(level, player, tableOrigin, pod, mine, true);
     }
 
     /**
@@ -92,7 +91,7 @@ public final class DraftActions {
             // Only a drafter: somebody not in the pod has no pack to be shown, and a view built
             // for no place in the ring threw, out of this handler, on the server thread.
             if (mine != null) {
-                DraftBroadcast.sendTo(player, tableOrigin, pod, mine, false);
+                DraftBroadcast.sendTo(level, player, tableOrigin, pod, mine, false);
             }
             return;
         }
@@ -134,12 +133,6 @@ public final class DraftActions {
         // drafted was every card in it twice. An event's pools came out of packs that were used
         // up, and are the players' own.
         boolean fromACube = record == null;
-        if (!everybodyIsHere(level, pod)) {
-            // Somebody left between their own last pick and the last one in the pod. Their
-            // pool is still in it, and the pod is saved with the world - so nothing is handed
-            // out until everybody can take theirs, and opening the table tries again.
-            return;
-        }
         // Struck off before a single card is made, not after the last one. The pod is block-entity
         // state saved with the world, and "finished, pools still in it" is exactly the state opening
         // the table re-enters - so a crash, a /stop, or a throw anywhere in the giving below left a
@@ -153,12 +146,17 @@ public final class DraftActions {
         PodEvents.handOutFinishedDraft(level, tableOrigin, pod, record);
         for (int index = 0; index < pod.drafters().size(); index++) {
             DrafterId place = DrafterId.of(index);
-            ServerPlayer drafter = level.getServer().getPlayerList()
-                    .getPlayer(pod.drafterAt(place).orElseThrow().id());
+            // May well not be here. Everybody's picks are in, so there is nothing left to wait for
+            // them to do: a pod that held every pool until all of them were online at once was one
+            // player who never came back keeping seven others' cards. Theirs is written down whole.
+            java.util.UUID who = pod.drafterAt(place).orElseThrow().id();
+            ServerPlayer drafter = level.getServer().getPlayerList().getPlayer(who);
             List<CardIdentity> pool = pools.get(index);
             if (pool.isEmpty()) {
-                drafter.sendSystemMessage(
-                        Component.translatable("message.gathering.draft_pool_returned"));
+                if (drafter != null) {
+                    drafter.sendSystemMessage(
+                            Component.translatable("message.gathering.draft_pool_returned"));
+                }
                 continue;
             }
             List<CardComponent> cards = new ArrayList<>(pool.size());
@@ -168,7 +166,7 @@ public final class DraftActions {
             ItemStack stack = DeckItem.of(new DeckComponent(
                     Component.translatable("item.gathering.draft_pool").getString(),
                     "",
-                    Optional.of(drafter.getUUID()),
+                    Optional.of(who),
                     List.of(),
                     List.of(),
                     cards)
@@ -183,23 +181,13 @@ public final class DraftActions {
             // table the draft happened at.
             stack.set(dev.gathering.registry.GatheringComponents.POOL.get(),
                     new dev.gathering.item.DraftedPool(cards, podName));
-            dev.gathering.server.events.Events.poolHandedOut(level, tableOrigin, drafter.getUUID(), podName, cards);
-            dev.gathering.server.Handing.give(drafter, stack);
-            drafter.sendSystemMessage(Component.translatable(
-                    "message.gathering.draft_finished", pool.size()));
-            Achievements.award(drafter, Achievements.FIRST_DRAFT);
-        }
-    }
-
-    /** Whether every drafter is online to be handed their pool. */
-    private static boolean everybodyIsHere(ServerLevel level, DraftPod pod) {
-        for (int index = 0; index < pod.drafters().size(); index++) {
-            java.util.UUID who = pod.drafterAt(DrafterId.of(index)).orElseThrow().id();
-            if (level.getServer().getPlayerList().getPlayer(who) == null) {
-                return false;
+            dev.gathering.server.events.Events.poolHandedOut(level, tableOrigin, who, podName, cards);
+            if (Handing.giveOrOwe(level, tableOrigin, who, stack)) {
+                drafter.sendSystemMessage(Component.translatable(
+                        "message.gathering.draft_finished", pool.size()));
+                Achievements.award(drafter, Achievements.FIRST_DRAFT);
             }
         }
-        return true;
     }
 
     /** Whether this player is at that table. One rule; see {@link TableReach}. */

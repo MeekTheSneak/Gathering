@@ -1,6 +1,10 @@
 package dev.gathering.server;
 
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
@@ -63,6 +67,35 @@ public final class Handing {
         // whenever any one slot had room was the creative branch above again, a step removed -
         // a stack of sixty-four with room for four kept the four and deleted the sixty.
         to.getInventory().placeItemBackInInventory(stack.copyAndClear());
+    }
+
+    /**
+     * Gives this stack to a player who may not be here at all: into their hands if they are, and
+     * otherwise written down in {@link Owed}, whole, and handed over when they next join.
+     * <p>For what a table owes somebody - a drafted pool, an event's cards, a pack held for a signup
+     * that was called off - where the table knows who by name and not whether they are online. Whole,
+     * rather than as a list of cards, because what is owed is often more than its cards: a pool that
+     * came back as loose cards could not be registered for the event it was opened in.
+     * <p>On the ground at the table only if it cannot be written down. That is the one ending somebody
+     * else can walk off with it, and it is still better than the stack being nowhere.
+     *
+     * @return whether they were here to take it
+     */
+    public static boolean giveOrOwe(ServerLevel level, BlockPos table, UUID who, ItemStack stack) {
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(who);
+        if (player != null) {
+            give(player, stack);
+            return true;
+        }
+        if (Owed.anItem(who, stack)) {
+            stack.setCount(0);
+            return false;
+        }
+        LOGGER.error("Could not write down {} owed to {}, who is away, so it is on the ground at {}",
+                stack, who, table);
+        Containers.dropItemStack(level,
+                table.getX() + 0.5, table.getY() + 1.0, table.getZ() + 0.5, stack.copyAndClear());
+        return false;
     }
 
     /**

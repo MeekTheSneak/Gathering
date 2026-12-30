@@ -111,6 +111,28 @@ public record CardInstance(
                 : new CardInstance(id, identity, owner, facing, tapped, counters, marker, newPosition, token, attachedTo, note, turnedOver, strength, frozen);
     }
 
+    /**
+     * This card as it goes into a hand or a library: only a card again, untapped, with nothing on it
+     * and nothing written on it.
+     * <p>Two reasons, and the second is the one that matters. A creature picked up off the table
+     * leaves its counters behind, so one that came back down tapped and two bigger was wrong in every
+     * game it happened in. And whatever a card still carried came down with it: a card anybody had put
+     * a counter on or written a word on went into a library, was shuffled, was drawn, was played face
+     * down - and showed the table the same counter and the same words, which is the card's name to
+     * everybody who had watched it go in. The marker it wore face down was the same marker too, so a
+     * face-down card could be followed through a shuffle.
+     * <p>A note written on a card already in a hand stays there. Going in is what clears it.
+     *
+     * @param itsOwners whether it is going into its owner's own hand or library, where it lies face up
+     *                  like the rest. A card of somebody else's stays face down, because whoever is
+     *                  holding it still may not read it - see {@link Authorization}.
+     */
+    public CardInstance putAway(boolean itsOwners) {
+        return new CardInstance(
+                id, identity, owner, itsOwners ? Facing.FACE_UP : facing, false, Map.of(),
+                itsOwners ? null : marker, null, token, null, null, false, null, false);
+    }
+
     /** Flipping down needs a fresh marker; flipping up drops the one it had. */
     public CardInstance faceDownWith(MarkerId newMarker) {
         return new CardInstance(

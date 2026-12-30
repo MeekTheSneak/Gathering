@@ -297,7 +297,8 @@ public final class DecklistImport {
         return new DeckComponent(
                 chosen,
                 dev.gathering.core.game.PlayerText.lines(description, ImportDecklistPayload.MAX_DESCRIPTION_LENGTH),
-                java.util.Optional.of(owner),
+                // Nobody's, for a deck the server is lending rather than one somebody imported.
+                java.util.Optional.ofNullable(owner),
                 flatten(deck, DeckSection.MAINBOARD),
                 flatten(deck, DeckSection.COMMANDER),
                 flatten(deck, DeckSection.SIDEBOARD));

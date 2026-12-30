@@ -439,10 +439,16 @@ public final class GatheringCommands {
                 () -> Component.translatable("message.gathering.loaners_reloading"), true);
         long run = dev.gathering.server.ServerRun.generation();
         net.minecraft.server.MinecraftServer server = source.getServer();
-        dev.gathering.server.LoanerDecks.reload().thenAccept(lent ->
-                dev.gathering.server.ServerRun.onTheServerThread(server, run, () -> source.sendSuccess(
-                        () -> Component.translatable("message.gathering.loaners_reloaded", lent),
-                        true)));
+        dev.gathering.server.LoanerDecks.reload().whenComplete((lent, failure) ->
+                dev.gathering.server.ServerRun.onTheServerThread(server, run, () -> {
+                    if (failure != null) {
+                        // Said, because the first answer promised a second one.
+                        source.sendFailure(Component.translatable("message.gathering.loaners_not_reloaded"));
+                        return;
+                    }
+                    source.sendSuccess(
+                            () -> Component.translatable("message.gathering.loaners_reloaded", lent), true);
+                }));
         return 1;
     }
 

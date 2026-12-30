@@ -126,6 +126,23 @@ class MtgjsonFeedTest {
     }
 
     @Test
+    @DisplayName("a stale cached file is used when the fetch fails, and asked for again next time")
+    void aStaleFileIsBetterThanNone() throws Exception {
+        FakeHttpTransport transport = new FakeHttpTransport()
+                .reply(200, setFile("TST", "a", ONE))
+                .failWith(new IOException("the network went away"))
+                .reply(200, setFile("TST", "b", ONE));
+        MtgjsonFeed feed = feed(transport, 1);
+
+        feed.collationFor("tst");
+        traveled += MtgjsonFeed.DEFAULT_MAX_AGE_MILLIS + 1;
+
+        assertThat(feed.collationFor("tst").packs()).containsOnlyKeys("draft");
+        assertThat(feed.collationFor("tst").packs()).containsOnlyKeys("draft");
+        assertThat(transport.requestCount()).isEqualTo(3);
+    }
+
+    @Test
     @DisplayName("a set that came out months ago is trusted for months, not fetched again every week")
     void aSettledSetIsTrustedLonger() throws Exception {
         FakeHttpTransport transport = new FakeHttpTransport()

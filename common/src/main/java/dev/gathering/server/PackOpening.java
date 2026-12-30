@@ -671,7 +671,11 @@ public final class PackOpening {
                 for (CardIdentity card : giving) {
                     shown.add(dev.gathering.item.CardComponent.of(card));
                 }
-                Sending.to(player, new dev.gathering.network.PackOpenedPayload(set, kind, shown, token));
+                if (!Sending.to(player, new dev.gathering.network.PackOpenedPayload(set, kind, shown, token))) {
+                    // Nobody is going to tear this one: a machine's stand-in player, or a client
+                    // without the mod. Torn for them now rather than after a minute and a half.
+                    PackWrappers.torn(player, token);
+                }
                 return;
             }
             if (receipt != null && !Owed.settled(player.getUUID(), receipt, List.of())) {

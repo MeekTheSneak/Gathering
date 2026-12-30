@@ -233,8 +233,18 @@ public final class TokenCreation {
         Sending.to(player,
                 new CardMetadataPayload(List.of(CardSummary.of(token))));
 
-        session.submit(new GameEvent.TokenCreated(
-                seat, seat, CardIdentity.ofPrinting(token.scryfallId()), count));
+        GameEvent making = new GameEvent.TokenCreated(
+                seat, seat, CardIdentity.ofPrinting(token.scryfallId()), count);
+        String denied = TableActions.tooBigFor(session, making).orElse(null);
+        if (denied == null && session.submit(making) instanceof GameSession.Result.Rejected rejected) {
+            denied = rejected.reason();
+        }
+        if (denied != null) {
+            // Said, and not followed by a line saying they were made: a refused token used to be
+            // reported as made, and the player went looking for it.
+            Refusals.tell(player, denied);
+            return;
+        }
 
         TableSessions.anchorOf(level, origin)
                 .flatMap(anchor -> TableBlock.entityAt(level, anchor))

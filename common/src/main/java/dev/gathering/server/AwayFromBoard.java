@@ -249,6 +249,11 @@ public final class AwayFromBoard {
                 continue;
             }
             BlockPos table = entry.getKey().table();
+            if (!level.isLoaded(table) && clock.applyAsLong(server) < entry.getValue().until) {
+                // Nobody is near it, so nothing about it is changing, and asking would load the chunk to
+                // find that out: once a second, every table with somebody away held its own chunks in.
+                continue;
+            }
             boolean stillHeld = TableSeats.seatOf(level, table, entry.getKey().player()).isPresent()
                     && (TableSessions.hasSession(level, table) || TableMatch.isBetweenGames(level, table));
             if (!stillHeld) {

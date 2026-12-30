@@ -108,6 +108,12 @@ public final class CardShop {
      */
     private static volatile long stockedFor = NOTHING_STOCKED;
 
+    /** How long a restock that came to nothing is left before a shopkeeper being looked at tries another. */
+    private static final long RETRY_NANOS = java.time.Duration.ofMinutes(5).toNanos();
+
+    /** When the last restock that came to nothing finished, or null when the last one worked. */
+    private static volatile Long cameToNothingAt;
+
     /** So a slow restock is not started a second time by the next villager to be looked at. */
     private static final java.util.concurrent.atomic.AtomicBoolean RESTOCKING =
             new java.util.concurrent.atomic.AtomicBoolean();
@@ -146,10 +152,16 @@ public final class CardShop {
      * be cheap to ask and must never block: the usual answer is one volatile read. When the
      * turnover really has moved on, the reading is started and the old shelf stays up until
      * the new one lands - a shopkeeper with yesterday's stock being much better than one with
-     * an empty counter.
+     * an empty counter. It stays up as well when the new one turns out to be empty, which is what
+     * every set's file failing to arrive looks like, and the turnover is tried again after a while
+     * rather than being written off.
      */
     public static void stockFor(long rotation) {
         if (rotation == stockedFor || !isStocking()) {
+            return;
+        }
+        Long failedAt = cameToNothingAt;
+        if (failedAt != null && System.nanoTime() - failedAt < RETRY_NANOS) {
             return;
         }
         CollationService collation = CollationService.active().orElse(null);
@@ -172,13 +184,16 @@ public final class CardShop {
                             // The world that asked has gone. Its answer is not this world's.
                             return;
                         }
-                        if (failure != null) {
+                        if (failure != null || built.isEmpty()) {
                             LOGGER.warn("Could not read what this server's sets were sold as, so "
-                                    + "the shop has nothing to sell", failure);
+                                    + "the shop {}", stock.isEmpty() ? "has nothing to sell yet"
+                                            : "keeps the stock it had", failure);
+                            cameToNothingAt = System.nanoTime();
                             return;
                         }
                         stock = built;
                         stockedFor = rotation;
+                        cameToNothingAt = null;
                         LOGGER.info("The shop sells {} product(s) across {} set(s)",
                                 built.shelf().items().size(), built.shelf().items().stream()
                                         .map(item -> item.product().setCode()).distinct().count());
@@ -212,6 +227,7 @@ public final class CardShop {
         LOOKED_UP.clear();
         stock = Stock.NOTHING;
         stockedFor = NOTHING_STOCKED;
+        cameToNothingAt = null;
         // And the latch that says a reading is in flight. A world that stopped while one was
         // running left this set for the life of the process, so every later world had a shop
         // that would never restock - and the counter stayed empty for the rest of the session.

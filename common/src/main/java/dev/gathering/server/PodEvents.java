@@ -235,7 +235,8 @@ public final class PodEvents {
      * <p>As a deck to build from when it is a player's own pool - the whole of it in the
      * sideboard, with the pool it came from recorded so the limited check applies, exactly as
      * a cube draft's pool comes out. As a deck of returned cards otherwise. Somebody away is
-     * owed the cards on their next join, which keeps every card, if not the deck it came in.
+     * owed the same item on their next join: loose cards kept every card and lost the pool they
+     * were, so whoever logged out while the packs were being opened could not register a deck.
      */
     private static void giveOwed(
             ServerLevel level, BlockPos tableOrigin, PodRecord record,
@@ -243,13 +244,6 @@ public final class PodEvents {
         owed.forEach((who, cards) -> {
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(who);
             boolean aPool = pools && record.cardsGo() == PodSettings.CardsGo.PLAYERS_KEEP;
-            if (player == null) {
-                if (!Owed.cards(who, cards)) {
-                    LOGGER.error("Could not record {} cards owed to {} from the event at {}; they are lost",
-                            cards.size(), who, tableOrigin);
-                }
-                return;
-            }
             List<CardComponent> components = new ArrayList<>(cards.size());
             for (CardIdentity card : cards) {
                 components.add(CardComponent.of(card));
@@ -263,9 +257,10 @@ public final class PodEvents {
                         new DraftedPool(components, record.podName()));
                 dev.gathering.server.events.Events.poolHandedOut(level, tableOrigin, who, record.podName(), components);
             }
-            Handing.give(player, stack);
-            player.sendSystemMessage(Component.translatable(aPool
-                    ? "message.gathering.pod.pool_given" : "message.gathering.pod.cards_given", cards.size()));
+            if (Handing.giveOrOwe(level, tableOrigin, who, stack)) {
+                player.sendSystemMessage(Component.translatable(aPool
+                        ? "message.gathering.pod.pool_given" : "message.gathering.pod.cards_given", cards.size()));
+            }
         });
     }
 

@@ -9,7 +9,7 @@ import java.io.IOException;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,7 +79,13 @@ public final class GatheringNeoForge {
         LOGGER.info("{} loaded. {}", Gathering.MOD_NAME, Gathering.FAN_CONTENT_DISCLAIMER);
     }
 
-    private void onServerStarting(ServerStartingEvent event) {
+    /**
+     * Before the levels are made rather than once they are up. The spawn chunks generate in between,
+     * and a village among them was built from pools the card shop had not been added to yet - which
+     * in a new world is the village most likely to be the first one anybody walks into. Fabric's own
+     * starting event is already this early.
+     */
+    private void onServerStarting(ServerAboutToStartEvent event) {
         // First, before anything is warmed or any work is queued: this stamps the run that
         // everything started here belongs to, and says where the save is that owns whatever
         // gets written down. See dev.gathering.server.ServerRun.

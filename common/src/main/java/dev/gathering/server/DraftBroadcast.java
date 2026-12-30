@@ -53,17 +53,22 @@ public final class DraftBroadcast {
                 // reason a pod is state rather than something held in memory by a screen.
                 continue;
             }
-            sendTo(drafter, tableOrigin, pod, place, open);
+            sendTo(level, drafter, tableOrigin, pod, place, open);
         }
     }
 
-    /** Sends one drafter their own pack, and the pictures for the cards in it. */
+    /**
+     * Sends one drafter their own pack, and the pictures for the cards in it.
+     *
+     * @param level the level the table is in, which the drafter may have wandered out of: asking theirs
+     *              for the table's clock found no table there, or somebody else's at the same place
+     */
     public static void sendTo(
-            ServerPlayer drafter, BlockPos tableOrigin, DraftPod pod, DrafterId place, boolean open) {
+            ServerLevel level, ServerPlayer drafter, BlockPos tableOrigin, DraftPod pod, DrafterId place, boolean open) {
         DraftView seen = DraftVisibility.viewFor(pod.state(), place);
-        int secondsLeft = dev.gathering.block.TableSessions.anchorOf(drafter.serverLevel(), tableOrigin)
-                .flatMap(anchor -> dev.gathering.block.TableBlock.entityAt(drafter.serverLevel(), anchor)
-                        .map(table -> PickClocks.secondsLeft(drafter.serverLevel(), anchor, table, pod)))
+        int secondsLeft = dev.gathering.block.TableSessions.anchorOf(level, tableOrigin)
+                .flatMap(anchor -> dev.gathering.block.TableBlock.entityAt(level, anchor)
+                        .map(table -> PickClocks.secondsLeft(level, anchor, table, pod)))
                 .orElse(-1);
         Sending.to(drafter,
                 new DraftViewPayload(tableOrigin, DraftViewCodec.write(seen), open, secondsLeft));

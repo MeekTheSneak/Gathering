@@ -173,8 +173,7 @@ public record GatheringConfig(
      */
     private static final java.util.Map<String, String> NOT_BUILT_YET = java.util.Map.ofEntries(
             java.util.Map.entry("table.max_tables_loaded", "a limit on tables kept loaded"),
-            java.util.Map.entry("table.max_cluster_tables", "a cluster cap other than four"),
-            java.util.Map.entry("table.max_cards_per_session", "a limit on cards in a session"));
+            java.util.Map.entry("table.max_cluster_tables", "a cluster cap other than four"));
 
     /**
      * Where sealed product turns up on a server that has not said otherwise.
@@ -349,9 +348,8 @@ public record GatheringConfig(
                         clamped(toml.number("table.max_cluster_tables", TableCluster.MAX_TABLES),
                                 1, TableCluster.MAX_TABLES, "table.max_cluster_tables", notes),
                         TableCluster.MAX_TABLES, notes),
-                noted("table.max_cards_per_session",
-                        clamped(toml.number("table.max_cards_per_session", 1600), 100, 20_000,
-                                "table.max_cards_per_session", notes), 1600, notes));
+                clamped(toml.number("table.max_cards_per_session", 1600), 100, 5_000,
+                        "table.max_cards_per_session", notes));
 
         boolean anteWanted = toml.flag("ante.enabled", false);
         if (anteWanted && !collectionEnabled) {
@@ -627,10 +625,12 @@ public record GatheringConfig(
                 starter_product = "jumpstart"
 
                 [table]
-                # Not enforced yet; the shapes and counts here are what they will be enforced at.
-                # Counted in clusters, not in blocks.
+                # The first two are not enforced yet; the counts here are what they will be
+                # enforced at. Counted in clusters, not in blocks.
                 max_tables_loaded = 16
                 max_cluster_tables = 4
+                # As many cards as one game may hold, tokens included. Past it no more tokens or
+                # copies can be made; everything already there plays on.
                 max_cards_per_session = 1600
 
                 [ante]

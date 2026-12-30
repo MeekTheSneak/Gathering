@@ -6,6 +6,7 @@ import dev.gathering.block.TableSeats;
 import dev.gathering.block.TableSessions;
 import dev.gathering.core.game.GameSession;
 import dev.gathering.core.game.SeatId;
+import dev.gathering.core.game.SessionSize;
 import dev.gathering.core.game.event.GameEvent;
 import dev.gathering.core.game.persistence.EventCodec;
 import dev.gathering.network.TableActionPayload;
@@ -123,6 +124,11 @@ public final class TableActions {
         }
         GameSession session = TableSessions.sessionAt(level, origin).orElseThrow();
 
+        Optional<String> tooBig = tooBigFor(session, event);
+        if (tooBig.isPresent()) {
+            Refusals.tell(player, tooBig.get());
+            return false;
+        }
         GameSession.Result result = session.submit(event);
         if (result instanceof GameSession.Result.Rejected rejected) {
             // Through Refusals rather than straight out. A verb applied to a selection arrives
@@ -161,6 +167,12 @@ public final class TableActions {
         }
         TableSessions.markDirty(level, origin);
         return true;
+    }
+
+    /** Why this move would make a game bigger than this server allows, if it would. See {@link SessionSize}. */
+    static Optional<String> tooBigFor(GameSession session, GameEvent event) {
+        return SessionSize.denialFor(session.state(), event,
+                dev.gathering.service.ServerSettings.get().tables().maxCardsPerSession());
     }
 
     /** Sends the table its board, and then settles the game if that board is the last one. */
