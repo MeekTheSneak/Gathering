@@ -61,6 +61,42 @@ class ScryfallCardCodecTest {
     }
 
     @Test
+    @DisplayName("a card with two pictures has the color and the cost of its front face")
+    void aTransformCardIsWhatItsFrontFaceIs() {
+        // Scryfall puts neither on the card itself, so Delver of Secrets read as colorless and free.
+        JsonObject raw = Fixtures.json("delver_of_secrets");
+        assertThat(raw.has("colors")).isFalse();
+        assertThat(raw.has("mana_cost")).isFalse();
+
+        CardMetadata delver = Fixtures.card("delver_of_secrets");
+        assertThat(delver.colors()).containsExactly("U");
+        assertThat(delver.manaCost()).isEqualTo("{U}");
+        // What the card does say of itself is still its own: both halves of a split card.
+        assertThat(Fixtures.card("fire_ice").colors()).containsExactlyInAnyOrder("U", "R");
+        assertThat(Fixtures.card("fire_ice").manaCost()).isEqualTo("{1}{R} // {1}{U}");
+    }
+
+    @Test
+    @DisplayName("a card printed on both sides is the same card as its ordinary printing")
+    void aReversiblePrintingSaysWhichCardItIs() {
+        CardMetadata reversible = ScryfallCardCodec.parse(JsonParser.parseString("""
+                {"id":"00000000-0000-4000-8000-000000000001","name":"Sol Ring // Sol Ring",
+                 "layout":"reversible_card","color_identity":[],"set":"sld","collector_number":"1",
+                 "card_faces":[
+                  {"name":"Sol Ring","oracle_id":"6ad8011d-3471-4369-9d68-b264cc027487","cmc":1.0,
+                   "type_line":"Artifact","mana_cost":"{1}","colors":[],"layout":"normal"},
+                  {"name":"Sol Ring","oracle_id":"6ad8011d-3471-4369-9d68-b264cc027487","cmc":1.0,
+                   "type_line":"Artifact","mana_cost":"{1}","colors":[],"layout":"normal"}]}
+                """).getAsJsonObject()).orElseThrow();
+
+        assertThat(reversible.oracleId()).isEqualTo(Fixtures.card("sol_ring").oracleId());
+        assertThat(reversible.cmc()).isEqualTo(1.0);
+        assertThat(reversible.typeLine()).isEqualTo("Artifact");
+        assertThat(reversible.manaCost()).isEqualTo("{1}");
+        assertThat(reversible.isLand()).isFalse();
+    }
+
+    @Test
     @DisplayName("a split card is two lots of text but only one picture")
     void aSplitCardCarriesItsOneImageOnTheFrontFaceOnly() {
         // Fire // Ice is two halves printed on one piece of card, so Scryfall publishes one
