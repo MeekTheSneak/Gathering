@@ -16,6 +16,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -278,9 +281,12 @@ public final class CollectionResultsGameTest {
      * <p>What a restart looks like: the card's file is in the cache and nothing in memory knows it. Written by a
      * second store over the same directory, which is the only way to put one there without this server's own
      * store remembering it.
+     * <p>With the worker that talks to Scryfall busy the whole time, as it is for as long as a minute once Scryfall
+     * has asked to be left alone. The files are on this disk and are read whatever that one is waiting for. This
+     * asks for a file of its own behind the box's, so that its being answered means the box's have been.
      */
     @GameTest(template = "empty")
-    public static void openingaboxreadsthenamesofwhatisinit(GameTestHelper helper) throws java.io.IOException {
+    public static void openingaboxreadsthenamesofwhatisinit(GameTestHelper helper) throws Exception {
         CardDataService cards = CardDataService.active().orElse(null);
         if (cards == null) {
             helper.fail("no card service, so there is nothing to read a name with");
@@ -306,7 +312,20 @@ public final class CollectionResultsGameTest {
             helper.fail("the fixture's card was findable by name before anything had read it");
             return;
         }
-        CollectionView.open(player, where, entity(helper, where));
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture.runAsync(() -> {
+            try {
+                release.await(1, TimeUnit.MINUTES);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }, cards.worker());
+        try {
+            CollectionView.open(player, where, entity(helper, where));
+            cards.warm(List.of(UUID.randomUUID())).get(30, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+        }
         helper.succeedWhen(() -> helper.assertTrue(
                 page(player, where, byName, 0, false).counts().matched() == 1,
                 "a card in the box whose file is on this disk is still not found by its name"));

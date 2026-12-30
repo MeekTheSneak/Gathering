@@ -163,17 +163,25 @@ public final class ReviewRoundTwoGameTest {
         public boolean awaitTermination(long n,TimeUnit u){return stopped;}
     }
 
+    /** Both of a card service's workers, the one that reads this disk and the one that asks Scryfall, stopped. */
+    private static HeldExecutor holdTheWorkersOf(CardDataService service) throws ReflectiveOperationException {
+        var held=new HeldExecutor();
+        for(String worker : List.of("files","executor")) {
+            var field=CardDataService.class.getDeclaredField(worker);
+            field.setAccessible(true);
+            ((ExecutorService)field.get(service)).shutdownNow();
+            field.set(service,held);
+        }
+        return held;
+    }
+
     @GameTest(template="empty")
     public static void reconnectMustNotResetTheBudgetOfWorkStillQueued(GameTestHelper h) throws Exception {
         var player=h.makeMockServerPlayerInLevel();
         var ctor=CardDataService.class.getDeclaredConstructor(Path.class,String.class);
         ctor.setAccessible(true);
         var service=(CardDataService)ctor.newInstance(Files.createTempDirectory("gathering-review-queue-"),"audit/no-network");
-        var field=CardDataService.class.getDeclaredField("executor");
-        field.setAccessible(true);
-        ((ExecutorService)field.get(service)).shutdownNow();
-        var executor=new HeldExecutor();
-        field.set(service,executor);
+        var executor=holdTheWorkersOf(service);
         try {
             CardMetadataRequests.forget(player.getUUID());
             for(int connection=0;connection<6;connection++) {
@@ -211,11 +219,7 @@ public final class ReviewRoundTwoGameTest {
         var ctor=CardDataService.class.getDeclaredConstructor(Path.class,String.class);
         ctor.setAccessible(true);
         var service=(CardDataService)ctor.newInstance(Files.createTempDirectory("gathering-review-told-"),"audit/no-network");
-        var field=CardDataService.class.getDeclaredField("executor");
-        field.setAccessible(true);
-        ((ExecutorService)field.get(service)).shutdownNow();
-        var executor=new HeldExecutor();
-        field.set(service,executor);
+        var executor=holdTheWorkersOf(service);
         var held=CardDataService.class.getDeclaredField("store");
         held.setAccessible(true);
         var store=(dev.gathering.core.scryfall.DiskCardMetadataStore)held.get(service);

@@ -29,12 +29,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * The card pipeline, wired up and kept off every game thread.
  * <p>Both the Scryfall client and the disk cache block by design. This service is the only
- * thing that calls them, it does so on its own executor, and every method here hands back a
+ * thing that calls them, it does so on threads of its own, and every method here hands back a
  * {@link CompletableFuture}. There is no blocking method to misuse - the API shape is the
  * enforcement.
- * <p>The executor is single-threaded on purpose: Scryfall's guidelines ask for one request
- * at a time with a delay between them, and a single worker makes that structural instead of
- * a promise the rate limiter has to keep alone.
+ * <p>One of them talks to Scryfall, and only one on purpose: Scryfall's guidelines ask for one
+ * request at a time with a delay between them, and a single worker makes that structural
+ * instead of a promise the rate limiter has to keep alone.
  */
 public final class CardDataService implements AutoCloseable {
 
@@ -51,7 +51,15 @@ public final class CardDataService implements AutoCloseable {
      */
     private static volatile CardDataService active;
 
+    /** The one worker that talks to Scryfall, a request at a time and a pause between them. */
     private final ExecutorService executor;
+
+    /**
+     * The one worker that reads the cards on this disk and never talks to anybody.
+     * <p>Not the one above, because that one sleeps: Scryfall asks to be left alone for as long as a minute
+     * at a time, and everything waiting behind it waits that long too.
+     */
+    private final ExecutorService files;
     private final DiskCardMetadataStore store;
     private final ScryfallClient client;
     private final CachingCardSource source;
@@ -65,8 +73,8 @@ public final class CardDataService implements AutoCloseable {
         // memory growing with it. Past the bound a lookup fails at once, and says so.
         // Still one worker, and a queue that is not first come first served: a lookup a player is
         // waiting on - a pack being opened, a deck being read - goes ahead of anything that is not.
-        this.executor = new java.util.concurrent.ThreadPoolExecutor(1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
-                new java.util.concurrent.PriorityBlockingQueue<>(), ServiceThreads.named("gathering-scryfall"));
+        this.executor = worker("gathering-scryfall");
+        this.files = worker("gathering-card-files");
         this.store = new DiskCardMetadataStore(cacheRoot);
         this.client = new ScryfallClient(new JdkHttpTransport(), RateLimiter.defaultLimiter(), userAgent);
         // The local copy of Scryfall's bulk file first, on threads of its own; see BulkCardData.
@@ -147,11 +155,7 @@ public final class CardDataService implements AutoCloseable {
         if (known.isPresent()) {
             return CompletableFuture.completedFuture(known);
         }
-        return bulk.orElse(index -> lookups.find(CardQuery.byId(scryfallId)).map(Optional::of).orElse(null),
-                () -> supply(Lane.PLAYER, () -> {
-            CardQuery query = CardQuery.byId(scryfallId);
-            return source.resolve(List.of(query)).get(query);
-        }));
+        return oneOf(() -> CardQuery.byId(scryfallId));
     }
 
     /**
@@ -160,11 +164,16 @@ public final class CardDataService implements AutoCloseable {
      * collection search resolve against.
      */
     public CompletableFuture<Optional<CardMetadata>> findByName(String cardName) {
-        return bulk.orElse(index -> lookups.find(CardQuery.byName(cardName)).map(Optional::of).orElse(null),
+        return oneOf(() -> CardQuery.byName(cardName));
+    }
+
+    /** One card, asked for off the thread that wants it - a question that cannot be asked included, which fails there. */
+    private CompletableFuture<Optional<CardMetadata>> oneOf(java.util.function.Supplier<CardQuery> asking) {
+        return onThisDiskOr(() -> lookups.find(asking.get()).map(Optional::of).orElse(null),
                 () -> supply(Lane.PLAYER, () -> {
-            CardQuery query = CardQuery.byName(cardName);
-            return source.resolve(List.of(query)).get(query);
-        }));
+                    CardQuery query = asking.get();
+                    return source.resolve(List.of(query)).get(query);
+                }));
     }
 
     /**
@@ -209,7 +218,7 @@ public final class CardDataService implements AutoCloseable {
         if (known != null) {
             return CompletableFuture.completedFuture(List.copyOf(known));
         }
-        return bulk.orElse(index -> allKnown(scryfallIds), () -> supply(Lane.PLAYER, () -> {
+        return onThisDiskOr(() -> allKnown(scryfallIds), () -> supply(Lane.PLAYER, () -> {
             List<CardQuery> queries = scryfallIds.stream().map(CardQuery::byId).toList();
             return List.copyOf(source.resolve(queries).found().values());
         }));
@@ -290,7 +299,7 @@ public final class CardDataService implements AutoCloseable {
      * which promises both. A printing that is not on this disk stays unknown, and the caller's
      * answer for an unknown card is "no opinion", which is the honest one.
      *
-     * @return completes on the card executor once every one of them has been looked for
+     * @return completes on the thread that reads card files once every one of them has been looked for
      */
     public CompletableFuture<Void> warm(List<UUID> scryfallIds) {
         if (scryfallIds == null || scryfallIds.isEmpty()) {
@@ -303,7 +312,7 @@ public final class CardDataService implements AutoCloseable {
                     // The store indexes what it reads, so asking is what warms it.
                     lookups.find(CardQuery.byId(printing));
                 }
-            }, lane(Lane.PLAYER));
+            }, lane(files, Lane.PLAYER));
         } catch (java.util.concurrent.RejectedExecutionException full) {
             // The queue is full, or the pool is stopping. Every other way into this service catches
             // this and answers with a failed future; this one threw, and it is called from the server
@@ -329,7 +338,7 @@ public final class CardDataService implements AutoCloseable {
      */
     public CompletableFuture<Integer> readFromDisk(List<UUID> scryfallIds) {
         return InBatches.count(scryfallIds, READ_AT_ONCE, some -> bulk.orElse(
-                index -> readNow(some), () -> supply(Lane.PLAYER, () -> readNow(some))));
+                index -> readNow(some), () -> supply(files, Lane.PLAYER, () -> readNow(some))));
     }
 
     private int readNow(List<UUID> scryfallIds) {
@@ -639,12 +648,17 @@ public final class CardDataService implements AutoCloseable {
      * it: being in the last lane decides what goes next, not what is already going.
      */
     public CompletableFuture<Integer> warmCache() {
-        return supply(Lane.BACKGROUND, store::cardFiles).thenCompose(files -> InBatches.count(files, READ_AT_ONCE,
-                some -> supply(Lane.BACKGROUND, () -> store.loadIndex(some))));
+        return supply(files, Lane.BACKGROUND, store::cardFiles).thenCompose(all -> InBatches.count(all, READ_AT_ONCE,
+                some -> supply(files, Lane.BACKGROUND, () -> store.loadIndex(some))));
     }
 
     public DiskCardMetadataStore store() {
         return store;
+    }
+
+    /** The worker that talks to Scryfall, for a test that needs it busy. */
+    public java.util.concurrent.Executor worker() {
+        return lane(executor, Lane.PLAYER);
     }
 
     @Override
@@ -653,6 +667,7 @@ public final class CardDataService implements AutoCloseable {
             active = null;
         }
         bulk.close();
+        files.shutdown();
         executor.shutdown();
         try {
             if (!executor.awaitTermination(5, TimeUnit.SECONDS)) {
@@ -699,17 +714,44 @@ public final class CardDataService implements AutoCloseable {
 
     private final java.util.concurrent.atomic.AtomicLong arrivals = new java.util.concurrent.atomic.AtomicLong();
 
-    /** An executor that queues its work in a lane, refusing past {@link #MOST_QUEUED} waiting. */
-    private java.util.concurrent.Executor lane(Lane lane) {
+    /** One thread, and what is waiting for it taken most urgent first: see {@link Lane}. */
+    private static ExecutorService worker(String name) {
+        return new java.util.concurrent.ThreadPoolExecutor(1, 1, 0L, java.util.concurrent.TimeUnit.MILLISECONDS,
+                new java.util.concurrent.PriorityBlockingQueue<>(), ServiceThreads.named(name));
+    }
+
+    /** An executor that queues its work in a lane of this worker, refusing past {@link #MOST_QUEUED} waiting. */
+    private java.util.concurrent.Executor lane(ExecutorService worker, Lane lane) {
         return work -> {
-            if (executor instanceof java.util.concurrent.ThreadPoolExecutor pool && pool.getQueue().size() >= MOST_QUEUED) {
+            if (worker instanceof java.util.concurrent.ThreadPoolExecutor pool
+                    && pool.getQueue().size() >= MOST_QUEUED) {
                 throw new java.util.concurrent.RejectedExecutionException("The card lookup queue is full");
             }
-            executor.execute(new Waiting(work, lane, arrivals.incrementAndGet()));
+            worker.execute(new Waiting(work, lane, arrivals.incrementAndGet()));
         };
     }
 
+    /**
+     * What this disk already knows, or the ordinary way where it knows nothing or not all of it.
+     * <p>Never behind a request to Scryfall, whether or not there is a bulk file to answer from. A server
+     * without one read its own card files on the one worker that also waits on Scryfall, so a request that was
+     * told to wait a minute held up every deck and every search over cards that were already here.
+     *
+     * @param here null where the disk cannot answer it all
+     */
+    private <T> CompletableFuture<T> onThisDiskOr(
+            java.util.function.Supplier<T> here, java.util.function.Supplier<CompletableFuture<T>> ordinary) {
+        return bulk.orElse(index -> here.get(), () -> supply(files, Lane.PLAYER, here::get)
+                .exceptionally(unreadable -> null)
+                .thenCompose(known -> known == null ? ordinary.get() : CompletableFuture.completedFuture(known)));
+    }
+
+    /** Work for the one worker that may talk to Scryfall. */
     private <T> CompletableFuture<T> supply(Lane lane, IoSupplier<T> work) {
+        return supply(executor, lane, work);
+    }
+
+    private <T> CompletableFuture<T> supply(ExecutorService worker, Lane lane, IoSupplier<T> work) {
         try {
             return CompletableFuture.supplyAsync(() -> {
                 try {
@@ -717,9 +759,9 @@ public final class CardDataService implements AutoCloseable {
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
-            }, lane(lane));
+            }, lane(worker, lane));
         } catch (java.util.concurrent.RejectedExecutionException refused) {
-            return CompletableFuture.failedFuture(new IOException(executor.isShutdown()
+            return CompletableFuture.failedFuture(new IOException(worker.isShutdown()
                     ? "Card lookups have stopped; the server is shutting down"
                     : "The card lookup queue is full; try again shortly", refused));
         }
