@@ -33,8 +33,10 @@ public final class ArchiveFacts {
     private static final Logger LOGGER = LoggerFactory.getLogger("Gathering");
 
     private static final String FOLDER = "archive-audit";
-    // Two: a set's catalog leaves out printings in another language.
-    private static final int VERSION = 2;
+    // Two: a set's catalog leaves out printings in another language. Three: its packs and decks are read
+    // with every set they borrow from, and what only comes in a product the shop cannot hand over whole
+    // is out of reach.
+    private static final int VERSION = 3;
 
     /** How long a set's facts are trusted before they are read again anyway. */
     static final long FRESH_FOR_MILLIS = java.time.Duration.ofDays(30).toMillis();

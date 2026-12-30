@@ -8,8 +8,10 @@ import dev.gathering.core.booster.BoosterCodecException;
 import dev.gathering.core.card.CardIdentity;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -24,6 +26,10 @@ import java.util.UUID;
  * printing rather than a name; anything that cannot be bridged is left out and counted rather
  * than guessed at. And a container names what it holds by that product's own id rather than
  * copying its contents, so a booster's odds live in exactly one place.
+ * <p>A part published as a choice is counted as well, and not rolled. Some boxes held one of
+ * several decks, with the odds of each, and rolling one would need the box to remember what it
+ * rolled and a price for every way it could have come out - for some seventy products out of
+ * four and a half thousand.
  * <p>Pure. Nothing here reaches a network or a file.
  */
 public final class MtgjsonProducts {
@@ -34,14 +40,23 @@ public final class MtgjsonProducts {
     /**
      * What one set file's products came to.
      *
-     * @param products everything published for the set, in the order it was published
-     * @param notes    what was left out and why, in plain words
+     * @param products  everything published for the set, in the order it was published
+     * @param alsoNeeds the sets, as the file writes them, that cards left out of a product were
+     *                  printed in. Hand their printings in as well and those cards are found.
+     * @param notes     what was left out and why, in plain words
      */
-    public record Reading(String setCode, List<SealedProduct> products, List<String> notes) {
+    public record Reading(
+            String setCode, List<SealedProduct> products, List<String> alsoNeeds, List<String> notes) {
 
         public Reading {
             products = products == null ? List.of() : List.copyOf(products);
+            alsoNeeds = alsoNeeds == null ? List.of() : List.copyOf(alsoNeeds);
             notes = notes == null ? List.of() : List.copyOf(notes);
+        }
+
+        /** A reading with nothing further to fetch. */
+        public Reading(String setCode, List<SealedProduct> products, List<String> notes) {
+            this(setCode, products, List.of(), notes);
         }
 
         public boolean isEmpty() {
@@ -84,6 +99,7 @@ public final class MtgjsonProducts {
         Map<String, UUID> printings = bridge == null ? Map.of() : bridge;
 
         List<String> notes = new ArrayList<>();
+        Set<String> alsoNeeds = new LinkedHashSet<>();
         List<SealedProduct> products = new ArrayList<>();
         JsonElement sealed = data.get("sealedProduct");
         if (sealed == null || sealed.isJsonNull()) {
@@ -98,9 +114,9 @@ public final class MtgjsonProducts {
             if (!element.isJsonObject()) {
                 throw new BoosterCodecException(setCode + ": a product that is not an object");
             }
-            products.add(product(element.getAsJsonObject(), setCode, printings, notes));
+            products.add(product(element.getAsJsonObject(), setCode, printings, alsoNeeds, notes));
         }
-        return new Reading(setCode, products, notes);
+        return new Reading(setCode, products, List.copyOf(alsoNeeds), notes);
     }
 
     /**
@@ -143,7 +159,9 @@ public final class MtgjsonProducts {
                 if (!each.isJsonObject()) {
                     throw new BoosterCodecException(setCode + ": a product that is not an object");
                 }
-                products.add(product(each.getAsJsonObject(), setCode, Map.of(), notes));
+                // What every one of them would need is thrown away: no card here can be bridged, so
+                // it comes to nearly every set there is, and nobody is going to fetch those.
+                products.add(product(each.getAsJsonObject(), setCode, Map.of(), new LinkedHashSet<>(), notes));
             }
             if (!products.isEmpty()) {
                 bySet.put(setCode, new Reading(setCode, products, notes));
@@ -153,8 +171,8 @@ public final class MtgjsonProducts {
     }
 
     private static SealedProduct product(
-            JsonObject json, String setCode, Map<String, UUID> printings, List<String> notes)
-            throws BoosterCodecException {
+            JsonObject json, String setCode, Map<String, UUID> printings, Set<String> alsoNeeds,
+            List<String> notes) throws BoosterCodecException {
         String name = json.has("name") ? BoosterCodec.string(json, "name") : "";
         String where = setCode + " '" + name + "'";
         String productId = json.has("uuid") ? BoosterCodec.string(json, "uuid", where) : "";
@@ -175,11 +193,11 @@ public final class MtgjsonProducts {
             throw new BoosterCodecException(where + ": 'contents' is not an object");
         }
         return new SealedProduct(productId, name, own, category, subtype, cards,
-                contents(contents.getAsJsonObject(), setCode, where, printings, notes));
+                contents(contents.getAsJsonObject(), setCode, where, printings, alsoNeeds, notes));
     }
 
     private static SealedProduct.Contents contents(JsonObject json, String setCode, String where,
-            Map<String, UUID> printings, List<String> notes)
+            Map<String, UUID> printings, Set<String> alsoNeeds, List<String> notes)
             throws BoosterCodecException {
         List<SealedProduct.Booster> boosters = new ArrayList<>();
         for (JsonObject entry : listOf(json, "pack", where)) {
@@ -195,12 +213,25 @@ public final class MtgjsonProducts {
                             : 1));
         }
 
+        // Counted loosely. Every other list here is one this reads and refuses if it is not the shape
+        // it should be; this one it only has to know is there.
+        JsonElement choices = json.get("variable");
+        int undecided = choices == null || choices.isJsonNull() ? 0
+                : choices.isJsonArray() ? choices.getAsJsonArray().size() : 1;
+        if (undecided > 0) {
+            notes.add(where + ": part of what is in it differed from one copy to the next, so it is not sold");
+        }
+
         List<CardIdentity> cards = new ArrayList<>();
         int unbridged = 0;
         for (JsonObject entry : listOf(json, "card", where)) {
             UUID printing = printings.get(text(entry, "uuid"));
             if (printing == null) {
                 unbridged++;
+                String printedIn = text(entry, "set").trim();
+                if (undecided == 0 && !printedIn.isEmpty()) {
+                    alsoNeeds.add(printedIn);
+                }
                 continue;
             }
             boolean foil = entry.has("foil") && entry.get("foil").isJsonPrimitive()
@@ -210,7 +241,7 @@ public final class MtgjsonProducts {
         }
         if (unbridged > 0) {
             notes.add(where + ": " + unbridged + " card(s) in it are printed in another set "
-                    + "and were left out");
+                    + "and were left out, so it is not sold");
         }
 
         // Named, not listed. What is actually in it lives further down the same file and is
@@ -229,7 +260,7 @@ public final class MtgjsonProducts {
         for (JsonObject entry : listOf(json, "other", where)) {
             extras.add(text(entry, "name"));
         }
-        return new SealedProduct.Contents(boosters, holds, cards, decks, extras, unbridged);
+        return new SealedProduct.Contents(boosters, holds, cards, decks, extras, unbridged, undecided);
     }
 
     private static List<JsonObject> listOf(JsonObject json, String field, String where)

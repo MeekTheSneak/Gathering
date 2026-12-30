@@ -194,6 +194,41 @@ class MtgjsonProductsTest {
     }
 
     @Test
+    @DisplayName("a part of a box that differed from copy to copy is counted and said, not left out quietly")
+    void aChoiceIsCounted() throws Exception {
+        // Ixalan's Booster Battle Pack: two boosters, and two of five welcome decks. It was read as two
+        // boosters, and sold as them.
+        MtgjsonProducts.Reading reading = MtgjsonProducts.read(file("""
+                [{"uuid": "battle", "name": "Test Battle Pack", "setCode": "TST", "category": "multiple_decks",
+                  "contents": {
+                    "sealed": [{"count": 2, "name": "Test Booster Pack", "set": "tst", "uuid": "pack-1"}],
+                    "variable": [{"configs": [
+                      {"deck": [{"name": "White", "set": "w17"}], "variable_config": [{"chance": 1, "weight": 2}]},
+                      {"deck": [{"name": "Blue", "set": "w17"}], "variable_config": [{"chance": 1, "weight": 2}]}]}]}},
+                 {"uuid": "welcome", "name": "Test Welcome Booster", "setCode": "TST", "category": "booster_pack",
+                  "contents": {"pack": [{"code": "play", "set": "tst"}],
+                               "variable": [{"configs": [{"deck": [{"name": "White", "set": "w17"}]}]}]}}]
+                """), Map.of());
+
+        assertThat(reading.products()).allSatisfy(product ->
+                assertThat(product.contents().undecided()).isEqualTo(1));
+        assertThat(reading.boosters()).as("a wrapper with a deck in it too is not one booster").isEmpty();
+        assertThat(reading.notes()).hasSize(2).allSatisfy(note -> assertThat(note).endsWith("so it is not sold"));
+    }
+
+    @Test
+    @DisplayName("a card printed in another set says which, so that somebody can go and get it")
+    void aMissingCardNamesItsSet() throws Exception {
+        MtgjsonProducts.Reading reading = MtgjsonProducts.read(file("""
+                [{"uuid": "a", "name": "A", "contents": {"card": [{"name": "Promo", "set": "ptst", "uuid": "x"},
+                                                                   {"name": "Promo", "set": "ptst", "uuid": "y"}]}},
+                 {"uuid": "b", "name": "B", "contents": {"card": [{"name": "Here", "set": "tst", "uuid": "here"}]}}]
+                """), Map.of("here", UUID.fromString(PROMO)));
+
+        assertThat(reading.alsoNeeds()).containsExactly("ptst");
+    }
+
+    @Test
     @DisplayName("every set's products come out of the one list of every set")
     void theSetListReadsEverySet() throws Exception {
         Map<String, MtgjsonProducts.Reading> bySet = MtgjsonProducts.readSetList(

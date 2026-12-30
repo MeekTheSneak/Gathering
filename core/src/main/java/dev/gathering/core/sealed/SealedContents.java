@@ -15,7 +15,9 @@ import java.util.Optional;
  * deck sleeved up with its commander already in the command zone, which is the whole of what
  * was in that box. Where it has not, the product is not something this can hand over and it
  * comes back empty - taking somebody's diamonds and giving them the sample pack that came in
- * the box would be worse than not stocking it.
+ * the box would be worse than not stocking it. The same for a deck, or a box, that could only
+ * be read in part: a hundred-card deck was sold with fifty-nine of its cards in it, at the
+ * price of fifty-nine.
  * <p>The dice, the deck boxes and the life counters are simply not given. They are not cards
  * and there is nothing to make of them.
  * <p>Pure.
@@ -101,6 +103,11 @@ public final class SealedContents {
      * <p>Empty where anything in it could not be resolved, which is the same answer
      * {@link #of} gives and for the same reason: a box that opens into eleven packs and a
      * hole is worse than a box that will not open.
+     * <p>One difference. A deck or a box that could be read but for some of its cards is not sold
+     * any more, and was once: one somebody already has opens into what there is of it, because
+     * what is missing by the time anything asks here is not coming, and the other answer is a box
+     * they paid for and can never open. While it may still come {@link SetCatalog} does not say
+     * what is in the box at all.
      */
     public static Layer opening(SealedProduct product, SealedCatalog catalog) {
         if (product == null || product.isOneBooster()) {
@@ -151,11 +158,11 @@ public final class SealedContents {
         return of(product, catalog).isPresent();
     }
 
-    /** @return false where something in here is not a booster, a card or a deck it could read */
+    /** @return false where something in here is not a booster, a card or a whole deck it could read */
     private static boolean gather(SealedProduct product, SealedCatalog catalog,
             int depth, List<SealedProduct.Booster> boosters, List<CardIdentity> cards,
             List<SealedDeck> decks) {
-        if (product == null) {
+        if (product == null || !product.contents().isWhole()) {
             return false;
         }
         boosters.addAll(product.contents().boosters());
@@ -163,8 +170,9 @@ public final class SealedContents {
         for (SealedProduct.InDeck named : product.contents().decks()) {
             SealedDeck deck = catalog == null
                     ? null : catalog.deck(named.setCode(), named.name());
-            if (deck == null || deck.isEmpty()) {
-                // Named in the box and nowhere this could read. Sold whole or not at all.
+            if (deck == null || deck.isEmpty() || !deck.isWhole()) {
+                // Named in the box and nowhere this could read, or not all of it. Sold whole or
+                // not at all.
                 return false;
             }
             decks.add(deck);

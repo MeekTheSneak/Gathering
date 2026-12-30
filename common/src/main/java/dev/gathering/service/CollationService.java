@@ -3,10 +3,8 @@ package dev.gathering.service;
 import dev.gathering.core.booster.MtgjsonCollation;
 import dev.gathering.core.booster.MtgjsonFeed;
 import dev.gathering.core.sealed.MtgjsonProducts;
-import dev.gathering.core.sealed.MtgjsonDecks;
-import dev.gathering.core.sealed.SealedCatalog;
+import dev.gathering.core.sealed.SetCatalog;
 import com.google.gson.JsonObject;
-import java.util.List;
 import dev.gathering.core.net.JdkHttpTransport;
 import dev.gathering.core.net.KeptAnswers;
 import dev.gathering.core.net.RateLimiter;
@@ -16,7 +14,6 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadFactory;
@@ -51,7 +48,7 @@ public final class CollationService implements AutoCloseable {
     private final KeptAnswers<MtgjsonCollation.Reading> alreadyRead = new KeptAnswers<>(CollationService::uptimeMillis);
 
     /** The same, for what the set sold rather than what its packs hold. */
-    private final Map<String, Catalog> catalogsRead = new ConcurrentHashMap<>();
+    private final KeptAnswers<SetCatalog> catalogsRead = new KeptAnswers<>(CollationService::uptimeMillis);
 
     /**
      * What every set that ever sold sealed product sold, read once.
@@ -60,21 +57,6 @@ public final class CollationService implements AutoCloseable {
      * to start a dozen of them.
      */
     private volatile CompletableFuture<Map<String, MtgjsonProducts.Reading>> everySet;
-
-    /**
-     * One set's file, read for everything a shop needs out of it.
-     * <p>Products and decks together because they are two halves of one answer and one file:
-     * a precon is published in {@code sealedProduct} and the hundred cards it names are
-     * published in {@code decks}, and reading the file twice to get them would be a second
-     * parse of thirty megabytes for a join.
-     */
-    public record Catalog(MtgjsonProducts.Reading products, MtgjsonDecks.Reading decks) {
-
-        /** Both lookups, as the pure rules want them. */
-        public SealedCatalog lookup() {
-            return SealedCatalog.of(products, decks);
-        }
-    }
 
     private CollationService(Path cacheRoot, String userAgent) throws IOException {
         this.executor = Executors.newSingleThreadExecutor(ServiceThreads.named("gathering-mtgjson"));
@@ -189,52 +171,40 @@ public final class CollationService implements AutoCloseable {
 
     /**
      * What one set really sold, as products.
-     * <p>Out of the same file the collation comes from, so a set already read costs nothing.
+     * <p>The products of {@link #catalogFor}, so a set already read costs nothing.
      * Never fails the future for a set that simply sold nothing sealed: that comes back as a
      * reading with nothing in it and a note saying why.
      */
     public CompletableFuture<MtgjsonProducts.Reading> productsFor(String setCode) {
-        return catalogFor(setCode).thenApply(Catalog::products);
+        return catalogFor(setCode).thenApply(SetCatalog::products);
     }
 
     /**
      * What one set really sold, and the decks those products name.
-     * <p>Out of the same file the collation comes from, read once. Never fails the future for
-     * a set that simply sold nothing sealed: that comes back as a reading with nothing in it
-     * and a note saying why.
+     * <p>Out of the same file the collation comes from, and whichever others its decks and promos
+     * were printed in - see {@link SetCatalog}. Never fails the future for a set that simply sold
+     * nothing sealed: that comes back as a reading with nothing in it and a note saying why.
      */
-    public CompletableFuture<Catalog> catalogFor(String setCode) {
+    public CompletableFuture<SetCatalog> catalogFor(String setCode) {
         String set = setCode == null ? "" : setCode.trim().toLowerCase(java.util.Locale.ROOT);
-        Catalog known = catalogsRead.get(set);
+        SetCatalog known = catalogsRead.get(set).orElse(null);
         if (known != null) {
             return CompletableFuture.completedFuture(known);
         }
         return CompletableFuture.supplyAsync(() -> {
-            Catalog cached = catalogsRead.get(set);
+            SetCatalog cached = catalogsRead.get(set).orElse(null);
             if (cached != null) {
                 return cached;
             }
             try {
-                JsonObject file = feed.setFile(set).orElse(null);
-                if (file == null) {
-                    Catalog nothing = new Catalog(
-                            new MtgjsonProducts.Reading(
-                                    set, List.of(), List.of(set + " is not a set with a file")),
-                            MtgjsonDecks.Reading.NOTHING);
-                    catalogsRead.put(set, nothing);
-                    return nothing;
-                }
-                Map<String, java.util.UUID> printings = MtgjsonCollation.printings(file);
-                MtgjsonProducts.Reading reading = MtgjsonProducts.read(file, printings);
-                MtgjsonDecks.Reading decks = MtgjsonDecks.read(file, printings);
-                for (String note : reading.notes()) {
+                SetCatalog read = SetCatalog.read(feed, set);
+                for (String note : read.products().notes()) {
                     LOGGER.info("Products for {}: {}", set, note);
                 }
-                for (String note : decks.notes()) {
+                for (String note : read.decks().notes()) {
                     LOGGER.info("Decks in {}: {}", set, note);
                 }
-                Catalog read = new Catalog(reading, decks);
-                catalogsRead.put(set, read);
+                catalogsRead.keep(set, read, read.worthRereading());
                 return read;
             } catch (Exception couldNotRead) {
                 throw new java.util.concurrent.CompletionException(couldNotRead);

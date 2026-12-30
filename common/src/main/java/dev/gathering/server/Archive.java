@@ -450,9 +450,17 @@ public final class Archive {
                         new ArchiveAudit.SetFacts(set.code(), catalog, Set.of(), Set.of(), false)))));
             }
             return collation.collationFor(set.code())
-                    .thenCombine(collation.catalogFor(set.code()), (packs, catalogued) -> Facts.read(Optional.of(
-                            keep(root, set, new ArchiveAudit.SetFacts(set.code(), catalog, inBoosters(packs),
-                                    inProducts(catalogued), true)))));
+                    .thenCombine(collation.catalogFor(set.code()), (packs, catalogued) -> {
+                        ArchiveAudit.SetFacts facts = new ArchiveAudit.SetFacts(set.code(), catalog,
+                                inBoosters(packs), inProducts(catalogued), true);
+                        // A file one of them borrows from would not come, so there are cards here that
+                        // only look out of reach. Good enough for one pack, if nothing better was kept,
+                        // and not for the month a set's facts are.
+                        return packs.worthRereading() || catalogued.worthRereading()
+                                ? new Facts(Optional.of(kept.map(ArchiveFacts.Kept::facts)
+                                        .filter(ArchiveAudit.SetFacts::reachKnown).orElse(facts)), false)
+                                : Facts.read(Optional.of(keep(root, set, facts)));
+                    });
         }).exceptionally(failure -> {
             LOGGER.warn("Could not audit {} for the archive: {}", set.code(), failure.toString());
             return Facts.standingIn(kept);
@@ -474,7 +482,7 @@ public final class Archive {
     }
 
     /** Every printing a set's sellable products could hand over, by name or by the decks they hold. */
-    private static Set<UUID> inProducts(CollationService.Catalog catalogued) {
+    private static Set<UUID> inProducts(dev.gathering.core.sealed.SetCatalog catalogued) {
         Set<UUID> reached = new LinkedHashSet<>();
         if (catalogued == null) {
             return reached;

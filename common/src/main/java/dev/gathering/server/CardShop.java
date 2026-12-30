@@ -6,6 +6,7 @@ import dev.gathering.core.sealed.SealedContents;
 import dev.gathering.core.sealed.SealedDeck;
 import dev.gathering.core.sealed.SealedProduct;
 import dev.gathering.core.sealed.SealedShelf;
+import dev.gathering.core.sealed.SetCatalog;
 import dev.gathering.core.sealed.ShopCounter;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
@@ -51,8 +52,10 @@ public final class CardShop {
      * looked up in the current stock - so a box bought in one rotation and opened in the next
      * found nothing and would not open. What is for sale is a shop's business; what a box
      * contains is the box's, and it does not change when the counter does.
+     * <p>By set, so that a set read again - because the last time it came out short - is known by
+     * its new reading rather than by both.
      */
-    private static volatile SealedCatalog known = SealedCatalog.EMPTY;
+    private static final Map<String, SealedCatalog> KNOWN = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Sets a look-up has been asked for already, so one unknown box is one read. */
     private static final java.util.Set<String> LOOKED_UP =
@@ -95,7 +98,7 @@ public final class CardShop {
      * box of one of them opens. Added to what is known rather than replacing it, the way a read is.
      */
     public static void knowForTesting(SealedCatalog more) {
-        remember(more);
+        KNOWN.put("for testing " + KNOWN.size(), more);
     }
 
     /** What {@link #stockedFor} says when nothing has been stocked yet. */
@@ -122,7 +125,7 @@ public final class CardShop {
      * How many sets are behind the counter at once.
      * <p>Every set on the shelf is that set's own file - three or four megabytes - because
      * what a precon holds is published beside it and a box that cannot say what is in it
-     * cannot be sold. A server drawing from every set ever printed would be reading a
+     * cannot be sold, and usually another file or two that its decks' cards were printed in. A server drawing from every set ever printed would be reading a
      * gigabyte to stock one counter, so the shop stocks a window of them and the window moves
      * on with the shelf. Over a few turnovers the whole of what a server draws from has been
      * on the counter.
@@ -223,7 +226,7 @@ public final class CardShop {
      * somebody walks up to says which turnover it is, and {@link #stockFor} does the reading.
      */
     public static void clear() {
-        known = SealedCatalog.EMPTY;
+        KNOWN.clear();
         LOOKED_UP.clear();
         stock = Stock.NOTHING;
         stockedFor = NOTHING_STOCKED;
@@ -278,7 +281,7 @@ public final class CardShop {
             return List.of();
         }
         // What has ever been read, not what is for sale now.
-        SealedCatalog catalog = known;
+        SealedCatalog catalog = SealedCatalog.of(List.copyOf(KNOWN.values()));
         SealedProduct product = catalog.byId(box.productId());
         if (product == null) {
             return List.of();
@@ -342,9 +345,9 @@ public final class CardShop {
      * a server asking for a dozen of them at once is a server asking somebody else's host for
      * forty megabytes at once.
      */
-    private static CompletableFuture<Map<String, CollationService.Catalog>> readAll(
+    private static CompletableFuture<Map<String, SetCatalog>> readAll(
             CollationService collation, List<String> codes) {
-        CompletableFuture<Map<String, CollationService.Catalog>> reading =
+        CompletableFuture<Map<String, SetCatalog>> reading =
                 CompletableFuture.completedFuture(new LinkedHashMap<>());
         for (String code : codes) {
             reading = reading.thenCompose(read -> collation.catalogFor(code)
@@ -388,16 +391,14 @@ public final class CardShop {
                 // would put a set on that world's shelf which nobody there asked about.
                 return;
             }
-            remember(found.lookup());
+            KNOWN.put(code, found.lookup());
+            if (found.worthRereading()) {
+                // Something in it would not come, and the box being held may be the one waiting for
+                // it. The next press asks again, and the service says how often that is a new read.
+                LOOKED_UP.remove(code);
+            }
         });
         return true;
-    }
-
-    /** Folds a freshly read catalog into what this server knows. */
-    private static synchronized void remember(SealedCatalog fresh) {
-        if (fresh != null) {
-            known = SealedCatalog.of(List.of(known, fresh));
-        }
     }
 
     /**
@@ -407,17 +408,18 @@ public final class CardShop {
      * with, and a starter kit names decks from another file entirely. Building each set's
      * shelf against only its own file would drop those - correctly, and needlessly.
      */
-    private static Stock build(Map<String, CollationService.Catalog> read, int perBooster) {
+    private static Stock build(Map<String, SetCatalog> read, int perBooster) {
         if (read.isEmpty()) {
             return Stock.NOTHING;
         }
         List<SealedCatalog> lookups = new ArrayList<>();
-        for (CollationService.Catalog one : read.values()) {
-            lookups.add(one.lookup());
-        }
+        read.forEach((code, one) -> {
+            SealedCatalog lookup = one.lookup();
+            lookups.add(lookup);
+            // Kept beyond this shelf: a box outlives the rotation that sold it.
+            KNOWN.put(code, lookup);
+        });
         SealedCatalog catalog = SealedCatalog.of(lookups);
-        // Kept beyond this shelf: a box outlives the rotation that sold it.
-        remember(catalog);
 
         // Nothing is priced past what one trade can carry. Otherwise the dearest things on the
         // shelf - the cases, which is what a master shopkeeper sells - cannot be bought at any
@@ -425,7 +427,7 @@ public final class CardShop {
         int dearest = dev.gathering.core.sealed.ShopPrice.dearest(
                 ServerSettings.get().collecting().sealedPriceBlockWorth());
         List<SealedShelf> shelves = new ArrayList<>();
-        for (CollationService.Catalog one : read.values()) {
+        for (SetCatalog one : read.values()) {
             shelves.add(SealedShelf.of(one.products(), catalog, perBooster, dearest));
         }
         return new Stock(SealedShelf.of(shelves), catalog);
