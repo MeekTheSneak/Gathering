@@ -2,7 +2,16 @@ package dev.gathering.core.sealed;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import net.jqwik.api.ForAll;
+import net.jqwik.api.Label;
+import net.jqwik.api.Property;
+import net.jqwik.api.constraints.IntRange;
+import net.jqwik.api.constraints.LongRange;
+import net.jqwik.api.constraints.Size;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -55,6 +64,72 @@ class ShopCounterTest {
                 new SealedShelf.Item(VALUE, 2)), 2))
                 .extracting(SealedShelf.Item::name)
                 .containsExactly("Collector Booster Sample Pack", "Value Booster");
+    }
+
+    @Test
+    @DisplayName("two sets selling the same two boosters both get their turn on the counter")
+    void everySetIsSoldInItsTurn() {
+        // The counter moved along by two things and then went looking for one of each kind, starting
+        // from wherever it had got to - which, with two sets, was the same two packs every time. The
+        // second set's boosters were never for sale however long the world ran.
+        List<SealedShelf.Item> stock = new ArrayList<>();
+        for (String set : List.of("one", "two")) {
+            for (String kind : List.of("play", "collector")) {
+                stock.add(new SealedShelf.Item(booster(set + kind, set + " " + kind, kind), 1));
+            }
+        }
+
+        assertThat(ShopCounter.pick(stock, 2, 0)).extracting(SealedShelf.Item::name)
+                .containsExactly("one play", "one collector");
+        assertThat(ShopCounter.pick(stock, 2, 1)).extracting(SealedShelf.Item::name)
+                .containsExactly("two play", "two collector");
+    }
+
+    @Property
+    @Label("everything a level stocks comes round from any turnover, with no two of a kind that could be helped")
+    void everythingComesRound(
+            @ForAll @Size(min = 1, max = 6) List<@IntRange(min = 1, max = 8) Integer> kinds,
+            @ForAll @IntRange(min = 1, max = 4) int howMany,
+            @ForAll @LongRange(min = 0, max = 1_000_000) long from) {
+        List<SealedShelf.Item> stock = shelfOf(kinds);
+        Set<String> seen = new HashSet<>();
+        for (int turnover = 0; turnover < stock.size(); turnover++) {
+            List<SealedShelf.Item> counter = ShopCounter.pick(stock, howMany, from + turnover);
+            assertThat(counter).hasSize(Math.min(howMany, stock.size())).doesNotHaveDuplicates();
+            assertThat(counter.stream().map(item -> item.product().asBooster().kind()).distinct())
+                    .hasSize(Math.min(howMany, kinds.size()));
+            counter.forEach(item -> seen.add(item.name()));
+        }
+        assertThat(seen).hasSize(stock.size());
+    }
+
+    @Test
+    @DisplayName("a level with far more of one kind gets through them one a turnover, beside something else")
+    void aCrowdedLevelStillVaries() {
+        // What a second-level counter is really like: every precon six sets sold, and a bundle.
+        List<SealedShelf.Item> stock = shelfOf(List.of(5, 1, 1));
+
+        List<List<SealedShelf.Item>> round = new ArrayList<>();
+        for (int turnover = 0; turnover < 5; turnover++) {
+            round.add(ShopCounter.pick(stock, 2, turnover));
+        }
+
+        assertThat(round).allSatisfy(counter -> assertThat(counter)
+                .extracting(item -> item.product().asBooster().kind()).contains("kind0").doesNotHaveDuplicates());
+        assertThat(round.stream().flatMap(List::stream).distinct()).hasSize(7);
+        assertThat(ShopCounter.pick(stock, 2, 5)).as("and then round again").isEqualTo(round.get(0));
+    }
+
+    /** So many boosters of each kind, in the order a shelf has them. */
+    private static List<SealedShelf.Item> shelfOf(List<Integer> kinds) {
+        List<SealedShelf.Item> stock = new ArrayList<>();
+        for (int kind = 0; kind < kinds.size(); kind++) {
+            for (int one = 0; one < kinds.get(kind); one++) {
+                stock.add(new SealedShelf.Item(
+                        booster(kind + "-" + one, "Pack " + kind + "-" + one, "kind" + kind), 1));
+            }
+        }
+        return stock;
     }
 
     @Test

@@ -65,10 +65,13 @@ public final class CardShop {
      * The shelf and the catalog it was built from, in one object.
      * <p>Two fields would be two halves of one answer: a sale that read the new shelf and the
      * old catalog would find a product it could not look up and hand over nothing.
+     *
+     * @param setsInPlay how many sets this was a window of, which is what says how far along the
+     *                   counter has moved
      */
-    private record Stock(SealedShelf shelf, SealedCatalog catalog) {
+    private record Stock(SealedShelf shelf, SealedCatalog catalog, int setsInPlay) {
 
-        static final Stock NOTHING = new Stock(SealedShelf.EMPTY, SealedCatalog.EMPTY);
+        static final Stock NOTHING = new Stock(SealedShelf.EMPTY, SealedCatalog.EMPTY, 0);
 
         boolean isEmpty() {
             return shelf.isEmpty();
@@ -84,7 +87,7 @@ public final class CardShop {
      */
     public static Object stockForTesting(SealedShelf shelf) {
         Stock was = stock;
-        stock = new Stock(shelf, SealedCatalog.EMPTY);
+        stock = new Stock(shelf, SealedCatalog.EMPTY, 0);
         return was;
     }
 
@@ -125,10 +128,10 @@ public final class CardShop {
      * How many sets are behind the counter at once.
      * <p>Every set on the shelf is that set's own file - three or four megabytes - because
      * what a precon holds is published beside it and a box that cannot say what is in it
-     * cannot be sold, and usually another file or two that its decks' cards were printed in. A server drawing from every set ever printed would be reading a
-     * gigabyte to stock one counter, so the shop stocks a window of them and the window moves
-     * on with the shelf. Over a few turnovers the whole of what a server draws from has been
-     * on the counter.
+     * cannot be sold, and usually another file or two that its decks' cards were printed in. A
+     * server drawing from every set ever printed would be reading a gigabyte to stock one counter,
+     * so the shop stocks a window of them and the window moves on with the shelf. Over a few
+     * turnovers the whole of what a server draws from has been on the counter.
      */
     private static final int MOST_SETS_STOCKED = 6;
 
@@ -178,9 +181,9 @@ public final class CardShop {
         long asking = ServerRun.generation();
         SetsInPlay.wanted()
                 .thenComposeAsync(codes -> readAll(collation,
-                                ShopCounter.behindTheCounter(codes, rotation, MOST_SETS_STOCKED)),
+                                ShopCounter.behindTheCounter(codes, rotation, MOST_SETS_STOCKED))
+                                .thenApply(read -> build(read, perBooster, codes.size())),
                         collation.worker())
-                .thenApply(read -> build(read, perBooster))
                 .whenComplete((built, failure) -> {
                     try {
                         if (!ServerRun.isStill(asking)) {
@@ -250,7 +253,8 @@ public final class CardShop {
      */
     public static List<SealedShelf.Item> counterAt(int level, long rotation) {
         Stock now = stock;
-        return ShopCounter.at(now.shelf(), now.catalog(), level, rotation,
+        return ShopCounter.at(now.shelf(), now.catalog(), level,
+                ShopCounter.turnsAlong(rotation, now.setsInPlay(), MOST_SETS_STOCKED),
                 dev.gathering.service.ServerSettings.get().collecting().sealedPriceBlockWorth());
     }
 
@@ -408,7 +412,7 @@ public final class CardShop {
      * with, and a starter kit names decks from another file entirely. Building each set's
      * shelf against only its own file would drop those - correctly, and needlessly.
      */
-    private static Stock build(Map<String, SetCatalog> read, int perBooster) {
+    private static Stock build(Map<String, SetCatalog> read, int perBooster, int setsInPlay) {
         if (read.isEmpty()) {
             return Stock.NOTHING;
         }
@@ -430,6 +434,6 @@ public final class CardShop {
         for (SetCatalog one : read.values()) {
             shelves.add(SealedShelf.of(one.products(), catalog, perBooster, dearest));
         }
-        return new Stock(SealedShelf.of(shelves), catalog);
+        return new Stock(SealedShelf.of(shelves), catalog, setsInPlay);
     }
 }

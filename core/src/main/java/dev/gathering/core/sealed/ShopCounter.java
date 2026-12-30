@@ -1,9 +1,12 @@
 package dev.gathering.core.sealed;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -90,6 +93,27 @@ public final class ShopCounter {
     }
 
     /**
+     * How many times these sets have been behind the counter by now, which is how far along the
+     * counter has moved.
+     * <p>Not simply which turnover it is. {@link #behindTheCounter} goes by that already, so the same
+     * sets are only ever up on every so-many-th turnover, and a counter counting the same way came
+     * back to the same place along them: with thirty sets in play, more than a quarter of what they
+     * sold could not be reached in any number of turnovers. Counted in trips round the sets instead,
+     * each time they are up again is the next of their counters.
+     *
+     * @param rotation   which turnover this is, counted from when the world began
+     * @param setsInPlay how many sets the shop draws from
+     * @param howMany    how many sets fit behind one counter
+     */
+    public static long turnsAlong(long rotation, int setsInPlay, int howMany) {
+        if (setsInPlay <= howMany) {
+            // The same sets every time, so every turnover is the next time.
+            return rotation;
+        }
+        return Math.floorDiv(rotation, setsInPlay) + Math.floorMod(rotation, setsInPlay);
+    }
+
+    /**
      * The two things a shopkeeper of this level has.
      * <p>Deterministic: the same shelf gives the same answer every time, on every counter, on
      * every server that read the same sets.
@@ -101,11 +125,12 @@ public final class ShopCounter {
 
     /**
      * The two things a shopkeeper of this level has, this many turnovers in.
-     * <p>Each turnover moves along by what a counter holds, so a level with six things at it
-     * shows all six over three of them and then comes round again. The whole of a set is
+     * <p>Each turnover moves along to the next things waiting, so a level with six things at it
+     * shows all six over three of them - or as many as there are of the commonest kind, since two
+     * of a kind are not put side by side - and then comes round again. The whole of a set is
      * buyable eventually without any single visit offering the whole of it.
      *
-     * @param rotation which turnover this is, counted from when the world began
+     * @param rotation how many turnovers along, as {@link #turnsAlong} counts them
      */
     public static List<SealedShelf.Item> at(
             SealedShelf shelf, SealedCatalog catalog, int level, long rotation) {
@@ -160,55 +185,83 @@ public final class ShopCounter {
         return pick(stock, howMany, 0);
     }
 
-    /** The same, moved along by this many turnovers. */
+    /**
+     * The same, moved along by this many turnovers.
+     * <p>Everything here comes round, whichever turnover it is counted from: that is what lets a shop
+     * hold two things and still sell all of them.
+     */
     public static List<SealedShelf.Item> pick(
             List<SealedShelf.Item> stock, int howMany, long rotation) {
         if (stock == null || stock.isEmpty() || howMany <= 0) {
             return List.of();
         }
-        List<SealedShelf.Item> ordered = turned(byPreference(stock), rotation, howMany);
+        List<List<SealedShelf.Item>> counters = counters(byPreference(stock), howMany);
+        return counters.get(Math.floorMod(rotation, counters.size()));
+    }
 
-        List<SealedShelf.Item> taken = new ArrayList<>(howMany);
-        Set<String> families = new LinkedHashSet<>();
-        for (SealedShelf.Item item : ordered) {
-            if (taken.size() >= howMany) {
-                break;
-            }
-            if (families.add(familyOf(item))) {
-                taken.add(item);
-            }
-        }
-        for (SealedShelf.Item item : ordered) {
-            if (taken.size() >= howMany) {
-                break;
-            }
-            if (!taken.contains(item)) {
-                taken.add(item);
-            }
-        }
-        return List.copyOf(taken);
+    /** One thing on the shelf, and which kind of thing it is. */
+    private record Kind(SealedShelf.Item item, String family) {
     }
 
     /**
-     * The same shelf, started from wherever this turnover starts.
-     * <p>Rotated rather than reshuffled: a shelf that shuffled would show the same thing twice
-     * running as often as not, and would have no order for somebody to learn.
+     * Every counter this stock makes, in the order they go up, until everything has been on one.
+     * <p>Each is the next thing still waiting for its turn, and beside it something of another kind.
+     * <p>Dealt out from the beginning rather than looked for from wherever the shelf had been turned to.
+     * That took the next of each kind, however far along it was - and with two sets selling a play
+     * booster and a collector booster each, it was the same set's two on every turnover for ever. With
+     * six sets behind the counter, three of them could never be bought from at all.
      */
-    private static List<SealedShelf.Item> turned(
-            List<SealedShelf.Item> ordered, long rotation, int howMany) {
-        int size = ordered.size();
-        if (rotation == 0 || size <= howMany) {
-            // Nothing to turn: everything at this level is on the counter already.
-            return ordered;
+    private static List<List<SealedShelf.Item>> counters(List<SealedShelf.Item> ordered, int howMany) {
+        List<Kind> waiting = new ArrayList<>(ordered.size());
+        for (SealedShelf.Item item : ordered) {
+            waiting.add(new Kind(item, familyOf(item)));
         }
-        int from = (int) Math.floorMod(rotation * howMany, size);
-        if (from == 0) {
-            return ordered;
+        List<Kind> hadTheirTurn = new ArrayList<>(ordered.size());
+        List<List<SealedShelf.Item>> counters = new ArrayList<>();
+        while (!waiting.isEmpty()) {
+            List<Kind> counter = new ArrayList<>(howMany);
+            for (Kind next = waiting.get(0); next != null; next = beside(counter, waiting, hadTheirTurn)) {
+                counter.add(next);
+                waiting.remove(next);
+                hadTheirTurn.remove(next);
+                if (counter.size() == howMany) {
+                    break;
+                }
+            }
+            hadTheirTurn.addAll(counter);
+            counters.add(counter.stream().map(Kind::item).toList());
         }
-        List<SealedShelf.Item> turned = new ArrayList<>(size);
-        turned.addAll(ordered.subList(from, size));
-        turned.addAll(ordered.subList(0, from));
-        return turned;
+        return counters;
+    }
+
+    /**
+     * What to put beside these, or null where everything there is is on the counter already.
+     * <p>Another kind of thing if there is one: out of those still waiting, the kind there is most of
+     * left to get through, and otherwise whatever has been away the longest. More of the same only
+     * where there is nothing else, which is better than an empty place.
+     */
+    private static Kind beside(List<Kind> counter, List<Kind> waiting, List<Kind> hadTheirTurn) {
+        Set<String> already = new HashSet<>();
+        counter.forEach(one -> already.add(one.family()));
+        Map<String, Integer> left = new HashMap<>();
+        waiting.forEach(one -> left.merge(one.family(), 1, Integer::sum));
+
+        Kind best = null;
+        for (Kind one : waiting) {
+            if (!already.contains(one.family())
+                    && (best == null || left.get(one.family()) > left.get(best.family()))) {
+                best = one;
+            }
+        }
+        if (best != null) {
+            return best;
+        }
+        for (Kind one : hadTheirTurn) {
+            if (!already.contains(one.family())) {
+                return one;
+            }
+        }
+        return !waiting.isEmpty() ? waiting.get(0) : hadTheirTurn.isEmpty() ? null : hadTheirTurn.get(0);
     }
 
     /**
@@ -223,9 +276,9 @@ public final class ShopCounter {
         return booster != null ? "pack:" + booster.kind() : "box:" + product.category();
     }
 
-    /** Shelf order, except that the ordinary booster comes before the collector one. */
+    /** Shelf order, except that the ordinary booster comes before the collector one. Each thing once. */
     private static List<SealedShelf.Item> byPreference(List<SealedShelf.Item> stock) {
-        List<SealedShelf.Item> ordered = new ArrayList<>(stock);
+        List<SealedShelf.Item> ordered = new ArrayList<>(new LinkedHashSet<>(stock));
         ordered.sort(java.util.Comparator.comparingInt(ShopCounter::rankOf));
         return ordered;
     }

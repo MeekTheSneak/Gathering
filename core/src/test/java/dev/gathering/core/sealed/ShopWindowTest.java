@@ -88,6 +88,32 @@ class ShopWindowTest {
         assertThat(ShopCounter.behindTheCounter(sets(10), 3, 0)).isEmpty();
     }
 
+    @Test
+    @DisplayName("everything every set sold comes round, however many sets take turns behind the counter")
+    void everyProductOfEverySetComesRound() {
+        // The sets and the counter went by the same number, so they kept step: thirty sets come round
+        // every sixth turnover, and a set's six packs were then one pack, on every sixth turnover.
+        for (int howMany : List.of(3, 6, 7, 12, 20, 30, 35)) {
+            List<String> codes = sets(howMany);
+            Set<String> seen = new LinkedHashSet<>();
+            for (long turnover = 0; turnover < 60L * howMany; turnover++) {
+                List<SealedShelf.Item> stock = new ArrayList<>();
+                for (String code : ShopCounter.behindTheCounter(codes, turnover, COUNTER)) {
+                    for (int one = 0; one < 6; one++) {
+                        stock.add(new SealedShelf.Item(new SealedProduct(code + "/" + one, code + "/" + one, code,
+                                "booster_pack", "play", 0, new SealedProduct.Contents(
+                                        List.of(new SealedProduct.Booster(code, "play")),
+                                        List.of(), List.of(), List.of(), List.of())), 1));
+                    }
+                }
+                ShopCounter.pick(stock, ShopCounter.PER_LEVEL,
+                                ShopCounter.turnsAlong(turnover, codes.size(), COUNTER))
+                        .forEach(item -> seen.add(item.name()));
+            }
+            assertThat(seen).as("%d sets of six", howMany).hasSize(howMany * 6);
+        }
+    }
+
     private static int indexOf(String code) {
         return Integer.parseInt(code.substring("set-".length()));
     }
