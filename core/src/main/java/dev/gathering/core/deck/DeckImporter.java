@@ -7,6 +7,7 @@ import dev.gathering.core.decklist.DecklistParser;
 import dev.gathering.core.decklist.ParseProblem;
 import dev.gathering.core.decklist.ParsedDecklist;
 import dev.gathering.core.scryfall.CardQuery;
+import dev.gathering.core.scryfall.CardQueryMatcher;
 import dev.gathering.core.scryfall.CollectionResult;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -19,8 +20,9 @@ import java.util.Optional;
  * Pasted text in, a real deck out.
  * <p>Two passes, both batched. The first asks for exactly what each line said - a printing
  * where the line named one, a card where it did not. The second retries the lines whose
- * printing hint matched nothing, this time by name alone, because a stale set code from a
- * three-year-old export should cost the player a different printing and not a missing card.
+ * printing hint matched nothing, or matched some other card, this time by name alone, because a
+ * stale set code from a three-year-old export should cost the player a different printing and not
+ * a missing card.
  * <p>A hundred-card Commander decklist costs two requests on a cold cache and none on a warm
  * one.
  */
@@ -89,11 +91,17 @@ public final class DeckImporter {
         }
         CollectionResult primary = source.resolve(List.copyOf(primaryQueries.values()));
 
-        // Second pass: lines whose printing hint found nothing, retried by name.
+        // Second pass: lines whose printing hint found nothing, retried by name. So are the ones whose
+        // set and number belong to a different card than the name on the line. One digit out is
+        // somebody else's card, and the name is the half of the line a person reads.
         Map<Integer, CardQuery> fallbackQueries = new LinkedHashMap<>();
         for (Map.Entry<Integer, CardQuery> entry : primaryQueries.entrySet()) {
-            if (primary.get(entry.getValue()).isEmpty() && !(entry.getValue() instanceof CardQuery.ByName)) {
-                fallbackQueries.put(entry.getKey(), CardQuery.byName(entries.get(entry.getKey()).name()));
+            CardQuery asked = entry.getValue();
+            CardQuery byName = CardQuery.byName(entries.get(entry.getKey()).name());
+            Optional<CardMetadata> found = primary.get(asked);
+            if (found.isEmpty() ? !(asked instanceof CardQuery.ByName)
+                    : asked instanceof CardQuery.ByPrinting && !CardQueryMatcher.matches(byName, found.get())) {
+                fallbackQueries.put(entry.getKey(), byName);
             }
         }
         CollectionResult fallback = fallbackQueries.isEmpty()
@@ -110,11 +118,14 @@ public final class DeckImporter {
             Optional<CardMetadata> match = primary.get(query);
             boolean printingWasChosenForUs = !entry.hasPrintingHint();
 
-            if (match.isEmpty() && fallbackQueries.containsKey(index)) {
-                match = fallback.get(fallbackQueries.get(index));
+            if (fallbackQueries.containsKey(index)) {
+                Optional<CardMetadata> named = fallback.get(fallbackQueries.get(index));
                 // The line asked for a printing that does not exist, so whatever we found
                 // instead is our choice and the chooser should offer alternatives.
-                printingWasChosenForUs = true;
+                printingWasChosenForUs = match.isEmpty() || named.isPresent();
+                // Where nothing has that name, the printing is still the better answer: a card can be
+                // printed under a name that is not its own, and lists are written off the cardboard.
+                match = named.or(() -> primary.get(query));
             }
 
             if (match.isEmpty()) {

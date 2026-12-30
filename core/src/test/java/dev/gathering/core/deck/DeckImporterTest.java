@@ -97,6 +97,32 @@ class DeckImporterTest {
     }
 
     @Test
+    @DisplayName("a number that belongs to another card gets the card that was named")
+    void theNameWinsOverSomebodyElsesNumber() throws IOException {
+        FakeCardSource source = new FakeCardSource().with("sol_ring").with("delver_of_secrets").with("fire_ice");
+
+        // 284 is Sol Ring's. The line says Delver.
+        ResolvedDeck deck = new DeckImporter(source).importText("1 Delver of Secrets (LTC) 284");
+        assertThat(deck.cards()).singleElement().satisfies(card -> {
+            assertThat(card.name()).startsWith("Delver of Secrets");
+            assertThat(card.printingChosenAutomatically()).isTrue();
+        });
+
+        // A name nothing has: some printings carry another one. The number is all there is to go on.
+        ResolvedDeck renamed = new DeckImporter(source).importText("1 The One Shiny Bauble (LTC) 284");
+        assertThat(renamed.cards()).singleElement().satisfies(card -> {
+            assertThat(card.name()).isEqualTo("Sol Ring");
+            assertThat(card.printingChosenAutomatically()).isFalse();
+        });
+
+        // And another way of writing the same name is not another card.
+        String fireIce = Fixtures.card("fire_ice").setCode() + ") " + Fixtures.card("fire_ice").collectorNumber();
+        ResolvedDeck split = new DeckImporter(source).importText("1 Fire/Ice (" + fireIce);
+        assertThat(split.cards()).singleElement()
+                .satisfies(card -> assertThat(card.printingChosenAutomatically()).isFalse());
+    }
+
+    @Test
     @DisplayName("one unresolvable line does not cost the other ninety-nine")
     void reportsUnresolvedLinesWithoutLosingTheRest() throws IOException {
         FakeCardSource source = new FakeCardSource().with("sol_ring");

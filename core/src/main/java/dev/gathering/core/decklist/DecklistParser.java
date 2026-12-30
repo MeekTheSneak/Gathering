@@ -17,8 +17,11 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>Moxfield / Archidekt exports - {@code 1 Sol Ring (C21) 263 *F* [Artifact] ^Have^}</li>
  *   <li>MTGA / Arena exports - {@code About} / {@code Name} / {@code Deck} / {@code Sideboard} headers</li>
- *   <li>MTGO style - two blocks separated by a blank line, second block is the sideboard</li>
- *   <li>Deckstats style - {@code 1 [C21#263] Sol Ring}</li>
+ *   <li>MTGO style - two blocks separated by a blank line, second block is the sideboard, or
+ *       {@code SB: 2 Duress} for each card in it</li>
+ *   <li>Deckstats style - {@code 1 [C21#263] Sol Ring}, {@code //Sideboard}, and
+ *       {@code 1 Krenko, Mob Boss # !Commander}</li>
+ *   <li>Lists sorted by type - {@code Creatures (24)} / {@code Instants (8)} / {@code Lands (20)}</li>
  *   <li>Plain lists - {@code 1x Sol Ring}, {@code 1 Sol Ring}, or bare {@code Sol Ring}</li>
  * </ul>
  * <p>Set codes and collector numbers are recorded as hints only. Choosing an actual
@@ -41,6 +44,9 @@ public final class DecklistParser {
 
     private static final Pattern TRAILING_ARCHIDEKT_TAGS = Pattern.compile("\\s*\\^[^^]*\\^\\s*$");
     private static final Pattern TRAILING_CATEGORY = Pattern.compile("\\s*\\[[^\\]]*\\]\\s*$");
+    /** A note after the card, which needs room before it: {@code [C21#263]} is a printing. */
+    private static final Pattern TRAILING_NOTE = Pattern.compile("\\s+#(.*)$");
+    private static final Pattern SIDEBOARD_LINE = Pattern.compile("^SB:\\s*(\\S.*)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern FINISH_MARKER =
             Pattern.compile("\\s*\\*(?:F|E|FOIL|ETCHED)\\*", Pattern.CASE_INSENSITIVE);
     private static final Pattern TRAILING_FINISH_WORD =
@@ -112,6 +118,14 @@ public final class DecklistParser {
             // two-block sideboard convention quietly never fired and the sideboard was
             // imported into the mainboard. A comment a parser honors is one it cannot see.
             if (isComment(line)) {
+                // Unless what it says is a heading. Deckstats writes its headings this way, and a
+                // sideboard under "//Sideboard" was more of the mainboard.
+                Optional<DeckSection> section =
+                        headerText(COMMENT_MARK.matcher(line).replaceFirst("")).flatMap(DeckSection::fromHeader);
+                if (section.isPresent()) {
+                    current = section.get();
+                    sawExplicitHeader = true;
+                }
                 continue;
             }
             if (previousLineWasBlank && !parsed.isEmpty()) {
@@ -148,7 +162,14 @@ public final class DecklistParser {
                 problems.add(new ParseProblem(lineNumber, line, linkAdviceFor(line)));
                 continue;
             }
-            LineResult result = parseCardLine(line, current, lineNumber, rawLine);
+            DeckSection section = current;
+            Matcher sideboardLine = SIDEBOARD_LINE.matcher(line);
+            if (sideboardLine.matches()) {
+                line = sideboardLine.group(1);
+                section = DeckSection.SIDEBOARD;
+                sawExplicitHeader = true;
+            }
+            LineResult result = parseCardLine(line, section, lineNumber, rawLine);
             if (result.problem() != null) {
                 problems.add(result.problem());
             } else {
@@ -156,7 +177,7 @@ public final class DecklistParser {
             }
         }
 
-        List<DecklistEntry> entries = applyBlockSideboardConvention(parsed, sawExplicitHeader);
+        List<DecklistEntry> entries = applyBlockConvention(parsed, sawExplicitHeader);
         return new ParsedDecklist(deckName, entries, problems);
     }
 
@@ -164,18 +185,51 @@ public final class DecklistParser {
      * MTGO and several plain exporters mark the sideboard with nothing but a blank line.
      * Applied only when the list carried no explicit headers and split into exactly two
      * blocks, so an ordinary list with a stray blank line is left alone.
+     * <p>Plenty of others write a commander deck the same way, with one or two cards standing apart
+     * from the rest. Read as a sideboard, a commander and ninety-nine cards came in as a one-card
+     * deck with a ninety-nine card sideboard.
      */
-    private static List<DecklistEntry> applyBlockSideboardConvention(
+    private static List<DecklistEntry> applyBlockConvention(
             List<PositionedEntry> parsed, boolean sawExplicitHeader) {
         int blockCount = parsed.stream().mapToInt(PositionedEntry::block).max().orElse(0) + 1;
-        boolean applies = !sawExplicitHeader && blockCount == 2;
+        if (sawExplicitHeader || blockCount != 2) {
+            return parsed.stream().map(PositionedEntry::entry).toList();
+        }
+        int first = cardsIn(parsed, 0);
+        int second = cardsIn(parsed, 1);
+        int commanders = first <= MOST_COMMANDERS && second > LARGEST_SIDEBOARD ? 0
+                : second <= MOST_COMMANDERS && first + second == COMMANDER_DECK ? 1
+                : NO_COMMANDERS;
         List<DecklistEntry> entries = new ArrayList<>(parsed.size());
         for (PositionedEntry positioned : parsed) {
             DecklistEntry entry = positioned.entry();
-            entries.add(applies && positioned.block() == 1 ? entry.withSection(DeckSection.SIDEBOARD) : entry);
+            // A line that said for itself what it is stays that.
+            if (entry.section() == DeckSection.MAINBOARD) {
+                if (positioned.block() == commanders) {
+                    entry = entry.withSection(DeckSection.COMMANDER);
+                } else if (positioned.block() == 1 && commanders == NO_COMMANDERS) {
+                    entry = entry.withSection(DeckSection.SIDEBOARD);
+                }
+            }
+            entries.add(entry);
         }
         return entries;
     }
+
+    private static int cardsIn(List<PositionedEntry> parsed, int block) {
+        return parsed.stream().filter(positioned -> positioned.block() == block)
+                .mapToInt(positioned -> positioned.entry().quantity()).sum();
+    }
+
+    private static final int NO_COMMANDERS = -1;
+
+    private static final int MOST_COMMANDERS = 2;
+
+    /** Fifteen, in every format that has one. More than that after a card or two is the deck itself. */
+    private static final int LARGEST_SIDEBOARD = 15;
+
+    /** The only size at which a card or two at the end is a commander: Magic Online exports it there. */
+    private static final int COMMANDER_DECK = 100;
 
     /**
      * What to do about a pasted link, named per site because "export it" is useless without
@@ -195,6 +249,8 @@ public final class DecklistParser {
         }
         return "that looks like a web address rather than a card - paste the decklist text itself";
     }
+
+    private static final Pattern COMMENT_MARK = Pattern.compile("^(?://|#)\\s*");
 
     private static boolean isComment(String line) {
         // Only at the start of a line: "Fire // Ice" is a card, not a comment.
@@ -221,6 +277,14 @@ public final class DecklistParser {
         String working = line;
 
         working = stripRepeatedly(working, TRAILING_ARCHIDEKT_TAGS);
+
+        Matcher note = TRAILING_NOTE.matcher(working);
+        if (note.find()) {
+            if (note.group(1).toLowerCase(Locale.ROOT).contains("!commander")) {
+                section = DeckSection.COMMANDER;
+            }
+            working = working.substring(0, note.start());
+        }
 
         boolean foil = false;
         Matcher finish = FINISH_MARKER.matcher(working);
