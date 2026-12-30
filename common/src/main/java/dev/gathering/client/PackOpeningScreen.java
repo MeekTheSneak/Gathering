@@ -72,6 +72,9 @@ public final class PackOpeningScreen extends Screen {
      */
     private dev.gathering.core.ui.PackCloth cloth = new dev.gathering.core.ui.PackCloth(0L);
 
+    /** The keyboard's hand on it. See {@link #keyPressed}. */
+    private final dev.gathering.core.ui.PackPull pull = new dev.gathering.core.ui.PackPull();
+
     /** When the last frame was, so the sheet is run forward by however long actually passed. */
     private long lastFrame;
     private List<CardComponent> revealed = List.of();
@@ -266,6 +269,7 @@ public final class PackOpeningScreen extends Screen {
         long now = net.minecraft.Util.getMillis();
         float since = lastFrame == 0 ? 0f : (now - lastFrame) / 1000f;
         lastFrame = now;
+        pull.advance(cloth, since);
         cloth.advance(since);
         soundedAt = PackSounds.tearing(soundedAt, cloth.torn());
         // Whether it is open, not whether it became open on this frame. The sheet can be run from
@@ -531,8 +535,8 @@ public final class PackOpeningScreen extends Screen {
         if (turning != null && !turning.finished() && turning.grabbed(mouseX, mouseY, cardInHand())) {
             return true;
         }
-        if (!cloth.isOpen() && cloth.grab(acrossSheet(mouseX), downSheet(mouseY),
-                packHeight / (float) Math.max(1, packWidth))) {
+        if (!cloth.isOpen() && cloth.grab(acrossSheet(mouseX), downSheet(mouseY), tallness())) {
+            pull.stop();
             PackSounds.gripped();
             return true;
         }
@@ -568,9 +572,16 @@ public final class PackOpeningScreen extends Screen {
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
+    /** The pack's height over its width, which is what makes a reach on the sheet a circle on the screen. */
+    private float tallness() {
+        return packHeight / (float) Math.max(1, packWidth);
+    }
+
     /**
-     * The keyboard's way through the stack, for anybody not dragging with a mouse.
-     * <p>A ceremony only a mouse can perform is a ceremony some players cannot have.
+     * The keyboard's way into the pack and through the stack, for anybody not dragging with a mouse.
+     * <p>A ceremony only a mouse can perform is a ceremony some players cannot have. Space or Enter tears
+     * the wrapper, by pulling it the way a hand does - unless Done is what the keyboard is on, which is
+     * somebody asking to leave.
      */
     @Override
     public boolean keyPressed(int key, int scan, int modifiers) {
@@ -578,7 +589,26 @@ public final class PackOpeningScreen extends Screen {
             turning.turn();
             return true;
         }
+        if (!cloth.isOpen() && isTearKey(key) && getFocused() != doneButton) {
+            if (!pull.isPulling() && pull.begin(cloth, tallness())) {
+                PackSounds.gripped();
+            }
+            return true;
+        }
         return super.keyPressed(key, scan, modifiers);
+    }
+
+    private static boolean isTearKey(int key) {
+        return key == org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE || key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER;
+    }
+
+    /**
+     * Nothing, rather than Done.
+     * <p>Done is the only widget here, so a player on the keyboard arrived with it chosen, and the first
+     * press closed the pack without opening it on screen. Tab still reaches it.
+     */
+    @Override
+    protected void setInitialFocus() {
     }
 
     private static boolean isTurnKey(int key) {

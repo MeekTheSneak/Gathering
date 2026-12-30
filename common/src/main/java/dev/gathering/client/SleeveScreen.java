@@ -4,8 +4,11 @@ import dev.gathering.core.card.Sleeve;
 import dev.gathering.core.ui.Rect;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 
 /**
  * Which sleeves.
@@ -87,6 +90,11 @@ public final class SleeveScreen extends ChildScreen {
                 width,
                 Math.min(height, this.height - MARGIN * 2));
 
+        // Laid down first and so tabbed to first, and Done after them, which is the order they read in.
+        Sleeve[] sleeves = Sleeve.values();
+        for (int index = 0; index < sleeves.length; index++) {
+            addRenderableWidget(new Swatch(swatch(index), sleeves[index]));
+        }
         addRenderableWidget(GatheringButtons.of(
                 panel.x() + MARGIN, panel.bottom() - MARGIN - ROW,
                 panel.width() - MARGIN * 2, ROW,
@@ -126,27 +134,56 @@ public final class SleeveScreen extends ChildScreen {
                 panel.x() + panel.width() / 2, panel.y() + 5, panel.width() - MARGIN * 2, LABEL);
 
         hovered = -1;
-        Sleeve[] sleeves = Sleeve.values();
-        for (int index = 0; index < sleeves.length; index++) {
-            Rect where = swatch(index);
-            boolean under = where.contains((int) mouseX, (int) mouseY);
-            if (under) {
+        for (int index = 0; index < Sleeve.values().length; index++) {
+            if (swatch(index).contains(mouseX, mouseY)) {
                 hovered = index;
             }
-            CardSleeves.draw(graphics, sleeves[index],
-                    where.x(), where.y(), where.width(), where.height());
-            // The one in use gets the ring the rest of the mod uses for "this is the one", and
-            // the cursor gets the one it uses for "this is what you are about to pick".
-            if (sleeves[index] == current) {
-                GatheringSprites.draw(graphics, GatheringSprites.Element.CHOSEN_RING,
-                        where.x(), where.y(), where.width(), where.height());
-            } else if (under) {
-                GatheringSprites.draw(graphics, GatheringSprites.Element.HOVER_RING,
-                        where.x(), where.y(), where.width(), where.height());
-            }
         }
-        if (hovered >= 0) {
-            graphics.renderTooltip(this.font, nameOf(sleeves[hovered]), mouseX, mouseY);
+    }
+
+    /**
+     * One sleeve, as something to press.
+     * <p>A button rather than a picture that watches for clicks: the pictures could only be picked with a
+     * mouse, so a player on the keyboard could open this screen and leave it and nothing else, and nothing
+     * ever said out loud which sleeve was which. Few enough of them to tab through, and the arrow keys
+     * walk the grid.
+     */
+    private final class Swatch extends Button {
+
+        private final Sleeve sleeve;
+
+        private Swatch(Rect where, Sleeve sleeve) {
+            super(where.x(), where.y(), where.width(), where.height(), nameOf(sleeve),
+                    button -> { }, DEFAULT_NARRATION);
+            this.sleeve = sleeve;
+            setTooltip(Tooltip.create(nameOf(sleeve)));
+        }
+
+        @Override
+        public void onPress() {
+            chosen.accept(sleeve);
+            SleeveScreen.this.onClose();
+        }
+
+        @Override
+        protected MutableComponent createNarrationMessage() {
+            MutableComponent says = super.createNarrationMessage();
+            return sleeve == current ? Component.translatable("narration.gathering.chosen", says) : says;
+        }
+
+        @Override
+        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+            CardSleeves.draw(graphics, sleeve, getX(), getY(), getWidth(), getHeight());
+            // The one in use gets the ring the rest of the mod uses for "this is the one", and the cursor,
+            // or the keyboard's place, gets the one it uses for "this is what you are about to pick".
+            if (sleeve == current) {
+                GatheringSprites.draw(graphics, GatheringSprites.Element.CHOSEN_RING,
+                        getX(), getY(), getWidth(), getHeight());
+            }
+            if (isFocused() || (sleeve != current && isHovered())) {
+                GatheringSprites.draw(graphics, GatheringSprites.Element.HOVER_RING,
+                        getX(), getY(), getWidth(), getHeight());
+            }
         }
     }
 
@@ -154,21 +191,6 @@ public final class SleeveScreen extends ChildScreen {
     private static Component nameOf(Sleeve sleeve) {
         return Component.translatable(
                 "sleeve.gathering." + sleeve.name().toLowerCase(java.util.Locale.ROOT));
-    }
-
-    @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0) {
-            Sleeve[] sleeves = Sleeve.values();
-            for (int index = 0; index < sleeves.length; index++) {
-                if (swatch(index).contains((int) mouseX, (int) mouseY)) {
-                    chosen.accept(sleeves[index]);
-                    this.onClose();
-                    return true;
-                }
-            }
-        }
-        return super.mouseClicked(mouseX, mouseY, button);
     }
 
     /** Which swatch the cursor is on, or -1. For the scripted run; see DevScene. */

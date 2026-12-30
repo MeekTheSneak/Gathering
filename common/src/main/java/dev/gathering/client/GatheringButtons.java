@@ -11,6 +11,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 
@@ -88,6 +89,24 @@ public final class GatheringButtons {
 
         private Fitting(int x, int y, int width, int height, Component label, OnPress onPress) {
             super(x, y, width, height, label, onPress, DEFAULT_NARRATION);
+        }
+
+        /**
+         * What is said about this button's state after its name, as a key with the name in it, or null for
+         * a button that has no state.
+         * <p>A ring and a pressed-in face are both only pictures. Read out, a format picker was a row of
+         * eight formats with nothing to say which one the table was set to, and the color filters were six
+         * colors that sounded the same on and off.
+         */
+        String stateKey() {
+            return null;
+        }
+
+        @Override
+        protected MutableComponent createNarrationMessage() {
+            MutableComponent says = super.createNarrationMessage();
+            String state = stateKey();
+            return state == null ? says : Component.translatable(state, says);
         }
 
         /**
@@ -314,6 +333,11 @@ public final class GatheringButtons {
         boolean stuckDown() {
             return on.getAsBoolean();
         }
+
+        @Override
+        String stateKey() {
+            return on.getAsBoolean() ? "narration.gathering.on" : "narration.gathering.off";
+        }
     }
 
     private static class Marked extends Fitting {
@@ -391,6 +415,11 @@ public final class GatheringButtons {
                 int x, int y, int width, int height, Component label, OnPress onPress, BooleanSupplier chosen) {
             super(x, y, width, height, label, onPress);
             this.chosen = chosen;
+        }
+
+        @Override
+        String stateKey() {
+            return chosen.getAsBoolean() ? "narration.gathering.chosen" : "narration.gathering.not_chosen";
         }
 
         @Override
