@@ -103,4 +103,16 @@ class ListScrollTest {
         org.assertj.core.api.Assertions.assertThat(ListScroll.pageWithin(-2, 12, 6)).isZero();
         org.assertj.core.api.Assertions.assertThat(ListScroll.pageWithin(1, 13, 6)).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("Dragging the thumb is drawing it the other way round")
+    void draggingTheThumbUndoesDrawingIt() {
+        for (int first = 0; first <= 900; first += 50) {
+            int[] thumb = ListScroll.thumb(10, 400, first, 100, 1000);
+            assertThat(ListScroll.dragged(10, 400, thumb[0], 100, 1000)).isBetween(first - 2, first + 2);
+        }
+        assertThat(ListScroll.dragged(10, 400, -500, 100, 1000)).isZero();
+        assertThat(ListScroll.dragged(10, 400, 5000, 100, 1000)).isEqualTo(900);
+        assertThat(ListScroll.dragged(10, 400, 50, 100, 60)).isZero();
+    }
 }

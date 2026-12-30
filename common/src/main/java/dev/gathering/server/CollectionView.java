@@ -218,9 +218,7 @@ public final class CollectionView {
         CardTally pool = ordering.pool();
         List<CollectionSearch.Row> found = ordering.found();
 
-        // As many as the window asking has room for, and never more than a page holds. A
-        // page larger than the box is rows nobody can see and rows somebody can click on
-        // without seeing.
+        // As many as the screen asked for, and never more than a page holds.
         int perPage = Math.clamp(rowsThatFit, 1, CollectionPagePayload.ROWS_PER_PAGE);
         int pages = Math.max(1, (found.size() + perPage - 1) / perPage);
         int showing = Math.clamp(page, 0, pages - 1);
