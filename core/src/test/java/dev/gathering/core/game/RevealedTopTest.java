@@ -65,6 +65,40 @@ class RevealedTopTest {
         }
     }
 
+    /**
+     * Seven revealed of a library with three cards in it leaves room in the window for four more,
+     * and a hand put on the bottom went into it.
+     */
+    @Test
+    @DisplayName("a hand tucked under a library smaller than its revealed window is not shown")
+    void aHandPutUnderneathIsNotRevealed() {
+        GameSession session = GameFixtures.twoPlayerTable(10);
+        session.submit(new GameEvent.CardsDrawn(GameFixtures.ALICE, GameFixtures.ALICE, 7));
+        session.submit(new GameEvent.LibraryRevealed(GameFixtures.ALICE, GameFixtures.ALICE, 7));
+        List<CardInstanceId> hand = List.copyOf(session.state().contents(GameFixtures.ALICE, Zone.HAND));
+
+        session.submit(new GameEvent.ZoneMoved(GameFixtures.ALICE, GameFixtures.ALICE, Zone.HAND,
+                ZoneRef.of(GameFixtures.ALICE, Zone.LIBRARY), Placement.BOTTOM));
+
+        assertThat(session.state().contents(GameFixtures.ALICE, Zone.LIBRARY)).containsAll(hand);
+        ZoneView library = VisibilityRules.viewFor(session.state(), Viewer.seat(GameFixtures.BOB))
+                .seat(GameFixtures.ALICE).zone(Zone.LIBRARY);
+        assertThat(library.cards()).filteredOn(CardView.Visible.class::isInstance).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a hand tucked under a library leaves its revealed top showing")
+    void aHandPutUnderneathLeavesTheTopAlone() {
+        GameSession session = GameFixtures.twoPlayerTable(10);
+        session.submit(new GameEvent.CardsDrawn(GameFixtures.ALICE, GameFixtures.ALICE, 2));
+        session.submit(new GameEvent.LibraryRevealed(GameFixtures.ALICE, GameFixtures.ALICE, 1));
+
+        session.submit(new GameEvent.ZoneMoved(GameFixtures.ALICE, GameFixtures.ALICE, Zone.HAND,
+                ZoneRef.of(GameFixtures.ALICE, Zone.LIBRARY), Placement.BOTTOM));
+
+        assertThat(session.state().revealedIn(GameFixtures.ALICE)).isEqualTo(1);
+    }
+
     @Test
     @DisplayName("exiling off the top takes the revealed window with it")
     void exilingClearsTheRevealedTop() {
