@@ -5,7 +5,9 @@ import dev.gathering.core.collection.BuildCard;
 import dev.gathering.core.collection.CardKind;
 import dev.gathering.core.collection.DeckBuild;
 import dev.gathering.core.ui.CardShape;
+import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.Rect;
+import dev.gathering.core.ui.WheelNotches;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
 import dev.gathering.network.BuildDeckPayload;
@@ -262,13 +264,16 @@ public final class DeckBuilderScreen extends ChildScreen {
             this.nameBox = new EditBox(this.font, MARGIN, MARGIN + 12, Math.min(180, boxWidth), 16,
                     Component.translatable("screen.gathering.builder.name"));
             this.nameBox.setHint(Component.translatable("screen.gathering.builder.name_hint"));
-            this.nameBox.setValue(named);
+            // The room before the words, in both boxes: a box starts out holding thirty-two characters
+            // and cuts what it is given to that, so coming back from the sleeves shortened a long name.
             this.nameBox.setMaxLength(BuildDeckPayload.LONGEST_NAME);
+            this.nameBox.setValue(named);
             addRenderableWidget(this.nameBox);
 
-            int searchTop = MARGIN + 32;
-            this.searchBox = new EditBox(this.font, MARGIN, searchTop, Math.max(60, boxWidth), 16,
+            int searchWidth = Math.max(60, boxWidth - (PAGE_ARROW + PAGE_ARROW_GAP) * 2);
+            this.searchBox = new EditBox(this.font, MARGIN, SEARCH_TOP, searchWidth, 16,
                     Component.translatable("screen.gathering.collection.search"));
+            this.searchBox.setMaxLength(CollectionQuery.MOST_CHARACTERS);
             this.searchBox.setHint(
                     Component.translatable("screen.gathering.collection.search_hint"));
             this.searchBox.setValue(searching);
@@ -284,7 +289,7 @@ public final class DeckBuilderScreen extends ChildScreen {
             // has been handed over.
             net.minecraft.client.gui.components.Button fromList = GatheringButtons.of(footer.fromList(),
                     Component.translatable("screen.gathering.builder.from_list"),
-                    () -> this.minecraft.setScreen(new DecklistImportScreen(where)));
+                    () -> this.minecraft.setScreen(new DecklistImportScreen(where, this)));
             fromList.active = !waiting;
             addRenderableWidget(fromList);
             // Chosen while the deck is being built rather than after it exists, because a deck
@@ -296,6 +301,14 @@ public final class DeckBuilderScreen extends ChildScreen {
             sleeves.active = !waiting;
             addRenderableWidget(sleeves);
         }
+        Rect earlier = pageArrow(footer, 0);
+        this.previousButton = addRenderableWidget(GatheringButtons.arrow(
+                earlier.x(), earlier.y(), earlier.width(), earlier.height(), Element.ARROW_LEFT,
+                Component.translatable("screen.gathering.collection.previous_page"), () -> turnPage(-1)));
+        Rect later = pageArrow(footer, 1);
+        this.nextButton = addRenderableWidget(GatheringButtons.arrow(
+                later.x(), later.y(), later.width(), later.height(), Element.ARROW_RIGHT,
+                Component.translatable("screen.gathering.collection.next_page"), () -> turnPage(1)));
         addRenderableWidget(GatheringButtons.of(footer.cancel(),
                 Component.translatable("gui.cancel"), this::onClose));
         this.finishButton = addRenderableWidget(GatheringButtons.of(footer.finish(),
@@ -305,7 +318,50 @@ public final class DeckBuilderScreen extends ChildScreen {
                 this::finish));
         this.finishButton.active = !waiting;
 
+        sayWhichPagesThereAre();
         askFor(page);
+    }
+
+    // ------------------------------------------------------------------ pages
+
+    private static final int SEARCH_TOP = MARGIN + 32;
+    private static final int PAGE_ARROW = 18;
+    private static final int PAGE_ARROW_GAP = 2;
+
+    private Button previousButton;
+    private Button nextButton;
+
+    /**
+     * Where the arrows that turn the box's pages go: at the end of the search row, over the grid they turn.
+     * <p>With no search row - cards out of your own pockets - they take the left of the foot instead, which
+     * is empty then for the same reason.
+     */
+    private Rect pageArrow(dev.gathering.core.ui.BuilderFooter footer, int index) {
+        int step = PAGE_ARROW + PAGE_ARROW_GAP;
+        return fromPockets()
+                ? new Rect(MARGIN + index * step, footer.cancel().y(), PAGE_ARROW, footer.cancel().height())
+                : new Rect(boxPane().right() - PAGE_ARROW - (1 - index) * step, SEARCH_TOP, PAGE_ARROW, 16);
+    }
+
+    private void turnPage(int by) {
+        int wanted = ListScroll.pageWithin(page + by, pages, 1);
+        if (wanted != page) {
+            askFor(wanted);
+        }
+    }
+
+    /**
+     * Grays the arrow with nowhere to go, and takes both away where one page is all there will ever be.
+     * <p>Said again whenever a page arrives, because how many there are is the answer and not the question.
+     */
+    private void sayWhichPagesThereAre() {
+        if (previousButton == null || nextButton == null) {
+            return;
+        }
+        previousButton.active = page > 0;
+        nextButton.active = page < pages - 1;
+        previousButton.visible = !fromPockets() || pages > 1;
+        nextButton.visible = previousButton.visible;
     }
 
     // ------------------------------------------------------------------ panes
@@ -506,6 +562,7 @@ public final class DeckBuilderScreen extends ChildScreen {
         this.page = Math.max(0, Math.min(wanted, pages - 1));
         int from = Math.min(page * perPage, all.size());
         this.rows = List.copyOf(all.subList(from, Math.min(from + perPage, all.size())));
+        sayWhichPagesThereAre();
     }
 
     /**
@@ -524,6 +581,7 @@ public final class DeckBuilderScreen extends ChildScreen {
         this.rows = payload.rows();
         this.page = payload.page();
         this.pages = payload.pages();
+        sayWhichPagesThereAre();
     }
 
 
@@ -640,6 +698,8 @@ public final class DeckBuilderScreen extends ChildScreen {
             return;
         }
         this.pressed = PendingWork.sent();
+        // The last press's refusal has nothing to say about this one.
+        this.saidBack = null;
         ClientNetworking.send(new BuildDeckPayload(
                 where,
                 nameBox == null ? "" : nameBox.getValue(),
@@ -729,23 +789,11 @@ public final class DeckBuilderScreen extends ChildScreen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         super.render(graphics, mouseX, mouseY, partialTick);
-        graphics.drawString(this.font,
-                fromPockets() ? getTitle()
-                        : label.isEmpty()
-                                ? Component.translatable("screen.gathering.builder")
-                                : Component.literal(label),
-                MARGIN, MARGIN, TEXT, false);
+        drawHeading(graphics);
 
         drawBox(graphics, mouseX, mouseY);
         drawDeck(graphics, mouseX, mouseY);
         drawFooter(graphics);
-
-        // What the server said about the last Finish, if it said no. Drawn where the title
-        // is, because that is the line the eye is already on when a press does nothing.
-        if (saidBack != null) {
-            GuiText.draw(graphics, this.font, saidBack,
-                    MARGIN, MARGIN + ROW_HEIGHT, this.width - MARGIN * 2, WARN);
-        }
 
         if (menu != null) {
             menu.render(graphics, this.font, mouseX, mouseY);
@@ -757,6 +805,33 @@ public final class DeckBuilderScreen extends ChildScreen {
         if (!tip.isEmpty()) {
             graphics.renderTooltip(this.font, tip, java.util.Optional.empty(), mouseX, mouseY);
         }
+    }
+
+    /**
+     * The line across the top: whose cards these are and which page of them this is, or what the server
+     * said about the last Finish if it said no.
+     * <p>One or the other. The refusal goes where the title is, because that is the line the eye is already
+     * on when a press does nothing - and it was drawn on the line under it, which is the top of the name
+     * box, so the two were written through each other.
+     */
+    private void drawHeading(GuiGraphics graphics) {
+        if (saidBack != null) {
+            GuiText.draw(graphics, this.font, saidBack, MARGIN, MARGIN, this.width - MARGIN * 2, WARN);
+            return;
+        }
+        int room = boxPane().width();
+        if (pages > 1) {
+            Component which = Component.translatable("screen.gathering.builder.page", page + 1, pages);
+            int wide = Math.min(this.font.width(which), room / 2);
+            GuiText.draw(graphics, this.font, which, boxPane().right() - wide, MARGIN, wide, DIM);
+            room -= wide + GAP;
+        }
+        GuiText.draw(graphics, this.font,
+                fromPockets() ? getTitle()
+                        : label.isEmpty()
+                                ? Component.translatable("screen.gathering.builder")
+                                : Component.literal(label),
+                MARGIN, MARGIN, room, TEXT);
     }
 
     private void drawBox(GuiGraphics graphics, int mouseX, int mouseY) {
@@ -1118,6 +1193,9 @@ public final class DeckBuilderScreen extends ChildScreen {
     /** The menu opened by the last right-click, if one is open. Drawn over everything else. */
     private ContextMenu menu;
 
+    /** The wheel over the box, which turns a page a notch and asks the server for each one. */
+    private final WheelNotches boxWheel = new WheelNotches();
+
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double amountX, double amountY) {
         if (deckPane().contains((int) mouseX, (int) mouseY)) {
@@ -1127,7 +1205,7 @@ public final class DeckBuilderScreen extends ChildScreen {
             return true;
         }
         if (boxPane().contains((int) mouseX, (int) mouseY) && pages > 1) {
-            askFor(Math.clamp(page - (int) Math.signum(amountY), 0, pages - 1));
+            turnPage(-boxWheel.turned(amountY));
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, amountX, amountY);

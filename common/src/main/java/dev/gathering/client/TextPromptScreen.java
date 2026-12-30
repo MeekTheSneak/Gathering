@@ -54,9 +54,12 @@ public final class TextPromptScreen extends ChildScreen {
                 Math.min(height, this.height - MARGIN * 2));
 
         int top = panel.y() + MARGIN + ROW;
+        // What was being typed, for a window resized halfway through the answer.
+        String typed = field == null ? "" : field.getValue();
         field = new EditBox(this.font, panel.x() + MARGIN, top,
                 panel.width() - MARGIN * 2, ROW, question);
         field.setMaxLength(maxLength);
+        field.setValue(typed);
         addRenderableWidget(field);
         setInitialFocus(field);
 

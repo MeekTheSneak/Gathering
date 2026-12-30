@@ -60,9 +60,11 @@ public final class AmountScreen extends ChildScreen {
                 Math.min(height, this.height - MARGIN * 2));
 
         int top = panel.y() + MARGIN + ROW;
+        // What was being typed, for a window resized halfway through; the suggestion, to begin with.
+        String held = amount == null ? Integer.toString(suggested) : amount.getValue();
         amount = new EditBox(this.font, panel.x() + MARGIN, top,
                 panel.width() - MARGIN * 2, ROW, question);
-        amount.setValue(Integer.toString(suggested));
+        amount.setValue(held);
         amount.setFilter(AmountScreen::looksLikeANumber);
         amount.setMaxLength(3);
         addRenderableWidget(amount);

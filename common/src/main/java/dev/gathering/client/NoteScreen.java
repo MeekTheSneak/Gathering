@@ -83,10 +83,15 @@ public final class NoteScreen extends ChildScreen {
                 Math.min(height, this.height - MARGIN * 2));
 
         int top = panel.y() + MARGIN + ROW;
+        // What was being typed, for a window resized halfway through; what is on the card, to begin with.
+        String typed = note == null ? before : note.getValue();
         note = new EditBox(this.font, panel.x() + MARGIN, top,
                 panel.width() - MARGIN * 2, ROW, question);
-        note.setValue(before);
+        // The room before the words. A box starts out holding thirty-two characters and cuts what it is
+        // given to that, so a longer note came back with its end gone - and pressing Ok to leave it as it
+        // was wrote the short one onto the card.
         note.setMaxLength(pen.longest());
+        note.setValue(typed);
         addRenderableWidget(note);
         setInitialFocus(note);
 

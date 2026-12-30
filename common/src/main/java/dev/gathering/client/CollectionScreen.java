@@ -308,7 +308,7 @@ public final class CollectionScreen extends Screen {
             addRenderableWidget(GatheringButtons.of(
                     shareLeft, cornerTop, SHARE_WIDE, CORNER_BUTTON,
                     Component.translatable("screen.gathering.collection.share"),
-                    () -> CollectionKeysScreen.show(where)));
+                    () -> CollectionKeysScreen.show(where, this)));
         }
 
         // A way out somebody can see. Every other panel in the mod has one, and this one

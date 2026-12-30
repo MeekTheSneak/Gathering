@@ -28,7 +28,7 @@ import net.minecraft.network.chat.Component;
  * wrong about who has a key.
  * <p>Client-only.
  */
-public final class CollectionKeysScreen extends Screen {
+public final class CollectionKeysScreen extends ChildScreen {
 
     private static final int MARGIN = 16;
     private static final int PADDING = 10;
@@ -53,6 +53,7 @@ public final class CollectionKeysScreen extends Screen {
     private Rect panel = Rect.NONE;
     private Rect track = Rect.NONE;
     private EditBox nameBox;
+    private final FocusKeeper focus = new FocusKeeper();
 
     /**
      * How wide the three rights are drawn at this window size.
@@ -62,14 +63,18 @@ public final class CollectionKeysScreen extends Screen {
      */
     private int rightButton = RIGHT_BUTTON;
 
-    private CollectionKeysScreen(BlockPos where) {
-        super(Component.translatable("screen.gathering.collection_keys"));
+    private CollectionKeysScreen(BlockPos where, Screen back) {
+        super(Component.translatable("screen.gathering.collection_keys"), back, false);
         this.where = where;
     }
 
-    /** Opens it and asks the server who is let in; the list arrives a moment later. */
-    public static void show(BlockPos where) {
-        Minecraft.getInstance().setScreen(new CollectionKeysScreen(where));
+    /**
+     * Opens it and asks the server who is let in; the list arrives a moment later.
+     *
+     * @param back the collection it was opened from, which Done goes back to
+     */
+    public static void show(BlockPos where, Screen back) {
+        Minecraft.getInstance().setScreen(new CollectionKeysScreen(where, back));
         ClientNetworking.send(new CollectionKeysAskPayload(where));
     }
 
@@ -81,12 +86,27 @@ public final class CollectionKeysScreen extends Screen {
             screen.keys.clear();
             screen.keys.addAll(keys.keys());
             screen.scroll = ListScroll.within(screen.scroll, screen.keys.size(), screen.rowsThatFit());
-            screen.rebuildWidgets();
+            screen.refresh();
         }
+    }
+
+    /**
+     * Built again with the keyboard left where it was.
+     * <p>Every press here is answered with a fresh list, and the list can change because of somebody else,
+     * so without this the box being typed in lost its focus - and its half-typed name - to an answer about
+     * another row.
+     */
+    private void refresh() {
+        focus.rebuild(this, this::rebuildWidgets, () -> "done");
+    }
+
+    private <T extends net.minecraft.client.gui.components.AbstractWidget> void add(String name, T widget) {
+        addRenderableWidget(focus.named(name, widget));
     }
 
     @Override
     protected void init() {
+        String typed = nameBox == null ? "" : nameBox.getValue();
         int width = Math.min(PANEL_WIDTH, this.width - MARGIN * 2);
         int showing = rowsThatFit();
         // Clamped here, not only where a new list arrives. How many rows fit is worked out from the
@@ -108,13 +128,13 @@ public final class CollectionKeysScreen extends Screen {
         // the same way and "anyone may look, only I may take" is a thing you set rather than hope for.
         int lockTop = panel.y() + PADDING + this.font.lineHeight + GAP;
         int end = panel.right() - PADDING;
-        addRenderableWidget(right(end - rightButton, lockTop,
+        add("everyone:add", right(end - rightButton, lockTop,
                 "screen.gathering.collection_keys.add", everyone.add(),
                 () -> everyone(everyone.look(), everyone.take(), !everyone.add())));
-        addRenderableWidget(right(end - (GAP + rightButton) * 2 + GAP, lockTop,
+        add("everyone:take", right(end - (GAP + rightButton) * 2 + GAP, lockTop,
                 "screen.gathering.collection_keys.take", everyone.take(),
                 () -> everyone(everyone.look(), !everyone.take(), everyone.add())));
-        addRenderableWidget(right(end - (GAP + rightButton) * 3 + GAP, lockTop,
+        add("everyone:look", right(end - (GAP + rightButton) * 3 + GAP, lockTop,
                 "screen.gathering.collection_keys.look", everyone.look(),
                 () -> everyone(!everyone.look(), everyone.take(), everyone.add())));
 
@@ -125,8 +145,9 @@ public final class CollectionKeysScreen extends Screen {
                 Component.translatable("screen.gathering.collection_keys.name"));
         nameBox.setMaxLength(CollectionKeyPayload.MOST_NAME_CHARACTERS);
         nameBox.setHint(Component.translatable("screen.gathering.collection_keys.name_hint"));
-        addRenderableWidget(nameBox);
-        addRenderableWidget(GatheringButtons.of(panel.right() - PADDING - letInWidth, addTop, letInWidth, ROW,
+        nameBox.setValue(typed);
+        add("name", nameBox);
+        add("let_in", GatheringButtons.of(panel.right() - PADDING - letInWidth, addTop, letInWidth, ROW,
                 Component.translatable("screen.gathering.collection_keys.let_in"), this::letIn));
 
         int listTop = addTop + ROW + GAP;
@@ -138,16 +159,16 @@ public final class CollectionKeysScreen extends Screen {
             CollectionKeysPayload.Key key = keys.get(scroll + index);
             int top = listTop + index * (ROW + GAP);
             int rowEnd = panel.right() - PADDING - scrollbar;
-            addRenderableWidget(GatheringButtons.of(rowEnd - CROSS, top, CROSS, ROW,
+            add("shut_out:" + key.name(), GatheringButtons.of(rowEnd - CROSS, top, CROSS, ROW,
                     Component.translatable("screen.gathering.collection_keys.shut_out"),
                     () -> send(key.name(), false, false, false)));
-            addRenderableWidget(right(rowEnd - CROSS - GAP - rightButton, top,
+            add("add:" + key.name(), right(rowEnd - CROSS - GAP - rightButton, top,
                     "screen.gathering.collection_keys.add", key.add(),
                     () -> send(key.name(), key.look(), key.take(), !key.add())));
-            addRenderableWidget(right(rowEnd - CROSS - (GAP + rightButton) * 2, top,
+            add("take:" + key.name(), right(rowEnd - CROSS - (GAP + rightButton) * 2, top,
                     "screen.gathering.collection_keys.take", key.take(),
                     () -> send(key.name(), key.look(), !key.take(), key.add())));
-            addRenderableWidget(right(rowEnd - CROSS - (GAP + rightButton) * 3, top,
+            add("look:" + key.name(), right(rowEnd - CROSS - (GAP + rightButton) * 3, top,
                     "screen.gathering.collection_keys.look", key.look(),
                     () -> send(key.name(), !key.look(), key.take(), key.add())));
         }
@@ -160,9 +181,9 @@ public final class CollectionKeysScreen extends Screen {
         // whose owner has stopped playing is ever opened again.
         int decideTop = panel.bottom() - PADDING - ROW;
         int handOverWide = Math.min(inner / 2 - GAP, 96);
-        addRenderableWidget(GatheringButtons.of(left, decideTop, handOverWide, ROW,
+        add("hand_over", GatheringButtons.of(left, decideTop, handOverWide, ROW,
                 Component.translatable("screen.gathering.collection_keys.hand_over"), this::handOver));
-        addRenderableWidget(GatheringButtons.of(left + handOverWide + GAP, decideTop,
+        add("done", GatheringButtons.of(left + handOverWide + GAP, decideTop,
                 inner - handOverWide - GAP, ROW, Component.translatable("gui.done"), this::onClose));
     }
 
@@ -214,7 +235,7 @@ public final class CollectionKeysScreen extends Screen {
             int wanted = ListScroll.after(scroll, keys.size(), showing, scrollY);
             if (wanted != scroll) {
                 scroll = wanted;
-                rebuildWidgets();
+                refresh();
             }
             return true;
         }
@@ -256,11 +277,6 @@ public final class CollectionKeysScreen extends Screen {
         if (track != Rect.NONE) {
             ListScrollbar.draw(graphics, track, scroll, showing, keys.size());
         }
-    }
-
-    @Override
-    public boolean isPauseScreen() {
-        return false;
     }
 
     /** The rows as the owner sees them, for the scripted client. */

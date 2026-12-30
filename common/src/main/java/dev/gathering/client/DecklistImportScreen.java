@@ -47,9 +47,17 @@ public final class DecklistImportScreen extends Screen {
     /** Where the cards come from, or empty to conjure them out of nothing. */
     private final java.util.Optional<net.minecraft.core.BlockPos> from;
 
+    /**
+     * The screen this was opened over, which Cancel and Escape go back to, or null for the world.
+     * <p>The deck builder's "From a list" is a detour out of a deck being put together. Closing this used
+     * to go out to the world, and the builder - with everything picked in it - went with it.
+     */
+    private final Screen openedFrom;
+
     public DecklistImportScreen() {
         super(Component.translatable("screen.gathering.import"));
         this.from = java.util.Optional.empty();
+        this.openedFrom = null;
     }
 
     /**
@@ -58,9 +66,19 @@ public final class DecklistImportScreen extends Screen {
      * goes in and a deck comes out. What differs is where the cards were, and that is worth
      * one line at the top rather than a second screen to learn.
      */
-    public DecklistImportScreen(net.minecraft.core.BlockPos collection) {
+    public DecklistImportScreen(net.minecraft.core.BlockPos collection, Screen openedFrom) {
         super(Component.translatable("screen.gathering.import.from_collection"));
         this.from = java.util.Optional.ofNullable(collection);
+        this.openedFrom = openedFrom;
+    }
+
+    @Override
+    public void onClose() {
+        if (this.openedFrom != null) {
+            this.minecraft.setScreen(this.openedFrom);
+            return;
+        }
+        super.onClose();
     }
 
     /** Whether this screen is building out of a collection rather than out of nothing. */
