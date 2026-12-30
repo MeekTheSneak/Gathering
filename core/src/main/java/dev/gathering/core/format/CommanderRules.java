@@ -48,7 +48,7 @@ public enum CommanderRules {
     public boolean isEligible(CardMetadata card, int position) {
         return switch (this) {
             case NONE -> false;
-            case COMMANDER -> isLegendaryCreature(card) || saysCanBeYourCommander(card);
+            case COMMANDER -> isLegendaryCreature(card) || isLegendaryShip(card) || saysCanBeYourCommander(card);
             // Oathbreaker's two slots are different from each other, so position matters.
             case OATHBREAKER -> position == 0 ? isPlaneswalker(card) : isInstantOrSorcery(card);
         };
@@ -94,27 +94,29 @@ public enum CommanderRules {
         }
         CardMetadata one = commanders.get(0);
         CardMetadata two = commanders.get(1);
-        String named = partnerNamedBy(one) != null ? partnerNamedBy(one) : partnerNamedBy(two);
+        CardMetadata naming = partnerNamedBy(one) != null ? one : two;
+        String named = partnerNamedBy(naming);
         if (named != null) {
-            return "That pairing is a \"Partner with\" clause, which only pairs with "
-                    + named + ".";
+            return "That pairing is a \"Partner with\" clause, which only pairs with " + named
+                    + (hasKeyword(naming, "Doctor's companion") ? " or a Time Lord Doctor." : ".");
         }
         if (saysChooseABackground(one) || saysChooseABackground(two)) {
             return "Choose a Background pairs with a Background, and nothing else.";
         }
-        if (hasKeyword(one, "Friends forever") || hasKeyword(two, "Friends forever")) {
-            return "Friends forever pairs with another Friends forever, and nothing else.";
+        String kind = kindOfPartner(one) != null ? kindOfPartner(one) : kindOfPartner(two);
+        if (kind != null) {
+            return kind + " pairs with another " + kind + ", and nothing else.";
         }
         if (hasKeyword(one, "Doctor's companion") || hasKeyword(two, "Doctor's companion")) {
             return "Doctor's companion pairs with a Time Lord Doctor, and nothing else.";
         }
-        return "Two commanders need a printed pairing: Partner, Partner with, Friends forever,"
-                + " Choose a Background or Doctor's companion.";
+        return "Two commanders need a printed pairing: Partner, Partner with, Partner and a word both"
+                + " cards share, Choose a Background or Doctor's companion.";
     }
 
     /**
      * Whether these two cards may lead a deck together.
-     * <p>Four printed mechanics put two cards in a command zone and each pairs differently.
+     * <p>Five printed mechanics put two cards in a command zone and each pairs differently.
      * Reading them all as "has the word Partner somewhere" accepted pairs no rules enforcement
      * would: two cards whose Partner-with clauses name different people, a Background beside
      * another Background, a Doctor's companion with no Doctor. An audit reproduced the first.
@@ -122,11 +124,15 @@ public enum CommanderRules {
      *   <li><b>Partner</b> - the bare keyword pairs with any other bare Partner.</li>
      *   <li><b>Partner with N</b> - pairs only with the card it names, and that card names it
      *       back. It does not pair with an ordinary Partner.</li>
-     *   <li><b>Friends forever</b> - pairs with another Friends forever, and nothing else.</li>
+     *   <li><b>Partner—Friends forever</b>, and since then Survivors, Character select, Father
+     *       &amp; son, King and Queen - pairs with a card carrying the same words, and nothing else.
+     *       The words are read off the card, so the next set's are known already.</li>
      *   <li><b>Choose a Background</b> - pairs with a Background, which is an enchantment type
      *       rather than a keyword.</li>
      *   <li><b>Doctor's companion</b> - pairs with a Time Lord Doctor.</li>
      * </ul>
+     * <p>A card may carry two of them. Amy Pond is Partner with Rory Williams and a Doctor's
+     * companion, and may lead beside either.
      */
     public boolean allowsPairing(List<CardMetadata> commanders) {
         return switch (this) {
@@ -146,21 +152,24 @@ public enum CommanderRules {
         // Named partners: the name has to match, both ways round. "Partner with Tevesh Szat"
         // beside "Partner with Thrasios" is two cards each waiting for somebody else.
         String named = partnerNamedBy(card);
-        if (named != null) {
+        if (named != null && named.equalsIgnoreCase(nameOf(with))) {
             String back = partnerNamedBy(with);
-            return named.equalsIgnoreCase(nameOf(with))
-                    && (back == null || back.equalsIgnoreCase(nameOf(card)));
+            if (back == null || back.equalsIgnoreCase(nameOf(card))) {
+                return true;
+            }
         }
-        if (hasKeyword(card, "Friends forever")) {
-            return hasKeyword(with, "Friends forever");
+        String kind = kindOfPartner(card);
+        if (kind != null && kind.equalsIgnoreCase(kindOfPartner(with))) {
+            return true;
         }
-        if (saysChooseABackground(card)) {
-            return with.isOfType("Background");
+        if (saysChooseABackground(card) && with.isOfType("Background")) {
+            return true;
         }
-        if (hasKeyword(card, "Doctor's companion")) {
-            // Asked a word at a time, because that is how a type line is read here: the
-            // creature type is "Time Lord Doctor" and no single word of it is enough.
-            return with.isOfType("Time") && with.isOfType("Lord") && with.isOfType("Doctor");
+        // Asked a word at a time, because that is how a type line is read here: the
+        // creature type is "Time Lord Doctor" and no single word of it is enough.
+        if (hasKeyword(card, "Doctor's companion")
+                && with.isOfType("Time") && with.isOfType("Lord") && with.isOfType("Doctor")) {
+            return true;
         }
         // The bare keyword, which pairs with another bare keyword and with nothing fussier.
         return hasBarePartner(card) && hasBarePartner(with);
@@ -191,6 +200,31 @@ public enum CommanderRules {
         return null;
     }
 
+    /**
+     * The words after "Partner—" on a card that has them, or null.
+     * <p>Friends forever was printed as a keyword of its own and has since been reworded into one of
+     * these, along with everything that followed it. A server's card cache can hold either wording,
+     * so both are read, and as the same thing.
+     */
+    private static String kindOfPartner(CardMetadata card) {
+        for (String line : oracleTextOf(card).lines().toList()) {
+            String said = line.strip();
+            int bracket = said.indexOf(" (");
+            String clause = (bracket >= 0 ? said.substring(0, bracket) : said).strip();
+            if (clause.startsWith(KIND_OF_PARTNER) && clause.length() > KIND_OF_PARTNER.length()) {
+                return clause.substring(KIND_OF_PARTNER.length()).strip();
+            }
+            if (clause.equals(FRIENDS_FOREVER)) {
+                return FRIENDS_FOREVER;
+            }
+        }
+        return null;
+    }
+
+    private static final String KIND_OF_PARTNER = "Partner—";
+
+    private static final String FRIENDS_FOREVER = "Friends forever";
+
     private static boolean hasBarePartner(CardMetadata card) {
         if (partnerNamedBy(card) != null) {
             return false;
@@ -217,7 +251,8 @@ public enum CommanderRules {
     public String describeEligibility(int position) {
         return switch (this) {
             case NONE -> "not a commander format";
-            case COMMANDER -> "a legendary creature, or a card that says it can be your commander";
+            case COMMANDER -> "a legendary creature, a legendary Vehicle or Spacecraft with a power and"
+                    + " toughness, or a card that says it can be your commander";
             case OATHBREAKER -> position == 0 ? "a planeswalker" : "an instant or sorcery";
         };
     }
@@ -231,6 +266,21 @@ public enum CommanderRules {
 
     private static boolean isLegendaryCreature(CardMetadata card) {
         return card.isOfType("Legendary") && card.isOfType("Creature");
+    }
+
+    /**
+     * A legendary Vehicle, or a legendary Spacecraft with a power and toughness printed on it.
+     * <p>The rules let these lead a deck since Edge of Eternities (CR 903.3), and this check went on
+     * refusing every one of them. The numbers are the test because the rule makes them so: a
+     * Spacecraft without any, The Eternity Elevator, never becomes a creature and may not lead.
+     */
+    private static boolean isLegendaryShip(CardMetadata card) {
+        return card.isOfType("Legendary") && (card.isOfType("Vehicle") || card.isOfType("Spacecraft"))
+                && card.frontFace().map(face -> hasText(face.power()) && hasText(face.toughness())).orElse(false);
+    }
+
+    private static boolean hasText(String text) {
+        return text != null && !text.isBlank();
     }
 
     private static boolean isPlaneswalker(CardMetadata card) {

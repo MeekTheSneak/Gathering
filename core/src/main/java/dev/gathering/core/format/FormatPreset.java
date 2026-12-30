@@ -9,7 +9,8 @@ package dev.gathering.core.format;
  * referee in the entire mod, it runs before a formatted game begins, and it stops the moment
  * the session starts. That fence is permanent.
  *
- * @param legalitiesKey     the key into Scryfall's legalities map - "commander", "modern"
+ * @param legalitiesKey     the key into Scryfall's legalities map - "commander", "modern" - or
+ *                          {@link #NO_LEGALITIES} for a format that bans nothing
  * @param maximumDeckSize   -1 for no maximum; Commander is exactly 100 either way
  * @param copyLimit         4 for most formats, 1 for singleton ones
  * @param maximumSideboard  0 where the format has no sideboard
@@ -27,6 +28,9 @@ public record FormatPreset(
         int maximumSideboard,
         boolean commanderDamage) {
 
+    /** What a format with no list of its own has for a legalities key: every printed card may be played in it. */
+    public static final String NO_LEGALITIES = "";
+
     /** A preset whose commander damage follows its command zone: counted for Commander's rules. */
     public FormatPreset(String id, String displayName, String legalitiesKey, int minimumDeckSize, int maximumDeckSize,
             int copyLimit, int startingLife, CommanderRules commanderRules, int maximumSideboard) {
@@ -41,6 +45,10 @@ public record FormatPreset(
         if (copyLimit < 1) {
             throw new IllegalArgumentException("A copy limit of " + copyLimit + " would allow no deck at all");
         }
+    }
+
+    public boolean hasLegalities() {
+        return !NO_LEGALITIES.equals(legalitiesKey);
     }
 
     public boolean isSingleton() {
