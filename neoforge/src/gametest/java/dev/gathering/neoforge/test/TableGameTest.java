@@ -196,6 +196,77 @@ public final class TableGameTest {
         helper.succeed();
     }
 
+    /**
+     * A table mined by hand is one table to pick up, whichever of its nine blocks was mined.
+     * <p>Broken as a player breaks it rather than taken out of the world, because the block's own part
+     * in that was the bug: it cleared the other eight blocks early, those took this one with them, and
+     * vanilla dropped the loot of the air it found there.
+     */
+    @GameTest(template = "tables")
+    public static void aTableMinedByHandDropsOneTable(GameTestHelper helper) {
+        int across = 1;
+        for (TablePart part : List.of(TablePart.values()[0], TablePart.SOUTH_EAST)) {
+            BlockPos origin = place(helper, across, 2, 1);
+            across += 8;
+            net.minecraft.server.level.ServerPlayer player = helper.makeMockServerPlayerInLevel();
+            player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            // The right tool, so what is asked is whether it drops and not whether bare hands will do.
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
+                    new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.NETHERITE_AXE));
+
+            player.gameMode.destroyBlock(part.offsetFrom(origin));
+
+            int tables = helper.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                            new net.minecraft.world.phys.AABB(origin).inflate(4.0)).stream()
+                    .map(net.minecraft.world.entity.item.ItemEntity::getItem)
+                    .filter(stack -> stack.is(GatheringContent.TABLE.get().asItem()))
+                    .mapToInt(net.minecraft.world.item.ItemStack::getCount)
+                    .sum();
+            if (tables != 1) {
+                helper.fail("mining the " + part + " block of a table dropped " + tables + " tables");
+                return;
+            }
+            if (TableBlock.entityAt(helper.getLevel(), origin).isPresent()) {
+                helper.fail("mining the " + part + " block left some of the table standing");
+                return;
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A table is not set down against one with something on it, though nobody is sitting there.
+     * <p>What a long table is doing is kept on its first table, and one put down in front of that is the
+     * new first: a draft whose players were all standing up for a minute was a draft nobody could find.
+     */
+    @GameTest(template = "tables")
+    public static void aTableWithSomethingOnItIsNotAddedTo(GameTestHelper helper) {
+        BlockPos busy = place(helper, 5, 2, 1);
+        BlockPos before = helper.absolutePos(new BlockPos(2, 2, 1));
+        net.minecraft.server.level.ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.setPos(before.getX() - 1.5, before.getY(), before.getZ() + 5.5);
+        net.minecraft.world.item.context.BlockPlaceContext context =
+                new net.minecraft.world.item.context.BlockPlaceContext(player,
+                        net.minecraft.world.InteractionHand.MAIN_HAND,
+                        new net.minecraft.world.item.ItemStack(GatheringContent.TABLE.get()),
+                        new net.minecraft.world.phys.BlockHitResult(before.getCenter(),
+                                net.minecraft.core.Direction.UP, before.below(), false));
+        BlockState table = GatheringContent.TABLE.get().defaultBlockState();
+        String empty = TableBlock.whyItWillNotGoHere(context, before, table);
+        if (!empty.isEmpty()) {
+            helper.fail("a table would not go beside an empty one at all: " + empty);
+            return;
+        }
+        TableBlock.entityAt(helper.getLevel(), busy).orElseThrow().stake(new SeatId(0),
+                List.of(dev.gathering.core.card.CardIdentity.ofPrinting(UUID.randomUUID(), false)));
+        if (!"message.gathering.table_seats_settled".equals(
+                TableBlock.whyItWillNotGoHere(context, before, table))) {
+            helper.fail("a table went down in front of one with a pot on it");
+            return;
+        }
+        helper.succeed();
+    }
+
     @GameTest(template = "tables")
     public static void oneTableIsOneClusterSeatingTwo(GameTestHelper helper) {
         BlockPos origin = place(helper, 1, 2, 1);

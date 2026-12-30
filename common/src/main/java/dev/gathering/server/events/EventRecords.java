@@ -48,7 +48,8 @@ public final class EventRecords {
 
     private static final Logger LOGGER = LoggerFactory.getLogger("Gathering");
     private static final String FOLDER = "gathering-events";
-    private static final String FILE = "records.dat";
+    /** Beside the tournaments, and not one of them: {@link EventStore} reads every other file here. */
+    static final String FILE = "records.dat";
 
     public static final double STARTING_RATING = 1500.0;
     /** The default; a server's own number is in its config, events.rated_min_players. */

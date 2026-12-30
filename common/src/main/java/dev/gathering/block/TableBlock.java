@@ -280,7 +280,7 @@ public class TableBlock extends BaseEntityBlock {
             BlockPos neighbor = origin.offset(
                     side.stepX() * TableCell.BLOCKS_PER_TABLE, 0, side.stepZ() * TableCell.BLOCKS_PER_TABLE);
             if (TableBlock.entityAt(level, neighbor).isPresent()
-                    && TableSeats.isShapeFrozen(level, neighbor)) {
+                    && (TableSeats.isShapeFrozen(level, neighbor) || somethingLivesOn(level, neighbor))) {
                 return "message.gathering.table_seats_settled";
             }
         }
@@ -288,15 +288,29 @@ public class TableBlock extends BaseEntityBlock {
     }
 
     /**
-     * Takes the rest of the table with it.
-     * <p>Guarded by checking the neighbor really is the rest of this table: without that,
-     * removing one table's corner would take a bite out of the table pushed up against it.
+     * Whether the long table here has a draft, a sign-up, a set between games or a pot on it.
+     * <p>All of that is kept on the first table of the line, and a table set down in front of the
+     * first is the new first: a draft whose players had stood up for a moment read as not running,
+     * with everybody's picks on a table nobody was asking any more. Only for adding to a line.
+     * Breaking one stays allowed, because that is the way out of a draft nobody is coming back to.
+     */
+    private static boolean somethingLivesOn(Level level, BlockPos table) {
+        return TableSessions.anchorOf(level, table)
+                .flatMap(anchor -> entityAt(level, anchor))
+                .map(dev.gathering.server.TablesApart::inUse).orElse(false);
+    }
+
+    /**
+     * Gives back what the table was holding, while it is all still standing.
+     * <p>The other eight blocks are left for {@link #onRemove}, which every way of breaking a table
+     * goes through. Taken here they took this block with them - each one's own {@code onRemove}
+     * clears the rest of its table - and vanilla, going on to break a block that was already air,
+     * dropped nothing: a table mined by hand was a table gone.
      */
     @Override
     public BlockState playerWillDestroy(Level level, BlockPos pos, BlockState state, Player player) {
         if (!level.isClientSide()) {
             spillDecks(level, pos, state);
-            removeRestOfTable(level, pos, state);
         }
         return super.playerWillDestroy(level, pos, state, player);
     }
@@ -411,6 +425,11 @@ public class TableBlock extends BaseEntityBlock {
                         : java.util.Optional.empty());
     }
 
+    /**
+     * Takes the rest of the table with it.
+     * <p>Guarded by checking the neighbor really is the rest of this table: without that,
+     * removing one table's corner would take a bite out of the table pushed up against it.
+     */
     private static void removeRestOfTable(LevelAccessor level, BlockPos pos, BlockState state) {
         BlockPos origin = originOf(state, pos);
         for (TablePart part : TablePart.values()) {

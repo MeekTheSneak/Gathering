@@ -45,6 +45,30 @@ public class FabricRegistrationGameTest implements FabricGameTest {
         helper.succeed();
     }
 
+    /**
+     * Every counter, whichever way it faces, is somewhere a villager can work.
+     * <p>Registering a point of interest puts it in a registry, and what a placed block is looked up in
+     * is a map beside the registry. This loader fills that in through its own helper and not otherwise,
+     * so a counter was registered, had a profession waiting for it, and never employed anybody.
+     */
+    @GameTest(template = EMPTY_STRUCTURE)
+    public void everyCounterIsAJobSite(GameTestHelper helper) {
+        var states = dev.gathering.village.GatheringVillagers.counterStates();
+        if (states.isEmpty()) {
+            helper.fail("there are no counters to ask about");
+            return;
+        }
+        for (var state : states) {
+            boolean wanted = net.minecraft.world.entity.ai.village.poi.PoiTypes.forState(state)
+                    .map(type -> type.is(dev.gathering.village.GatheringVillagers.COUNTER_KEY)).orElse(false);
+            if (!wanted) {
+                helper.fail("nobody would take a job at " + state);
+                return;
+            }
+        }
+        helper.succeed();
+    }
+
     /** The desk's block entity attaches to the desk, which is how it keeps its tournament and its label. */
     @GameTest(template = EMPTY_STRUCTURE)
     public void theDeskBlockEntityAcceptsTheDesk(GameTestHelper helper) {

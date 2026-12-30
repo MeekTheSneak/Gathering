@@ -47,14 +47,28 @@ public final class GatheringVillagers {
      * anybody would recognize. Searched from a block away, like every other workstation.
      */
     public static PoiType createCounterPoi() {
+        return new PoiType(java.util.Set.copyOf(counterStates()), COUNTER_TICKETS, COUNTER_REACH);
+    }
+
+    /** One villager to a counter, and how near it they have to stand to be at it. */
+    public static final int COUNTER_TICKETS = 1;
+    public static final int COUNTER_REACH = 1;
+
+    /**
+     * Every way every counter can stand.
+     * <p>Its own method because the two loaders register a point of interest differently: NeoForge
+     * takes the {@link PoiType} and fills in the map from a block's state to its job site itself, and
+     * Fabric only fills it in through a helper that wants the states.
+     */
+    public static java.util.List<net.minecraft.world.level.block.state.BlockState> counterStates() {
         // Every counter, in every wood. It used to be the plain dark oak one alone, so a shop built out of
         // spruce or birch was a shop no villager would ever take a job at - and nothing said why, because
         // the block is the same block in every other respect.
-        ImmutableSet.Builder<net.minecraft.world.level.block.state.BlockState> counters = ImmutableSet.builder();
+        java.util.List<net.minecraft.world.level.block.state.BlockState> counters = new java.util.ArrayList<>();
         for (var counter : GatheringContent.allOf(GatheringContent.Woodwork.SHOP_COUNTER)) {
             counters.addAll(counter.get().getStateDefinition().getPossibleStates());
         }
-        return new PoiType(counters.build(), 1, 1);
+        return java.util.List.copyOf(counters);
     }
 
     /**

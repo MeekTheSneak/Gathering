@@ -84,7 +84,7 @@ public enum ArchiveDrops {
      */
     public static Optional<ArchiveDrops> of(String tableId) {
         String id = tableId == null ? "" : tableId.trim().toLowerCase(Locale.ROOT);
-        if (!id.startsWith("minecraft:")) {
+        if (!id.startsWith("minecraft:") || NestedTables.isPartOfAnother(id)) {
             return Optional.empty();
         }
         String path = id.substring("minecraft:".length());

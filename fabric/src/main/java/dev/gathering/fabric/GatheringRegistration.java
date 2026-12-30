@@ -244,9 +244,15 @@ final class GatheringRegistration {
         // Every counter in every wood, which is what GatheringVillagers builds. Passing the one plain
         // block here left a shop built out of spruce or birch a shop no villager on this loader would
         // ever take a job at, while the same shop worked on the other one.
-        dev.gathering.village.GatheringVillagers.COUNTER_POI.bindValue(Registry.register(
-                BuiltInRegistries.POINT_OF_INTEREST_TYPE, Gathering.id(GatheringContent.SHOP_COUNTER_ID),
-                dev.gathering.village.GatheringVillagers.createCounterPoi()));
+        // Through Fabric's helper, and not the registry alone: that names the point of interest and
+        // leaves out the map from a block to its job site, which is the one the world looks in when a
+        // counter is placed. Registered the plain way, no villager here ever worked at any of them.
+        dev.gathering.village.GatheringVillagers.COUNTER_POI.bindValue(
+                net.fabricmc.fabric.api.object.builder.v1.world.poi.PointOfInterestHelper.register(
+                        Gathering.id(GatheringContent.SHOP_COUNTER_ID),
+                        dev.gathering.village.GatheringVillagers.COUNTER_TICKETS,
+                        dev.gathering.village.GatheringVillagers.COUNTER_REACH,
+                        dev.gathering.village.GatheringVillagers.counterStates()));
         dev.gathering.village.GatheringVillagers.SHOPKEEPER.bindValue(Registry.register(
                 BuiltInRegistries.VILLAGER_PROFESSION,
                 Gathering.id(dev.gathering.village.GatheringVillagers.SHOPKEEPER_ID),

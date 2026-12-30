@@ -424,6 +424,51 @@ public final class EventsGameTest {
         }
     }
 
+    /**
+     * Nobody is dropped for not being back yet when the next round is paired.
+     * <p>A server restarted in the few seconds between two rounds has nobody on it. Everybody absent
+     * was dropped then, so a tournament of any size finished itself - rated, with its prizes paid -
+     * while its players were still on the title screen. Somebody gone as long as a match would have
+     * waited for them is still dropped.
+     */
+    @GameTest(template = "tables")
+    public static void aRestartBetweenRoundsDropsNobody(GameTestHelper helper) {
+        List<UUID> players = sixPlayers();
+        EventSettings usual = EventSettings.usual(EventSettings.Kind.CONSTRUCTED, "modern");
+        Tournament tournament = Tournament.create(UUID.randomUUID(), "Restarted", players.get(0), usual);
+        for (UUID player : players) {
+            tournament = tournament.register(Entrant.registering(player, "P", 1500));
+        }
+        tournament = tournament.beginPreparing();
+        for (UUID player : players) {
+            tournament = tournament.markReady(player);
+        }
+        tournament = tournament.startSwiss();
+        for (Pairing pairing : tournament.currentRound().orElseThrow().pairings()) {
+            tournament = tournament.settle(pairing.table(), new MatchResult(2, 0, 0));
+        }
+        EventState state = Events.stateForTesting(tournament, helper.getLevel(), List.of());
+        Events.putForTesting(state);
+        UUID longGone = players.get(5);
+        Events.goneForTesting(longGone, Events.wallClockForTesting() - 6L * 60_000L);
+        try {
+            // The pause between rounds, and a tick to spare.
+            Events.runClockForTesting(helper.getLevel().getServer(), state, 20L * 16);
+            if (state.tournament().rounds().size() != 2) {
+                helper.fail("the second round was not paired: " + state.tournament().phase());
+                return;
+            }
+            if (state.tournament().stillIn().size() != 5
+                    || state.tournament().stillIn().stream().anyMatch(entrant -> entrant.id().equals(longGone))) {
+                helper.fail("still in after a restart between rounds: " + state.tournament().stillIn().size() + " of 6");
+                return;
+            }
+        } finally {
+            Events.removeForTesting(state);
+        }
+        helper.succeed();
+    }
+
     /** Gone for five minutes of a round: the match is conceded. */
     @GameTest(template = "tables")
     public static void aplayerGoneFiveMinutesConcedesTheirMatch(GameTestHelper helper) {
@@ -1105,6 +1150,37 @@ public final class EventsGameTest {
         }
         if (!offered.contains(free)) {
             helper.fail("a desk stopped offering the empty table beside the busy one: " + offered);
+            return;
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Nor any other table of the line that game is on.
+     * <p>A game at a long table is kept on the first of its tables. Asked one at a time, the second
+     * said it had nothing on it, and a desk took it - and the draft it then began stood up the people
+     * playing.
+     */
+    @GameTest(template = "tables")
+    public static void adeskDoesNotClaimTheOtherEndOfALineInUse(GameTestHelper helper) {
+        BlockPos first = place(helper, 1, 2, 1);
+        BlockPos second = place(helper, 4, 2, 1);
+        BlockPos desk = helper.absolutePos(new BlockPos(8, 2, 1));
+        if (!Events.freeTablesNear(helper.getLevel(), desk).containsAll(List.of(first, second))) {
+            helper.fail("two empty tables in a line were not both offered");
+            return;
+        }
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        var chair = dev.gathering.block.TableClusters.at(helper.getLevel(), first).seats().get(0);
+        TableSeats.take(helper.getLevel(), first, chair.cell(), chair.side(), player.getUUID());
+        TableSessions.start(helper.getLevel(), first, new MatchRules(FormatPresets.MODERN, 1));
+        if (TableSessions.sessionAt(helper.getLevel(), second).isEmpty()) {
+            helper.fail("the line this test needs busy is not busy");
+            return;
+        }
+        List<BlockPos> offered = Events.freeTablesNear(helper.getLevel(), desk);
+        if (offered.contains(first) || offered.contains(second)) {
+            helper.fail("a desk claimed part of a line with a game on it: " + offered);
             return;
         }
         helper.succeed();

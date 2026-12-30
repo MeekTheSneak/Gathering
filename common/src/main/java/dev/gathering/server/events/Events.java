@@ -218,12 +218,23 @@ public final class Events {
     /**
      * Whether anything is standing on this table that a tournament would have to disturb.
      * <p>The same question {@code TablesApart} asks before changing a line's shape, asked here so the
-     * answer is the same in both places. A draft waiting on a player who has logged off is the one
-     * that is not the host's to clear: the pools are held until everybody can take theirs, which is
-     * correct, and no amount of clearing the table will change it.
+     * answer is the same in both places. Asked of the first table of the line this one is part of,
+     * because that is the one a game is kept on: asked of the table itself, two tables of a line of
+     * three with a game going on were free, and beginning the event stood its players up.
      */
     private static boolean somethingOnIt(ServerLevel level, BlockPos table) {
-        return TableBlock.entityAt(level, table).map(entity -> TablesApart.inUse(entity)).orElse(Boolean.FALSE);
+        BlockPos keeping = TableSessions.anchorOf(level, table).orElse(table);
+        return TableBlock.entityAt(level, keeping).map(entity -> TablesApart.inUse(entity)).orElse(Boolean.FALSE);
+    }
+
+    /**
+     * The table a draft or sealed event's packs are on: the first of the line its first table is in.
+     * <p>Not simply its first table. A desk numbers the tables near it, and an event given the end of
+     * a line somebody else had the start of ran its draft on a table that is not on its own list.
+     */
+    private static BlockPos home(ServerLevel level, EventState state) {
+        BlockPos first = state.tables.get(0);
+        return TableSessions.anchorOf(level, first).orElse(first);
     }
 
     /** Every table near a desk that no tournament plays at and nothing is standing on, nearest first. */
@@ -445,6 +456,24 @@ public final class Events {
             }
             save(state);
             player.sendSystemMessage(Component.translatable("message.gathering.event.left", state.tournament.name()));
+            startIfThatWasTheWait(player.getServer(), state);
+        }
+    }
+
+    /**
+     * Starts play when somebody leaving was all that was in the way of it.
+     * <p>The last player to finish building starts the first round by pressing Ready. When the last one
+     * leaves instead, everybody still in is ready and nobody has a button left to press, and they sat
+     * out the rest of the build clock.
+     */
+    private static void startIfThatWasTheWait(MinecraftServer server, EventState state) {
+        if (state.tournament.phase() != Tournament.Phase.PREPARING || !state.podOpened
+                || state.tournament.stillIn().size() < 2 || !state.tournament.everyoneIsReady()) {
+            return;
+        }
+        ServerLevel level = levelOf(server, state).orElse(null);
+        if (level != null && !podStillRunning(level, state)) {
+            startPlay(server, state);
         }
     }
 
@@ -699,8 +728,11 @@ public final class Events {
             // the seat count was a message rather than a refusal - so a home table with anything on
             // it left the line split, reported half the seats, stood most of the pod up, and put the
             // event in a phase with no way back to sign-up. The only exit was to call it off.
+            //
+            // And refused if anything is on it even when it is joined already, which the join does not
+            // look at: people playing there while they waited were stood up in the middle of a game.
             BlockPos home = state.tables.get(0);
-            if (TablesApart.set(level, home, false) == TablesApart.Result.IN_USE) {
+            if (TablesApart.set(level, home, false) == TablesApart.Result.IN_USE || somethingOnIt(level, home)) {
                 host.sendSystemMessage(Component.translatable(
                         "message.gathering.event.tables_in_use", state.numberOf(home)));
                 return;
@@ -729,7 +761,7 @@ public final class Events {
         }
         // Everybody together at the home table, which is one surface for the draft. Already joined
         // and already counted, above, before this event was moved into preparing.
-        BlockPos home = state.tables.get(0);
+        BlockPos home = home(level, state);
         List<Entrant> players = state.tournament.stillIn();
         int seats = TableClusters.at(level, home).seats().size();
         for (int index = 0; index < Math.min(seats, players.size()); index++) {
@@ -815,7 +847,7 @@ public final class Events {
         if (!state.tournament.settings().kind().isLimited() || state.tables.isEmpty()) {
             return false;
         }
-        return TableBlock.entityAt(level, state.tables.get(0))
+        return TableBlock.entityAt(level, home(level, state))
                 .map(entity -> entity.hasSignup() || entity.hasPod() || entity.isOpening()).orElse(false);
     }
 
@@ -851,6 +883,7 @@ public final class Events {
             if (apply(host, state, tournament -> tournament.drop(player))) {
                 state.log(host.getUUID(), "drop", nameOf(state, player));
                 afterResult(host.getServer(), state);
+                startIfThatWasTheWait(host.getServer(), state);
             }
         });
     }
@@ -1145,6 +1178,12 @@ public final class Events {
                 if (entity.hasSession()) {
                     TableSessions.end(level, table, entity, new SeatId(0), "event_round_over");
                 }
+                // A match settled between two of its games has no game to end, and its earlier ones are
+                // still held. Left here they were written down as part of whatever set ended at this
+                // table next, whoever was playing it.
+                for (var held : entity.releaseHeldReplays()) {
+                    TableSessions.rememberTheGame(level, table, held);
+                }
                 if (entity.match().isPresent() || !entity.heldDecks().isEmpty()) {
                     TableSessions.returnDecks(level, table, entity);
                     entity.endSession();
@@ -1173,6 +1212,12 @@ public final class Events {
                 .toList();
     }
 
+    /** Whether this player has been away for as long as a match waits for anybody. */
+    private static boolean isGoneForGood(UUID player) {
+        Long gone = goneSince.get(player);
+        return gone != null && wallClock.getAsLong() - gone >= GRACE_MILLIS;
+    }
+
     private static void nextRound(MinecraftServer server, UUID eventId) {
         EventState state = get(eventId).orElse(null);
         if (state == null || state.tournament.isOver()) {
@@ -1182,10 +1227,13 @@ public final class Events {
         if (round == null || !round.isComplete()) {
             return;
         }
-        // Anybody gone since the last round is dropped before the next is paired.
+        // Anybody gone for as long as a match would have waited for them is dropped before the next
+        // round is paired. Nobody else: dropping whoever happened not to be here dropped the whole
+        // field when a server restarted in the few seconds between two rounds, which finished the
+        // tournament - rated, with its prizes paid - before anybody was back. See seenOnline.
         Tournament tournament = state.tournament;
         for (Entrant entrant : tournament.stillIn()) {
-            if (server.getPlayerList().getPlayer(entrant.id()) == null) {
+            if (server.getPlayerList().getPlayer(entrant.id()) == null && isGoneForGood(entrant.id())) {
                 tournament = tournament.drop(entrant.id());
             }
         }
@@ -1206,8 +1254,9 @@ public final class Events {
         if (level != null && !state.tables.isEmpty()) {
             List<BlockPos> ours = tablesStillOurs(level, state);
             clearTables(level, state);
-            BlockPos home = state.tables.get(0);
-            if (ours.contains(home)) {
+            BlockPos home = home(level, state);
+            // Its own packs, and nobody else's: they are only this event's if it ever opened any.
+            if (state.podOpened && atTable(level, home).map(owner -> owner == state).orElse(true)) {
                 // A draft still running is ended through its own return path: every contributor
                 // gets back what their packs held, as when its table is broken.
                 TableBlock.entityAt(level, home).filter(TableBlockEntity::hasPod)
@@ -1340,14 +1389,21 @@ public final class Events {
             // An unloaded home table says nothing about whether its draft has finished.
             return;
         }
+        long allowed = state.tournament.settings().buildMinutes() * MINUTE_MILLIS;
+        boolean alreadyUp = state.buildMillis >= allowed;
         long before = state.buildMillis / MINUTE_MILLIS;
         state.buildMillis += elapsedMillis;
-        if (state.buildMillis / MINUTE_MILLIS != before) {
+        boolean anotherMinute = state.buildMillis / MINUTE_MILLIS != before;
+        if (anotherMinute) {
             changed(server, state);
         }
-        if (state.buildMillis >= state.tournament.settings().buildMinutes() * MINUTE_MILLIS) {
-            for (Entrant entrant : state.tournament.stillIn()) {
-                tell(server, entrant.id(), Component.translatable("message.gathering.event.build_time_up"));
+        // Said once, and then tried again each minute. Play can be refused at time - a table still in
+        // use, one player left - and on every tick it was, the whole event was told time was up again.
+        if (state.buildMillis >= allowed && (!alreadyUp || anotherMinute)) {
+            if (!alreadyUp) {
+                for (Entrant entrant : state.tournament.stillIn()) {
+                    tell(server, entrant.id(), Component.translatable("message.gathering.event.build_time_up"));
+                }
             }
             startPlay(server, state);
         }
@@ -1667,7 +1723,14 @@ public final class Events {
 
     /** The pod name an event's packs at this table carry, if an unfinished event plays there. */
     public static Optional<String> podNameAt(ServerLevel level, BlockPos tableOrigin) {
-        return atTable(level, tableOrigin).map(EventState::podName);
+        String dimension = level.dimension().location().toString();
+        return atTable(level, tableOrigin)
+                .or(() -> events().values().stream()
+                        .filter(state -> !state.tournament.isOver() && dimension.equals(state.dimension)
+                                && state.podOpened && !state.tables.isEmpty()
+                                && home(level, state).equals(tableOrigin))
+                        .findFirst())
+                .map(EventState::podName);
     }
 
     private static Map<CardIdentity, Integer> everyCard(DeckComponent deck) {

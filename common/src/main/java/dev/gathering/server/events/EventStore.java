@@ -53,7 +53,8 @@ final class EventStore {
         }
         Map<UUID, Path> from = new LinkedHashMap<>();
         try (Stream<Path> files = Files.list(folder)) {
-            files.filter(path -> path.getFileName().toString().endsWith(SUFFIX)).sorted().forEach(path -> {
+            files.filter(path -> path.getFileName().toString().endsWith(SUFFIX)
+                    && !path.getFileName().toString().equals(EventRecords.FILE)).sorted().forEach(path -> {
                 try {
                     EventState state = read(NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap()));
                     events.put(state.tournament.id(), state);
