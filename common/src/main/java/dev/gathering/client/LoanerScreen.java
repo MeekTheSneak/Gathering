@@ -147,10 +147,11 @@ public final class LoanerScreen extends Screen {
                 panelLeft() + panelWidth() / 2,
                 panelTop() + PADDING + this.font.lineHeight + 1, inner, DIM);
 
-        if (names.size() > rowsThatFit()) {
+        // What is under the window, not what is outside it: at the foot of the shelf there is nothing below.
+        int below = names.size() - rowsThatFit() - this.scroll;
+        if (below > 0) {
             GuiText.drawCentered(graphics, this.font,
-                    Component.translatable("screen.gathering.loaners.more",
-                            names.size() - rowsThatFit()),
+                    Component.translatable("screen.gathering.loaners.more", below),
                     panelLeft() + panelWidth() / 2,
                     listTop() + rowsThatFit() * (ROW_HEIGHT + GAP) + 1, inner, DIM);
         }

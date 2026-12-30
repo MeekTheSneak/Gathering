@@ -578,6 +578,7 @@
   "screen.gathering.events.row": "%1$s · %2$s %3$s · %4$s · players: %5$s",
   "screen.gathering.life": "Life",
   "screen.gathering.life.commander_damage": "Commander damage taken",
+  "screen.gathering.life.commander_damage_more": "%1$s - scroll for %2$s more",
   "screen.gathering.life.total": "Life",
   "screen.gathering.pod.for_event": "Pack settings",
   "message.gathering.event.already_confirmed": "That result is already confirmed.",

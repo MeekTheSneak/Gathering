@@ -915,9 +915,13 @@ public final class PileScreen extends ChildScreen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        scroll = Math.max(0, Math.min(hiddenBelow(), scroll - (int) scrollY * (cardHeight() / 3)));
+        // The whole distance and then whole pixels of it. The wheel was made whole first, which for a
+        // trackpad's quarter of a notch is nothing: two fingers on a graveyard did not move it at all.
+        scroll = Math.max(0, Math.min(hiddenBelow(), scroll - wheel.turned(scrollY * (cardHeight() / 3))));
         return true;
     }
+
+    private final dev.gathering.core.ui.WheelNotches wheel = new dev.gathering.core.ui.WheelNotches();
 
     /** How much of the grid is off the bottom, which is how far a scroll can get. */
     private int hiddenBelow() {

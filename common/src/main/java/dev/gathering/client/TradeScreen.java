@@ -255,8 +255,16 @@ public final class TradeScreen extends Screen {
         drawLight(graphics, right, lightTop(), column, view.theyAgreed(),
                 "screen.gathering.trade.they_agreed", "screen.gathering.trade.they_have_not");
 
-        drawMine(graphics, left, rowsTop(), column, mouseX, mouseY);
-        drawTheirs(graphics, right, rowsTop(), column);
+        ItemStack mineHovered = drawMine(graphics, left, rowsTop(), column, mouseX, mouseY);
+        ItemStack theirsHovered = drawTheirs(graphics, right, rowsTop(), column, mouseX, mouseY);
+        // Whichever side the cursor is on, for the read key. Theirs above all: a card somebody is being
+        // asked to agree to was the one card on this screen they could not look at.
+        ClientHoverState.setHovered(mineHovered.isEmpty() ? theirsHovered : mineHovered);
+    }
+
+    /** Whether the cursor is on the row drawn here, which is the same rectangle on either side. */
+    private static boolean overRow(int x, int y, int width, int mouseX, int mouseY) {
+        return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + ROW_HEIGHT;
     }
 
     private void drawLight(GuiGraphics graphics, int x, int y, int width, boolean agreed,
@@ -265,7 +273,8 @@ public final class TradeScreen extends Screen {
                 agreed ? UP : WAITING);
     }
 
-    private void drawMine(GuiGraphics graphics, int x, int top, int width,
+    /** Draws my side, and says which of my cards the cursor is on. */
+    private ItemStack drawMine(GuiGraphics graphics, int x, int top, int width,
             int mouseX, int mouseY) {
         ItemStack hovered = ItemStack.EMPTY;
         if (mine.isEmpty()) {
@@ -280,7 +289,7 @@ public final class TradeScreen extends Screen {
             int y = top + index * ROW_HEIGHT;
             String count = row.up() + "/" + row.carried();
             int countWidth = this.font.width(count);
-            if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + ROW_HEIGHT) {
+            if (overRow(x, y, width, mouseX, mouseY)) {
                 GatheringSprites.draw(graphics, Element.ROW_HOVER,
                         x - 2, y, width + 2, ROW_HEIGHT);
                 hovered = CardItem.of(row.card());
@@ -294,15 +303,17 @@ public final class TradeScreen extends Screen {
                     row.up() > 0 ? UP : DIM, false);
         }
         drawMore(graphics, x, top, width, mine.size(), mineScroll);
-        ClientHoverState.setHovered(hovered);
+        return hovered;
     }
 
-    private void drawTheirs(GuiGraphics graphics, int x, int top, int width) {
+    /** Draws their side, and says which of their cards the cursor is on. */
+    private ItemStack drawTheirs(GuiGraphics graphics, int x, int top, int width, int mouseX, int mouseY) {
+        ItemStack hovered = ItemStack.EMPTY;
         if (view.theirs().isEmpty()) {
             GuiText.draw(graphics, this.font,
                     Component.translatable("screen.gathering.trade.nothing_yet"),
                     x, top + 3, width, DIM);
-            return;
+            return hovered;
         }
         theirScroll = scrolledWithin(theirScroll, view.theirs().size());
         int shown = rowsShown(view.theirs().size());
@@ -311,12 +322,18 @@ public final class TradeScreen extends Screen {
             int y = top + index * ROW_HEIGHT;
             String count = String.valueOf(pile.count());
             int countWidth = this.font.width(count);
+            if (overRow(x, y, width, mouseX, mouseY)) {
+                GatheringSprites.draw(graphics, Element.ROW_HOVER,
+                        x - 2, y, width + 2, ROW_HEIGHT);
+                hovered = CardItem.of(pile.card());
+            }
             GuiText.draw(graphics, this.font, nameOf(pile.card()), x, y + 3,
                     width - countWidth - GAP - COUNT_INSET, TEXT);
             graphics.drawString(this.font, count, x + width - countWidth - COUNT_INSET, y + 3,
                     UP, false);
         }
         drawMore(graphics, x, top, width, view.theirs().size(), theirScroll);
+        return hovered;
     }
 
     /** How far down each column is scrolled. */

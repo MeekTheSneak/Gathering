@@ -295,10 +295,7 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
         List<Entry> entries = rowsOf(section);
         for (int index = 0; index < entries.size(); index++) {
             int line = top + index * ROW_HEIGHT - scroll;
-            // Strictly inside the list: the scroll moves in whole rows, so the slack of one
-            // ROW_HEIGHT the old test allowed was exactly one scrolled-out row, drawn - with
-            // its hover highlight - straight over the column heading.
-            if (line < top || line + ROW_HEIGHT > area.bottom()) {
+            if (!showsRow(area, top, line)) {
                 continue;
             }
             Entry entry = entries.get(index);
@@ -313,6 +310,16 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
                     Component.literal(entry.count() + "  ").append(nameOf(entry.card())),
                     area.x() + 5, line + 2, area.width() - 10, over ? ACCENT : LABEL);
         }
+    }
+
+    /**
+     * Whether a row at this height is drawn, and so whether it can be clicked.
+     * <p>Strictly inside the list: the scroll moves in whole rows, so the slack of one
+     * ROW_HEIGHT the old test allowed was exactly one scrolled-out row, drawn - with
+     * its hover highlight - straight over the column heading.
+     */
+    private static boolean showsRow(Rect area, int top, int line) {
+        return line >= top && line + ROW_HEIGHT <= area.bottom();
     }
 
     private Component nameOf(CardComponent card) {
@@ -358,9 +365,10 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
         }
         int index = (y - top + scroll) / ROW_HEIGHT;
         List<Entry> entries = rowsOf(from);
-        if (index < 0 || index >= entries.size()) {
+        if (index < 0 || index >= entries.size() || !showsRow(area, top, top + index * ROW_HEIGHT - scroll)) {
             // Still ours: a click on a column's empty space should not fall through to
-            // whatever is underneath.
+            // whatever is underneath. The strip under the last whole row is empty space too: the
+            // next row starts in it and is not drawn, so a click there moved a card nobody could see.
             return true;
         }
         GatheringButtons.clickSound();
