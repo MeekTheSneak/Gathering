@@ -177,6 +177,40 @@ class PagedRowsTest {
     }
 
     @Test
+    void theSameQuestionAnsweredAgainMeansTheOrderMayHaveMoved() {
+        Ask top = next(0, -1).orElseThrow();
+        answer(top);
+        Ask second = next(0, 5).orElseThrow();
+        answer(second);
+        assertThat(next(0, 5)).isEmpty();
+
+        // The server has read more of the names since, so what it was sorting by is not what it was. As many
+        // cards as before, in another order: the count alone would say nothing had happened.
+        java.util.Collections.reverse(all);
+        assertThat(answer(second)).isFalse();
+        assertThat(rows.at(12)).contains("card 12");
+        assertThat(rows.at(10)).contains("card 14");
+        assertThat(rows.at(3)).contains("card 3");
+
+        Ask again = next(0, 5).orElseThrow();
+        assertThat(again.page()).isZero();
+        answer(again);
+        assertThat(rows.at(3)).contains("card 21");
+        // And it ends there: the page that came twice is as new as the one just read.
+        assertThat(next(0, 5)).isEmpty();
+    }
+
+    @Test
+    void anAnswerComingTwiceDoesNotSendTheScreenBackToTheTop() {
+        Ask top = next(0, -1).orElseThrow();
+        assertThat(answer(top)).isTrue();
+        all.add("card nobody had named");
+
+        assertThat(answer(top)).isFalse();
+        assertThat(rows.count()).isEqualTo(26);
+    }
+
+    @Test
     void anEmptyAnswerIsAnAnswer() {
         all.clear();
         answer(next(0, -1).orElseThrow());

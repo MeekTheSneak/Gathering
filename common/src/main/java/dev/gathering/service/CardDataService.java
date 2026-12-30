@@ -319,6 +319,30 @@ public final class CardDataService implements AutoCloseable {
      */
     private static final int READ_AT_ONCE = 64;
 
+    /**
+     * Reads as many of these printings into memory as this disk has, and says how many that was.
+     * <p>{@link #warm} for a whole collection rather than a deck. Never the network, for the same reason, and
+     * a few cards at a time: ten thousand of them are most of a second, and as one piece of work that second is
+     * one in which nobody else's cards are read.
+     *
+     * @return completes off the game thread; a failure is a service that is stopping or has too much waiting
+     */
+    public CompletableFuture<Integer> readFromDisk(List<UUID> scryfallIds) {
+        return InBatches.count(scryfallIds, READ_AT_ONCE, some -> bulk.orElse(
+                index -> readNow(some), () -> supply(Lane.PLAYER, () -> readNow(some))));
+    }
+
+    private int readNow(List<UUID> scryfallIds) {
+        int read = 0;
+        for (UUID printing : scryfallIds) {
+            // The store indexes what it reads, so asking is what puts it in memory.
+            if (lookups.find(CardQuery.byId(printing)).isPresent()) {
+                read++;
+            }
+        }
+        return read;
+    }
+
     /** Every printing of a card, cheapest first - what the import screen's chooser offers. */
     public CompletableFuture<List<CardMetadata>> printingsOf(String cardName) {
         return bulk.orElse(index -> nonEmpty(index.printingsOf(cardName)),

@@ -102,9 +102,51 @@ public final class CollectionView {
             CardDataService service, long knownGeneration, CollectionSearch.Query query) {
     }
 
-    /** One ordered answer, and the pool it was taken from. */
-    private record Ordering(Asked asked, CardTally pool, List<CollectionSearch.Row> found) {
+    /** One ordered answer, the pool it was taken from, and the printings in it that had no name yet. */
+    private record Ordering(
+            Asked asked, CardTally pool, List<CollectionSearch.Row> found, List<UUID> unnamed) {
     }
+
+    /** One question, as it was asked, and the number its answer has to carry. */
+    private record Question(BlockPos where, CollectionQuery query, boolean descending, int page,
+            int rowsThatFit, boolean pockets, int revision) {
+    }
+
+    /**
+     * What has been read off the disk for one player since they opened one collection.
+     * <p>A search can only find what the server can name, and it names cards from memory alone, which a
+     * restart empties. So a box somebody had filled over months answered "goblin" with nothing on the first
+     * evening back, and learned its own cards only as somebody scrolled past them: only the page being
+     * looked at was ever read, and a card a search leaves out is never on a page. The names were on this
+     * disk the whole time. So opening a box reads the rest of it, off this thread, and the question being
+     * looked at is answered again when that is done.
+     * <p><b>Each printing once an opening.</b> A card this disk does not have is not there the second time
+     * either, and a box of more cards than are kept in memory would otherwise be read round and round, each
+     * answer letting go of the cards the one before it had read.
+     */
+    private static final class Reading {
+        private final CollectionBlockEntity box;
+        private final CardDataService service;
+        private final java.util.Set<UUID> lookedFor = new java.util.HashSet<>();
+        /** How many reads are still going. Opening the same box again waits on them rather than starting over. */
+        private int going;
+        /** What this player asked last, which is what they are looking at. Null until they have asked. */
+        private Question latest;
+
+        private Reading(CollectionBlockEntity box, CardDataService service) {
+            this.box = box;
+            this.service = service;
+        }
+    }
+
+    /** Bounded and forgotten as {@link #ORDERED} is. Server thread only. */
+    private static final Map<UUID, Reading> READING =
+            new java.util.LinkedHashMap<>(16, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<UUID, Reading> eldest) {
+                    return size() > MOST_ORDERINGS_KEPT;
+                }
+            };
 
     /** How many times a search actually ran rather than being read back. For a test. */
     private static int orderingsBuilt;
@@ -136,6 +178,17 @@ public final class CollectionView {
                         collection.rights().mayTake(who),
                         collection.rights().mayAdd(who),
                         collection.rights().isOwner(who))));
+        // Started here rather than at the first search, which is a round trip away: for an ordinary box the
+        // names are in memory before it is asked, and the first answer is already the whole one.
+        CardDataService service = CardDataService.active().orElse(null);
+        Reading before = READING.get(who);
+        if (before != null && before.going > 0) {
+            // The screen that asked it is gone, and the new one counts its questions from the start again.
+            before.latest = null;
+        } else {
+            READING.remove(who);
+        }
+        readTheRest(player, collection, service, unnamedIn(rowsOf(service, collection.cards())), null);
     }
 
     /**
@@ -159,6 +212,10 @@ public final class CollectionView {
      */
     public static void search(ServerPlayer player, BlockPos where, CollectionQuery query,
             boolean descending, int page, int rowsThatFit, boolean pockets, int revision) {
+        search(player, new Question(where, query, descending, page, rowsThatFit, pockets, revision));
+    }
+
+    private static void search(ServerPlayer player, Question question) {
         if (tooSoon(player)) {
             // Kept rather than dropped, and on a real later tick. A search arriving inside the
             // throttle is almost always the last letter somebody typed, and throwing it away
@@ -170,18 +227,16 @@ public final class CollectionView {
             // it is called on the server thread, so the first shape of this re-entered itself
             // until the stack ran out. Two searches in one tick were enough.
             ServerTicks.on(waitingKey(player), lastSearchTick(player) + TICKS_BETWEEN_SEARCHES,
-                    () -> searchNow(player, where, query, descending, page, rowsThatFit,
-                            pockets, revision));
+                    () -> searchNow(player, question));
             return;
         }
-        searchNow(player, where, query, descending, page, rowsThatFit, pockets, revision);
+        searchNow(player, question);
     }
 
     /** The search itself, once the throttle has let it through. Server thread only. */
-    private static void searchNow(ServerPlayer player, BlockPos where, CollectionQuery query,
-            boolean descending, int page, int rowsThatFit, boolean pockets, int revision) {
-        CollectionPagePayload answer =
-                pageFor(player, where, query, descending, page, rowsThatFit, pockets, revision);
+    private static void searchNow(ServerPlayer player, Question question) {
+        CollectionPagePayload answer = pageFor(player, question.where(), question.query(), question.descending(),
+                question.page(), question.rowsThatFit(), question.pockets(), question.revision());
         if (answer == null) {
             return;
         }
@@ -198,6 +253,51 @@ public final class CollectionView {
             }
         }
         fetchLater(unnamed);
+
+        // And whatever the box holds that nothing could name, on this page or not, is read off the disk.
+        // The ordering is the one that page was just cut from.
+        Ordering ordering = ORDERED.get(player.getUUID());
+        if (ordering != null) {
+            readTheRest(player, ordering.asked().box(), ordering.asked().service(), ordering.unnamed(), question);
+        }
+    }
+
+    /**
+     * Reads the printings nobody could name off this disk, and answers the last question again if that named any.
+     * <p>Never the network, whatever is missing: that is still only for the page being looked at.
+     *
+     * @param asked the question just answered, or null where a box has been opened and nothing asked of it yet
+     */
+    private static void readTheRest(ServerPlayer player, CollectionBlockEntity box, CardDataService service,
+            List<UUID> unnamed, Question asked) {
+        if (service == null) {
+            return;
+        }
+        UUID who = player.getUUID();
+        Reading kept = READING.get(who);
+        Reading reading = kept != null && kept.box == box && kept.service == service
+                ? kept : new Reading(box, service);
+        READING.put(who, reading);
+        if (asked != null) {
+            reading.latest = asked;
+        }
+        List<UUID> wanted = unnamed.stream().filter(reading.lookedFor::add).toList();
+        if (wanted.isEmpty()) {
+            return;
+        }
+        reading.going++;
+        service.readFromDisk(wanted).whenComplete(ServerRun.onServerThread(player, (read, failure) -> {
+            reading.going--;
+            if (failure != null) {
+                // Too much waiting to be read just now. The next question may ask for them again.
+                wanted.forEach(reading.lookedFor::remove);
+                return;
+            }
+            // Not through the throttle, which keeps one question a player and would drop a newer one for this.
+            if (read > 0 && reading.latest != null && READING.get(who) == reading && !player.hasDisconnected()) {
+                searchNow(player, reading.latest);
+            }
+        }));
     }
 
     /**
@@ -259,8 +359,8 @@ public final class CollectionView {
         CardTally pool = carried.isEmpty()
                 ? collection.cards()
                 : collection.cards().plus(carried);
-        Ordering built = new Ordering(asked, pool,
-                CollectionSearch.run(rowsOf(service, pool), search));
+        List<CollectionSearch.Row> rows = rowsOf(service, pool);
+        Ordering built = new Ordering(asked, pool, CollectionSearch.run(rows, search), unnamedIn(rows));
         orderingsBuilt++;
         ORDERED.put(player.getUUID(), built);
         return built;
@@ -760,6 +860,7 @@ public final class CollectionView {
         ServerTicks.forget(waitingKey(player));
         LAST_SEARCH.remove(player);
         ORDERED.remove(player);
+        READING.remove(player);
     }
 
     /** Forgets everybody's, for a server that is stopping. */
@@ -767,6 +868,7 @@ public final class CollectionView {
         LAST_BUILD.clear();
         LAST_SEARCH.clear();
         ORDERED.clear();
+        READING.clear();
     }
 
     /**
@@ -830,6 +932,14 @@ public final class CollectionView {
                     entry.getKey(), entry.getValue(), known(service, entry.getKey())));
         }
         return rows;
+    }
+
+    /** The printings among these that nothing in memory could name. */
+    private static List<UUID> unnamedIn(List<CollectionSearch.Row> rows) {
+        return rows.stream()
+                .filter(row -> row.about() == null)
+                .flatMap(row -> row.card().printing().stream())
+                .toList();
     }
 
     /**

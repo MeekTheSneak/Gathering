@@ -15,7 +15,8 @@ import java.util.Optional;
  * only the newest of any that arrive faster, so two asked together would lose the first.
  * <p>Every question has a number, and an answer is only believed as far as its number allows. An answer to the
  * search before this one is dropped. An answer to this search from before a card was taken is drawn, because it
- * is nearer the truth than a gap, and asked for again.
+ * is nearer the truth than a gap, and asked for again. The same question answered a second time is the far end
+ * saying it has learned something since, so what was read before it is asked for again too.
  * <p>Pure. Times are whatever the caller counts in; a screen counts ticks.
  */
 public final class PagedRows<T> {
@@ -160,6 +161,11 @@ public final class PagedRows<T> {
         answered = true;
         count = Math.max(0, total);
         Page<T> held = pages.get(page);
+        if (held != null && held.revision() == answers) {
+            // Nobody asked twice, so the far end had more to say: it has put names to cards it could not name
+            // before, and a list sorted by name is in another order without being a card longer.
+            changedFrom = Math.max(changedFrom, answers);
+        }
         if (held == null || held.revision() <= answers) {
             pages.put(page, new Page<>(answers, List.copyOf(rows)));
         }

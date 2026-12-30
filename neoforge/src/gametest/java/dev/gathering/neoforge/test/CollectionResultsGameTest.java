@@ -272,4 +272,43 @@ public final class CollectionResultsGameTest {
         }
         helper.succeed();
     }
+
+    /**
+     * Opening a box reads the names of what is in it off the disk, so a search finds a card nobody scrolled to.
+     * <p>What a restart looks like: the card's file is in the cache and nothing in memory knows it. Written by a
+     * second store over the same directory, which is the only way to put one there without this server's own
+     * store remembering it.
+     */
+    @GameTest(template = "empty")
+    public static void openingaboxreadsthenamesofwhatisinit(GameTestHelper helper) throws java.io.IOException {
+        CardDataService cards = CardDataService.active().orElse(null);
+        if (cards == null) {
+            helper.fail("no card service, so there is nothing to read a name with");
+            return;
+        }
+        BlockPos where = box(helper);
+        filled(helper, where, CARDS);
+        ServerPlayer player = standingAt(helper, where);
+        UUID printing = UUID.randomUUID();
+        String name = "Shelved" + printing.toString().replace("-", "");
+        com.google.gson.JsonObject written = new com.google.gson.JsonObject();
+        written.addProperty("id", printing.toString());
+        written.addProperty("name", name);
+        written.addProperty("set", "tst");
+        written.addProperty("collector_number", "1");
+        java.nio.file.Path root = cards.store().root();
+        new dev.gathering.core.scryfall.DiskCardMetadataStore(root).store(
+                dev.gathering.core.scryfall.ScryfallCardCodec.parse(written).orElseThrow(), written);
+        entity(helper, where).put(CardIdentity.ofPrinting(printing), 1);
+
+        CollectionQuery byName = CollectionQuery.EVERYTHING.searchingFor(name);
+        if (page(player, where, byName, 0, false).counts().matched() != 0) {
+            helper.fail("the fixture's card was findable by name before anything had read it");
+            return;
+        }
+        CollectionView.open(player, where, entity(helper, where));
+        helper.succeedWhen(() -> helper.assertTrue(
+                page(player, where, byName, 0, false).counts().matched() == 1,
+                "a card in the box whose file is on this disk is still not found by its name"));
+    }
 }
