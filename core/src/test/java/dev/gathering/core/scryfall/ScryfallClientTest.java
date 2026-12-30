@@ -204,6 +204,28 @@ class ScryfallClientTest {
     }
 
     @Test
+    @DisplayName("searches and batches go two a second, as Scryfall asks, and single cards ten")
+    void theSlowEndpointsAreAskedSlowly() throws Exception {
+        long[] now = {0};
+        RateLimiter limiter = new RateLimiter(
+                RateLimiter.DEFAULT_MIN_INTERVAL_MILLIS, () -> now[0], millis -> now[0] += millis);
+        FakeHttpTransport transport = new FakeHttpTransport()
+                .reply(200, Fixtures.collectionResponse("sol_ring"))
+                .reply(200, Fixtures.collectionResponse("sol_ring"))
+                .reply(200, Fixtures.json("sol_ring").toString())
+                .reply(200, Fixtures.json("sol_ring").toString());
+        ScryfallClient client = new ScryfallClient(
+                transport, limiter, USER_AGENT, "https://api.example.invalid", 1, millis -> { });
+
+        client.printingsOf("Sol Ring");
+        client.resolve(List.of(CardQuery.byName("Sol Ring")));
+        assertThat(now[0]).isEqualTo(500);
+        client.cardById(SOL_RING);
+        client.cardById(SOL_RING);
+        assertThat(now[0]).isEqualTo(700);
+    }
+
+    @Test
     void anEmptyQueryListMakesNoRequests() throws Exception {
         FakeHttpTransport transport = new FakeHttpTransport();
 

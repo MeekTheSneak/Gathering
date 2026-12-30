@@ -17,7 +17,7 @@ package dev.gathering.core.net;
  */
 public final class RateLimiter {
 
-    /** Scryfall asks for 50-100ms between requests. Take the polite end. */
+    /** Ten a second, which is Scryfall's limit for everything it does not name a slower one for. */
     public static final long DEFAULT_MIN_INTERVAL_MILLIS = 100L;
 
     private final long minIntervalMillis;
@@ -25,6 +25,9 @@ public final class RateLimiter {
     private final Sleeper sleeper;
 
     private long lastRequestMillis = Long.MIN_VALUE;
+
+    /** The last request that asked for more room than the ordinary interval. */
+    private long lastSlowRequestMillis = Long.MIN_VALUE;
 
     /** Set when the far end has asked to be left alone for a while. */
     private long notBeforeMillis = Long.MIN_VALUE;
@@ -44,16 +47,42 @@ public final class RateLimiter {
 
     /** Blocks the calling thread until the next request is allowed. Never call from a game thread. */
     public synchronized void acquire() throws InterruptedException {
+        acquire(minIntervalMillis, Long.MAX_VALUE);
+    }
+
+    /**
+     * The same, for a request that needs more room, from somebody who will only wait so long.
+     * <p>Some of what one place answers costs it more than the rest, and it says so: Scryfall takes two
+     * searches a second and ten of anything else. The longer interval is kept between the requests that
+     * need it, and everything else still goes in between them at the ordinary one.
+     *
+     * @param intervalMillis how far apart requests of this kind go, if that is further than the rest
+     * @param patienceMillis the longest to wait out a {@link #holdOff}. Past that this does not wait at
+     *                       all, and does not take a turn either: the request must not be made
+     * @return nought, having waited for its turn and taken it, or how long is left to hold off for
+     */
+    public synchronized long acquire(long intervalMillis, long patienceMillis) throws InterruptedException {
         long now = clock.currentTimeMillis();
+        if (notBeforeMillis != Long.MIN_VALUE && notBeforeMillis - now > patienceMillis) {
+            return notBeforeMillis - now;
+        }
         long earliest = notBeforeMillis;
         if (lastRequestMillis != Long.MIN_VALUE) {
             earliest = Math.max(earliest, lastRequestMillis + minIntervalMillis);
+        }
+        boolean slow = intervalMillis > minIntervalMillis;
+        if (slow && lastSlowRequestMillis != Long.MIN_VALUE) {
+            earliest = Math.max(earliest, lastSlowRequestMillis + intervalMillis);
         }
         if (earliest != Long.MIN_VALUE && now < earliest) {
             sleeper.sleep(earliest - now);
             now = clock.currentTimeMillis();
         }
         lastRequestMillis = now;
+        if (slow) {
+            lastSlowRequestMillis = now;
+        }
+        return 0L;
     }
 
     /**

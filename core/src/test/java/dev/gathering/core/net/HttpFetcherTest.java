@@ -78,6 +78,60 @@ class HttpFetcherTest {
         assertThat(limiter.heldFor).containsExactly(3_000L);
     }
 
+    /**
+     * Scryfall locks an address out for thirty seconds, and bans one that goes on asking.
+     * <p>Nobody is made to wait thirty seconds for a pack, which was settled when they were. What used
+     * to follow from that was asking again every five seconds of the thirty.
+     */
+    @Test
+    @DisplayName("nothing is sent to a place that is still to be left alone, and nobody waits it out")
+    void aLongLockoutIsNotAskedDuring() throws Exception {
+        FakeHttpTransport transport = new FakeHttpTransport()
+                .reply(429, "", 30_000L)
+                .reply(200, "at last");
+        Clockwork time = new Clockwork();
+        HttpFetcher fetcher = new HttpFetcher(transport, new RateLimiter(100, time, time), 4, 500L, time);
+
+        assertThatThrownBy(() -> fetcher.get("http://x/y", NO_HEADERS, "a card"))
+                .isInstanceOf(FetchException.class).hasMessageContaining("429");
+        assertThat(transport.requestCount()).isEqualTo(1);
+        assertThat(time.now).as("how long that took").isLessThanOrEqualTo(4 * HttpFetcher.LONGEST_WAIT_MILLIS);
+        assertThat(time.longest).isLessThanOrEqualTo(HttpFetcher.LONGEST_WAIT_MILLIS);
+
+        // The next one along waits out what is left, and goes the moment it may.
+        assertThat(fetcher.get("http://x/z", NO_HEADERS, "another card").body()).isEqualTo("at last");
+        assertThat(time.now).isEqualTo(30_000L);
+        assertThat(transport.requestCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("a place that wants a little longer than one wait gets it")
+    void aWaitPastTheLongestIsMadeOfTwo() throws Exception {
+        FakeHttpTransport transport = new FakeHttpTransport().reply(429, "", 8_000L).reply(200, "at last");
+        Clockwork time = new Clockwork();
+        HttpFetcher fetcher = new HttpFetcher(transport, new RateLimiter(100, time, time), 4, 500L, time);
+
+        assertThat(fetcher.get("http://x/y", NO_HEADERS, "a card").body()).isEqualTo("at last");
+        assertThat(time.now).isEqualTo(8_000L);
+    }
+
+    /** One clock for the limiter and the fetcher, which only moves when somebody sleeps. */
+    private static final class Clockwork implements RateLimiter.Clock, RateLimiter.Sleeper {
+        private long now;
+        private long longest;
+
+        @Override
+        public long currentTimeMillis() {
+            return now;
+        }
+
+        @Override
+        public void sleep(long millis) {
+            now += millis;
+            longest = Math.max(longest, millis);
+        }
+    }
+
     /** And our own doubling still wins when it is the longer of the two. */
     @Test
     @DisplayName("a far end that asks for less than we would wait anyway gets our wait")

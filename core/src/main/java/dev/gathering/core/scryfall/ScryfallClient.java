@@ -53,6 +53,17 @@ public final class ScryfallClient {
      */
     private static final int MOST_SEARCH_PAGES = 40;
 
+    /**
+     * The endpoints Scryfall takes two requests a second to, rather than ten.
+     * <p>Its documented limits, read on 2026-12-30: search, named, random and collection. The mod kept
+     * ten a second for all of them, from when the guideline was one number for the whole API, and those
+     * four are the ones it uses most. Asking faster is answered with a thirty-second lockout.
+     */
+    private static final List<String> SLOW_ENDPOINTS =
+            List.of("/cards/search", "/cards/named", "/cards/random", "/cards/collection");
+
+    private static final long SLOW_INTERVAL_MILLIS = 500L;
+
     private final HttpFetcher fetcher;
     private final String baseUrl;
     private final Map<String, String> headers;
@@ -292,11 +303,16 @@ public final class ScryfallClient {
 
     /** Returns null for a 404, which is an answer ("no such card"), not a failure. */
     private JsonObject getJson(String path) throws IOException {
-        return parse(fetcher.get(baseUrl + path, headers, "GET " + path));
+        return parse(fetcher.get(baseUrl + path, headers, "GET " + path, intervalFor(path)));
     }
 
     private JsonObject postJson(String path, String body) throws IOException {
-        return parse(fetcher.post(baseUrl + path, body, headers, "POST " + path));
+        return parse(fetcher.post(baseUrl + path, body, headers, "POST " + path, intervalFor(path)));
+    }
+
+    private static long intervalFor(String path) {
+        return SLOW_ENDPOINTS.stream().anyMatch(path::startsWith)
+                ? SLOW_INTERVAL_MILLIS : RateLimiter.DEFAULT_MIN_INTERVAL_MILLIS;
     }
 
     private static JsonObject parse(HttpTransport.HttpReply reply) throws FetchException {
