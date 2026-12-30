@@ -2,6 +2,8 @@ package dev.gathering.client;
 
 import dev.gathering.core.tournament.EventDraft;
 import dev.gathering.core.tournament.PrizeOffer;
+import dev.gathering.core.ui.ListScreenLayout;
+import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.Rect;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
@@ -34,7 +36,16 @@ public final class EventPrizeScreen extends ChildScreen {
     private EventDraft draft;
     private int place = 1;
     private Rect panel = Rect.NONE;
+    private Rect track = Rect.NONE;
     private String said = "";
+
+    /** The first prize showing, and how many there is room for. A hotbar of prizes is taller than a small window. */
+    private int scroll;
+    private int showing;
+    private final FocusKeeper focus = new FocusKeeper();
+
+    /** Everything on the panel but the prizes: the title, the place, what is held, the way out and the gaps. */
+    private static final int AROUND = MARGIN + ROW + GAP + GAP + ROW + GAP + LINE + GAP + ROW + MARGIN;
 
     public EventPrizeScreen(Screen back, EventDraft draft, Consumer<EventDraft> chosen) {
         super(Component.translatable("screen.gathering.event.prizes"), back);
@@ -54,13 +65,26 @@ public final class EventPrizeScreen extends ChildScreen {
     private void choose(EventDraft wanted) {
         draft = wanted;
         chosen.accept(wanted);
-        rebuildWidgets();
+        refresh();
+    }
+
+    /** Built again with the keyboard left on the control it was on: the place is stepped a press at a time. */
+    private void refresh() {
+        focus.rebuild(this, this::rebuildWidgets, () -> "done");
+    }
+
+    private void add(String name, net.minecraft.client.gui.components.Button button) {
+        addRenderableWidget(focus.named(name, button));
     }
 
     @Override
     protected void init() {
-        int rows = Math.max(1, draft.prizes().size());
-        int height = MARGIN + ROW + GAP + rows * (ROW + GAP) + GAP + ROW + GAP + LINE + GAP + ROW + MARGIN;
+        // As many prizes as leave room for the rest of the panel, and the others a turn of the wheel away.
+        // Laid out one after another whatever the window, seven of them put Done off the bottom of it.
+        showing = Math.clamp((this.height - 8 - AROUND) / (ROW + GAP), 1, Math.max(1, draft.prizes().size()));
+        scroll = ListScroll.within(scroll, draft.prizes().size(), showing);
+        boolean scrolls = ListScroll.scrolls(draft.prizes().size(), showing);
+        int height = AROUND + showing * (ROW + GAP);
         int width = Math.min(PANEL_WIDTH, this.width - MARGIN * 2);
         panel = new Rect((this.width - width) / 2, Math.max(4, (this.height - height) / 2), width,
                 Math.min(height, this.height - 8));
@@ -68,38 +92,52 @@ public final class EventPrizeScreen extends ChildScreen {
         int inner = panel.width() - MARGIN * 2;
         int y = panel.y() + MARGIN + ROW;
 
+        track = scrolls
+                ? new Rect(panel.right() - MARGIN - ListScreenLayout.SCROLLBAR, y, ListScreenLayout.SCROLLBAR,
+                        showing * (ROW + GAP) - GAP)
+                : Rect.NONE;
+        int rowEnd = scrolls ? track.x() - ListScreenLayout.SCROLLBAR_GAP : panel.right() - MARGIN;
         int takeDown = Math.min(inner / 3, this.font.width(Component.translatable("screen.gathering.event.take_down")) + 12);
-        for (int index = 0; index < draft.prizes().size(); index++) {
+        for (int index = scroll; index < Math.min(draft.prizes().size(), scroll + showing); index++) {
             int which = index;
-            addRenderableWidget(GatheringButtons.of(panel.right() - MARGIN - takeDown, y, takeDown, ROW,
+            add("take_down:" + index, GatheringButtons.of(rowEnd - takeDown, y + (index - scroll) * (ROW + GAP), takeDown, ROW,
                     Component.translatable("screen.gathering.event.take_down"),
                     () -> choose(draft.withoutPrize(which))));
-            y += ROW + GAP;
         }
-        if (draft.prizes().isEmpty()) {
-            y += ROW + GAP;
-        }
-        y += GAP;
+        y += showing * (ROW + GAP) + GAP;
 
         // The place, with a step either side, and Put up beside it: the whole row is one gesture.
         int step = 20;
-        addRenderableWidget(GatheringButtons.of(x, y, step, ROW, Component.literal("-"), () -> {
+        add("place:less", GatheringButtons.of(x, y, step, ROW, Component.literal("-"), () -> {
             place = Math.max(1, place - 1);
-            rebuildWidgets();
+            refresh();
         }));
-        addRenderableWidget(GatheringButtons.of(x + step + GAP + 56 + GAP, y, step, ROW, Component.literal("+"), () -> {
+        add("place:more", GatheringButtons.of(x + step + GAP + 56 + GAP, y, step, ROW, Component.literal("+"), () -> {
             place = Math.min(PrizeOffer.LOWEST_PLACE, place + 1);
-            rebuildWidgets();
+            refresh();
         }));
         placeAt = new int[] {x + step + GAP + 28, y + (ROW - this.font.lineHeight) / 2 + 1};
         int putUp = panel.right() - MARGIN - (x + step * 2 + GAP * 3 + 56 + GAP);
         var press = GatheringButtons.of(x + step * 2 + GAP * 3 + 56, y, putUp, ROW,
                 Component.translatable("screen.gathering.event.put_up"), this::putUp);
         press.active = !held().isEmpty() && draft.prizes().size() < PrizeOffer.HOTBAR_SLOTS;
-        addRenderableWidget(press);
+        add("put_up", press);
         y += ROW + GAP + LINE + GAP;
 
-        addRenderableWidget(GatheringButtons.of(x, y, inner, ROW, Component.translatable("gui.done"), this::onClose));
+        add("done", GatheringButtons.of(x, y, inner, ROW, Component.translatable("gui.done"), this::onClose));
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (!ListScroll.scrolls(draft.prizes().size(), showing)) {
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        int wanted = ListScroll.after(scroll, draft.prizes().size(), showing, scrollY);
+        if (wanted != scroll) {
+            scroll = wanted;
+            refresh();
+        }
+        return true;
     }
 
     private int[] placeAt = {0, 0};
@@ -115,6 +153,8 @@ public final class EventPrizeScreen extends ChildScreen {
         if (player == null || held().isEmpty()) {
             return;
         }
+        // A new one goes at the foot of the list, so the list goes there to show it.
+        scroll = draft.prizes().size();
         choose(draft.withPrize(new PrizeOffer(place, player.getInventory().selected,
                 net.minecraft.core.registries.BuiltInRegistries.ITEM
                         .getKey(player.getInventory().getSelected().getItem()).toString())));
@@ -139,8 +179,10 @@ public final class EventPrizeScreen extends ChildScreen {
         int inner = panel.width() - MARGIN * 2;
         GuiText.drawCentered(graphics, this.font, this.title, panel.x() + panel.width() / 2, panel.y() + 4, inner, LABEL);
         int y = panel.y() + MARGIN + ROW + (ROW - this.font.lineHeight) / 2 + 1;
-        int names = inner - inner / 3 - GAP;
-        for (PrizeOffer offer : draft.prizes()) {
+        int names = inner - inner / 3 - GAP
+                - (track.isEmpty() ? 0 : ListScreenLayout.SCROLLBAR + ListScreenLayout.SCROLLBAR_GAP);
+        for (PrizeOffer offer : draft.prizes().subList(
+                Math.min(scroll, draft.prizes().size()), Math.min(draft.prizes().size(), scroll + showing))) {
             ItemStack stack = inSlot(offer);
             Component row = stack.isEmpty()
                     ? Component.translatable("screen.gathering.event.prize_empty", offer.place())
@@ -161,5 +203,6 @@ public final class EventPrizeScreen extends ChildScreen {
         GuiText.drawCentered(graphics, this.font, line, panel.x() + panel.width() / 2,
                 panel.bottom() - MARGIN - ROW - GAP - LINE, inner, holding.isEmpty() ? WARN : DIM);
         said = line.getString();
+        ListScrollbar.draw(graphics, track, scroll, showing, draft.prizes().size());
     }
 }

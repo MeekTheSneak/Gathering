@@ -4,7 +4,9 @@ import dev.gathering.core.tournament.HostActions;
 import dev.gathering.core.tournament.ResultTally;
 import dev.gathering.core.ui.EventScreenLayout;
 import dev.gathering.core.ui.InterfaceScale;
+import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.Rect;
+import dev.gathering.core.ui.WheelNotches;
 import dev.gathering.network.EventActionPayload;
 import dev.gathering.network.EventViewPayload;
 import java.util.List;
@@ -43,8 +45,11 @@ public final class EventScreen extends Screen {
     }
 
     private EventViewPayload view;
+    /** When {@link #view} arrived, so its clock can go on counting down until the next one does. */
+    private long toldAtMillis;
     private Tab tab = Tab.OVERVIEW;
     private int page;
+    private final WheelNotches wheel = new WheelNotches();
     private int selectedTable = -1;
     private int prizePlace = 1;
     /** Whether the overview is showing a match's result buttons on their own, where they did not fit beside it. */
@@ -61,8 +66,23 @@ public final class EventScreen extends Screen {
 
     private EventScreen(EventViewPayload view, Screen openedFrom) {
         super(Component.literal(view.name()));
-        this.view = view;
+        hear(view);
         this.openedFrom = openedFrom;
+    }
+
+    private void hear(EventViewPayload told) {
+        this.view = told;
+        this.toldAtMillis = net.minecraft.Util.getMillis();
+    }
+
+    /**
+     * What is on the round or build clock now, or below zero when no clock is running.
+     * <p>Counted down here from what the server last said. It speaks when something changes and every
+     * half minute besides, so the clock as sent stood still and then dropped by thirty at once.
+     */
+    private int secondsLeft() {
+        return view.secondsLeft() < 0 ? -1
+                : (int) Math.max(0, view.secondsLeft() - (net.minecraft.Util.getMillis() - toldAtMillis) / 1000);
     }
 
     public static void accept(EventViewPayload payload) {
@@ -71,7 +91,7 @@ public final class EventScreen extends Screen {
             EventCreateScreen.hostedOne();
         }
         if (client.screen instanceof EventScreen open && open.view.id().equals(payload.id())) {
-            open.view = payload;
+            open.hear(payload);
             open.refresh();
         } else if (payload.show()) {
             // One tournament's screen replaced by another's inherits where the first came from rather
@@ -333,9 +353,14 @@ public final class EventScreen extends Screen {
     private ResultTally tally = ResultTally.NONE;
     private String tallyFor = "";
 
-    /** The counts the host is entering for the table they picked, and which table that was. */
+    /**
+     * The counts the host is entering for the table they picked, and what they were started from.
+     * <p>The round and what stands recorded, as well as the table: tables are numbered from one again
+     * every round, so counts left on table 3 in one round were waiting on table 3 in the next, one
+     * press from being recorded for two other people.
+     */
     private ResultTally settling = ResultTally.NONE;
-    private int settlingTable = -1;
+    private String settlingFor = "";
 
     /** How wide one count's button is: square to a row, or as wide as its digit asks at the text size. */
     private int countWidth() {
@@ -446,26 +471,45 @@ public final class EventScreen extends Screen {
 
     // ------------------------------------------------------------------ standings and pairings
 
+    /** How many rows the standings or the pairings have, whichever is up. */
+    private int listed() {
+        return tab == Tab.STANDINGS ? view.standings().size() : view.pairings().size();
+    }
+
+    private void turnPage(int by) {
+        int wanted = ListScroll.pageWithin(page + by, listed(), perPage());
+        if (wanted != page) {
+            page = wanted;
+            refresh();
+        }
+    }
+
+    /** The wheel turns the standings and the pairings, wherever in the window it is. */
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if ((tab == Tab.STANDINGS || tab == Tab.PAIRINGS) && ListScroll.scrolls(listed(), perPage()) && perPage() > 0) {
+            turnPage(-wheel.turned(scrollY));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
     private void paging(int doneX) {
         int x = layout.left();
         int y = layout.bottomRow();
-        int count = tab == Tab.STANDINGS ? view.standings().size() : view.pairings().size();
-        int arrow = Math.max(layout.row(), Math.round(24 * InterfaceScale.asFraction(ClientSettings.controlScale())));
-        var back = add("page:back", GatheringButtons.of(x, y, arrow, layout.row(), Component.literal("<"), () -> {
-            page = Math.max(0, page - 1);
-            refresh();
-        }));
-        var forward = add("page:forward", GatheringButtons.of(x + arrow + layout.gap(), y, arrow, layout.row(),
-                Component.literal(">"), () -> {
-                    if ((page + 1) * Math.max(1, perPage()) < count) {
-                        page++;
-                        refresh();
-                    }
-                }));
+        // Kept to a page the list has. A round can be paired with fewer matches than the last, and the
+        // page is not turned back when it is: page four of a list of two drew nothing at all.
+        page = ListScroll.pageWithin(page, listed(), perPage());
+        int arrow = arrowWidth();
+        var back = add("page:back", GatheringButtons.arrow(x, y, arrow, layout.row(), GatheringSprites.Element.ARROW_LEFT,
+                Component.translatable("screen.gathering.events.earlier"), () -> turnPage(-1)));
+        var forward = add("page:forward", GatheringButtons.arrow(x + arrow + layout.gap(), y, arrow, layout.row(),
+                GatheringSprites.Element.ARROW_RIGHT, Component.translatable("screen.gathering.events.later"),
+                () -> turnPage(1)));
         // Grayed where there is no page to go to, as the event list's are: a button that does
         // nothing when pressed reads as a button that is broken.
         back.active = page > 0;
-        forward.active = (page + 1) * Math.max(1, perPage()) < count;
+        forward.active = perPage() > 0 && (page + 1) * perPage() < listed();
         if (tab != Tab.PAIRINGS || !view.youHost()) {
             return;
         }
@@ -478,10 +522,7 @@ public final class EventScreen extends Screen {
                 int width = widthFor(settle, 40);
                 add("settle:" + match.table(), GatheringButtons.toggle(layout.panel().right() - EventScreenLayout.MARGIN - width,
                         rowY, width, layout.row(), settle, () -> selectedTable == match.table(),
-                        () -> {
-                            selectedTable = selectedTable == match.table() ? -1 : match.table();
-                            refresh();
-                        }));
+                        () -> pick(selectedTable == match.table() ? -1 : match.table())));
             }
             rowY += listLine();
         }
@@ -494,15 +535,13 @@ public final class EventScreen extends Screen {
             Component settle = Component.translatable("screen.gathering.event.select");
             int width = widthFor(settle, 40);
             add("settle:" + chosen.table(), GatheringButtons.toggle(layout.panel().right() - EventScreenLayout.MARGIN - width,
-                    listTop(), width, layout.row(), settle, () -> true, () -> {
-                        selectedTable = -1;
-                        refresh();
-                    }));
+                    listTop(), width, layout.row(), settle, () -> true, () -> pick(-1)));
         }
         // The match's counts, as the players enter theirs, from the first player's chair: on rows of
         // their own above the page buttons, or under the picked match where the list has no room.
-        if (settlingTable != chosen.table()) {
-            settlingTable = chosen.table();
+        String key = view.round() + "|" + chosen.table() + "|" + chosen.result();
+        if (!key.equals(settlingFor)) {
+            settlingFor = key;
             settling = ResultTally.of(chosen.result()).orElse(ResultTally.NONE);
         }
         Component record = Component.translatable("screen.gathering.event.record");
@@ -526,6 +565,24 @@ public final class EventScreen extends Screen {
                 () -> send(EventActionPayload.Action.DROP_PLAYER, 0, 0, 0, 0, chosen.idA())));
         add("drop:b:" + chosen.table(), GatheringButtons.of(dropsX + dropAWidth + layout.gap(), y, dropBWidth, layout.row(), dropB,
                 () -> send(EventActionPayload.Action.DROP_PLAYER, 0, 0, 0, 0, chosen.idB())));
+    }
+
+    /**
+     * Picks a table to settle, or none, and turns to the page it is on.
+     * <p>The counts take room from the list, so a page holds fewer rows with a table picked than without
+     * one - and page three of the short pages is not page three of the long ones. The table just pressed
+     * went off the list with its Settle button on it.
+     */
+    private void pick(int table) {
+        int first = page * Math.max(1, perPage());
+        for (int index = 0; index < view.pairings().size(); index++) {
+            if (view.pairings().get(index).table() == (table > 0 ? table : selectedTable)) {
+                first = index;
+            }
+        }
+        selectedTable = table;
+        page = perPage() > 0 ? first / perPage() : 0;
+        refresh();
     }
 
     private EventViewPayload.Match chosenMatch() {
@@ -788,8 +845,8 @@ public final class EventScreen extends Screen {
     private Component header() {
         Component phase = Component.translatable("screen.gathering.event.phase." + view.phase());
         Component kind = Component.translatable("screen.gathering.event.kind." + view.kind());
-        String clock = view.secondsLeft() < 0 ? "" : String.format(java.util.Locale.ROOT, " · %d:%02d",
-                view.secondsLeft() / 60, view.secondsLeft() % 60);
+        int left = secondsLeft();
+        String clock = left < 0 ? "" : String.format(java.util.Locale.ROOT, " · %d:%02d", left / 60, left % 60);
         if (view.round() > 0) {
             return Component.translatable("screen.gathering.event.header_round", kind, view.format(), phase, view.round(),
                     Math.max(view.round(), view.plannedRounds()), view.players(), clock);

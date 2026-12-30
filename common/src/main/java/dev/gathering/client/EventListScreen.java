@@ -1,6 +1,8 @@
 package dev.gathering.client;
 
+import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.Rect;
+import dev.gathering.core.ui.WheelNotches;
 import dev.gathering.network.EventActionPayload;
 import dev.gathering.network.EventListPayload;
 import java.util.List;
@@ -33,6 +35,8 @@ public final class EventListScreen extends Screen {
     private BlockPos desk;
     private Rect panel = Rect.NONE;
     private int page;
+    private final WheelNotches wheel = new WheelNotches();
+    private final FocusKeeper focus = new FocusKeeper();
 
     /** The screen this was opened over. Null means out to the world, which a desk opens it from. */
     private final Screen openedFrom;
@@ -49,7 +53,7 @@ public final class EventListScreen extends Screen {
         if (client.screen instanceof EventListScreen open) {
             open.events = payload.events();
             open.desk = payload.hostAt().orElse(null);
-            open.rebuildWidgets();
+            open.refresh();
         } else if (payload.show()) {
             client.setScreen(new EventListScreen(payload, client.screen));
         }
@@ -81,34 +85,29 @@ public final class EventListScreen extends Screen {
         panel = new Rect((this.width - width) / 2, Math.max(4, (this.height - height) / 2), width, Math.min(height, this.height - 8));
         int y = panel.y() + MARGIN + 16;
         // Kept to a page the list has: a refresh can leave fewer events than the page being read.
-        page = dev.gathering.core.ui.ListScroll.pageWithin(page, events.size(), PER_PAGE);
+        page = ListScroll.pageWithin(page, events.size(), PER_PAGE);
         int from = page * PER_PAGE;
         for (int index = from; index < Math.min(events.size(), from + PER_PAGE); index++) {
             EventListPayload.Summary event = events.get(index);
-            addRenderableWidget(GatheringButtons.of(panel.x() + MARGIN, y, panel.width() - MARGIN * 2, ROW - 3,
+            addRenderableWidget(focus.named("event:" + event.id(), GatheringButtons.of(panel.x() + MARGIN, y,
+                    panel.width() - MARGIN * 2, ROW - 3,
                     Component.translatable("screen.gathering.events.row", event.name(),
                             Component.translatable("screen.gathering.event.kind." + event.kind()), event.format(),
                             Component.translatable("screen.gathering.event.phase." + event.phase()), event.players()),
-                    () -> ClientNetworking.send(EventActionPayload.of(event.id(), EventActionPayload.Action.VIEW))));
+                    () -> ClientNetworking.send(EventActionPayload.of(event.id(), EventActionPayload.Action.VIEW)))));
             y += ROW;
         }
         int bottom = panel.bottom() - MARGIN - 18;
         int quarter = (panel.width() - MARGIN * 2 - 12) / 4;
-        var back = GatheringButtons.of(panel.x() + MARGIN, bottom, quarter, 18, Component.literal("<"), () -> {
-            page = Math.max(0, page - 1);
-            rebuildWidgets();
-        });
-        var forward = GatheringButtons.of(panel.x() + MARGIN + quarter + 4, bottom, quarter, 18, Component.literal(">"), () -> {
-            if ((page + 1) * PER_PAGE < events.size()) {
-                page++;
-                rebuildWidgets();
-            }
-        });
+        var back = GatheringButtons.arrow(panel.x() + MARGIN, bottom, quarter, 18, GatheringSprites.Element.ARROW_LEFT,
+                Component.translatable("screen.gathering.events.earlier"), () -> turnPage(-1));
+        var forward = GatheringButtons.arrow(panel.x() + MARGIN + quarter + 4, bottom, quarter, 18,
+                GatheringSprites.Element.ARROW_RIGHT, Component.translatable("screen.gathering.events.later"), () -> turnPage(1));
         // Grayed where there is no page to go to, rather than a press that does nothing.
         back.active = page > 0;
         forward.active = (page + 1) * PER_PAGE < events.size();
-        addRenderableWidget(back);
-        addRenderableWidget(forward);
+        addRenderableWidget(focus.named("page:back", back));
+        addRenderableWidget(focus.named("page:forward", forward));
         var host = GatheringButtons.of(panel.x() + MARGIN + (quarter + 4) * 2, bottom, quarter, 18,
                 Component.translatable("screen.gathering.events.host"),
                 () -> this.minecraft.setScreen(new EventCreateScreen(desk, this)));
@@ -117,9 +116,32 @@ public final class EventListScreen extends Screen {
             host.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
                     Component.translatable("screen.gathering.events.host_at_a_desk")));
         }
-        addRenderableWidget(host);
-        addRenderableWidget(GatheringButtons.of(panel.x() + MARGIN + (quarter + 4) * 3, bottom, quarter, 18,
-                Component.translatable("gui.done"), this::onClose));
+        addRenderableWidget(focus.named("host", host));
+        addRenderableWidget(focus.named("done", GatheringButtons.of(panel.x() + MARGIN + (quarter + 4) * 3, bottom, quarter, 18,
+                Component.translatable("gui.done"), this::onClose)));
+    }
+
+    /** Built again with the keyboard left on the control it was on, whether a page turned or the list changed. */
+    private void refresh() {
+        focus.rebuild(this, this::rebuildWidgets, () -> "done");
+    }
+
+    private void turnPage(int by) {
+        int wanted = ListScroll.pageWithin(page + by, events.size(), PER_PAGE);
+        if (wanted != page) {
+            page = wanted;
+            refresh();
+        }
+    }
+
+    /** The wheel turns the pages too, which is the first thing anybody tries on a list. */
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (!ListScroll.scrolls(events.size(), PER_PAGE)) {
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        turnPage(-wheel.turned(scrollY));
+        return true;
     }
 
     @Override
