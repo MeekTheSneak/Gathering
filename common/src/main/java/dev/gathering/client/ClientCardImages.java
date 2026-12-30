@@ -5,6 +5,7 @@ import dev.gathering.Gathering;
 import dev.gathering.core.image.CardImageDecoder;
 import java.io.IOException;
 import dev.gathering.core.net.ArtHosts;
+import dev.gathering.core.net.RetryWaits;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
@@ -128,12 +129,11 @@ public final class ClientCardImages {
      * worth asking again - with how many goes each has had, so a dead one is eventually
      * given up on for real.
      */
-    private final java.util.Map<String, Long> waiting = new ConcurrentHashMap<>();
-    private final java.util.Map<String, Integer> attempts = new ConcurrentHashMap<>();
+    private final RetryWaits waiting = new RetryWaits(FIRST_RETRY_MILLIS, MOST_ATTEMPTS);
 
     /** How long to wait before the first retry, doubling after that, and how many to allow. */
-    private static final long FIRST_RETRY_MILLIS = 2_000L;
-    private static final int MOST_ATTEMPTS = 5;
+    static final long FIRST_RETRY_MILLIS = 2_000L;
+    static final int MOST_ATTEMPTS = 5;
     private final AtomicInteger textureCounter = new AtomicInteger();
 
     private String userAgent = Gathering.MOD_NAME + " (Minecraft client)";
@@ -179,8 +179,7 @@ public final class ClientCardImages {
             }
             return Optional.empty();
         }
-        Long notBefore = waiting.get(url);
-        if (notBefore != null && System.currentTimeMillis() < notBefore) {
+        if (waiting.isWaiting(url, System.currentTimeMillis())) {
             return Optional.empty();
         }
         if (inFlight.add(url)) {
@@ -241,8 +240,7 @@ public final class ClientCardImages {
                 cached = came.bytes();
             }
             final byte[] bytes = cached;
-            waiting.remove(url);
-            attempts.remove(url);
+            waiting.forget(url);
             // Back to the client thread: NativeImage and the GL upload both belong there.
             // The url stays in flight until upload() has published the texture. Releasing it
             // here opened a gap - resident not yet filled, inFlight already empty - that the
@@ -542,21 +540,17 @@ public final class ClientCardImages {
      * up for real after a few goes so a dead link cannot be retried forever.
      */
     private void waitBeforeRetrying(String url) {
-        int gone = attempts.merge(url, 1, Integer::sum);
-        if (gone >= MOST_ATTEMPTS) {
-            LOGGER.warn("Giving up on card art at {} after {} tries", url, gone);
+        if (!waiting.failed(url, System.currentTimeMillis())) {
+            LOGGER.warn("Giving up on card art at {} after {} tries", url, MOST_ATTEMPTS);
             markFailed(url);
-            return;
         }
-        waiting.put(url, System.currentTimeMillis() + FIRST_RETRY_MILLIS * (1L << (gone - 1)));
     }
 
     private void markFailed(String url) {
         failed.add(url);
-        // The two maps that got it here are no use once it is in the failed set, and leaving
-        // them full would mean a url the set later forgets came back already out of tries.
-        waiting.remove(url);
-        attempts.remove(url);
+        // The tries that got it here are no use once it is in the failed set, and leaving
+        // them counted would mean a url the set later forgets came back already out of tries.
+        waiting.forget(url);
     }
 
     private static String sha1(String value) {

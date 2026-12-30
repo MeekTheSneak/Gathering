@@ -37,6 +37,7 @@ public final class ClientPreferencesGameTest {
     public static void theplayersownsettingsfile(GameTestHelper helper) throws Exception {
         anOldFileKeepsWhatItSaid(helper);
         abrokenfilefallsbackratherthanfailing(helper);
+        abadlinecostsonlythatline(helper);
         impossiblevaluesareclamped(helper);
         aquoteinthethemedoesnotcostthewholefile(helper);
         amissingsettingjoinsitsownsection(helper);
@@ -208,6 +209,41 @@ public final class ClientPreferencesGameTest {
             }
             if (ClientSettings.textScale() != 100 || !ClientSettings.tableSounds()) {
                 helper.fail("a broken settings file did not fall back to the defaults");
+            }
+        });
+    }
+
+    /**
+     * One line nobody can read, and one of the wrong type, cost those two settings and no others.
+     * <p>The bad line used to refuse the whole file, and the next change then wrote every default in
+     * memory back over the good lines around it.
+     */
+    private static void abadlinecostsonlythatline(GameTestHelper helper) throws Exception {
+        withFile("""
+                [file]
+                schema = 2
+
+                [accessibility]
+                text_scale 150
+                control_scale = "large"
+                reduced_motion = true
+
+                [feedback]
+                table_sound_volume = 40
+                """, helper, where -> {
+            if (ClientSettings.textScale() != 100 || ClientSettings.controlScale() != 100) {
+                helper.fail("two settings that could not be read were not left at their defaults");
+                return;
+            }
+            if (!ClientSettings.reducedMotion() || ClientSettings.tableSoundVolume() != 40) {
+                helper.fail("a bad line in the settings file took the good lines with it");
+                return;
+            }
+            ClientSettings.holdToInspect(!ClientSettings.holdToInspect());
+            ClientSettings.flush();
+            String written = Files.readString(where, StandardCharsets.UTF_8);
+            if (!written.contains("reduced_motion = true") || !written.contains("table_sound_volume = 40")) {
+                helper.fail("changing one setting wrote defaults over the ones the file already had");
             }
         });
     }

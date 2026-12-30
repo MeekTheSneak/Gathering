@@ -232,8 +232,9 @@ public final class GatheringFabricClient implements ClientModInitializer {
                                     client.getWindow().getGuiScaledHeight());
                         }));
 
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            dev.gathering.client.ClientState.forgetTheServer();
-        });
+        // Fabric says this from the network thread when it is the connection that dropped, and what is
+        // forgotten is read by the client's own thread every frame, so it is handed over to be done there.
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) ->
+                client.execute(dev.gathering.client.ClientState::forgetTheServer));
     }
 }

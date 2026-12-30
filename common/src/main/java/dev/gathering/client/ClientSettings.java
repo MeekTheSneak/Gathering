@@ -519,55 +519,68 @@ public final class ClientSettings {
         }
         Toml read;
         try {
-            read = Toml.read(Files.readString(where, StandardCharsets.UTF_8));
-        } catch (IOException | TomlException couldNotRead) {
+            // Line by line, and past the ones that cannot be read. One bad line used to be every setting
+            // at its default for the session, and then every setting at its default in the file as well:
+            // the next change wrote the values in memory back over the good lines.
+            read = Toml.readWhatItCan(Files.readString(where, StandardCharsets.UTF_8),
+                    unreadable -> LOGGER.warn("Could not read part of {}: {}. Going on without it.",
+                            FILE_NAME, unreadable.getMessage()));
+        } catch (IOException couldNotRead) {
             LOGGER.warn("Could not read {}: {}. Using the defaults.",
                     FILE_NAME, couldNotRead.getMessage());
             return;
         }
-        try {
-            theme = read.string(THEME_KEY, DEFAULT_THEME);
-            if (!isThemeId(theme)) {
-                theme = DEFAULT_THEME;
-            }
-            textScale = clampScale(read.number(TEXT_SCALE_KEY, 100));
-            controlScale = clampScale(read.number(CONTROL_SCALE_KEY, 100));
-            reducedMotion = read.flag(REDUCED_MOTION_KEY, false);
-            effectIntensity = Math.clamp(read.number(EFFECTS_KEY, 100), 0, 100);
-            holdToInspect = read.flag(HOLD_TO_INSPECT_KEY, true);
-            playOnTheBlock = read.flag(PLAY_ON_THE_BLOCK_KEY, true);
-            tableSounds = read.flag(TABLE_SOUNDS_KEY, true);
-            soundVolume = Math.clamp(read.number(SOUND_VOLUME_KEY, 100), 0, 100);
-            turnNotification = read.flag(TURN_NOTICE_KEY, true);
-            waitingAfterMillis = Math.clamp(read.number(WAITING_AFTER_KEY, 300),
-                    SOONEST_WAITING_NOTICE, LATEST_WAITING_NOTICE);
-            tutorialOffered = read.flag(TUTORIAL_OFFERED_KEY, false);
-            tutorialFinished = read.flag(TUTORIAL_FINISHED_KEY, false);
-            tutorialSkipped = read.flag(TUTORIAL_SKIPPED_KEY, false);
-        } catch (TomlException wrongType) {
-            // One line of the wrong type - a scale somebody wrote as a word - should not throw
-            // away the lines around it. Whatever was read before the bad line is kept.
-            LOGGER.warn("Could not read part of {}: {}. Using the defaults for the rest.",
-                    FILE_NAME, wrongType.getMessage());
+        theme = orDefault(read::string, THEME_KEY, DEFAULT_THEME);
+        if (!isThemeId(theme)) {
+            theme = DEFAULT_THEME;
         }
+        textScale = clampScale(orDefault(read::number, TEXT_SCALE_KEY, 100));
+        controlScale = clampScale(orDefault(read::number, CONTROL_SCALE_KEY, 100));
+        reducedMotion = orDefault(read::flag, REDUCED_MOTION_KEY, false);
+        effectIntensity = Math.clamp(orDefault(read::number, EFFECTS_KEY, 100), 0, 100);
+        holdToInspect = orDefault(read::flag, HOLD_TO_INSPECT_KEY, true);
+        playOnTheBlock = orDefault(read::flag, PLAY_ON_THE_BLOCK_KEY, true);
+        tableSounds = orDefault(read::flag, TABLE_SOUNDS_KEY, true);
+        soundVolume = Math.clamp(orDefault(read::number, SOUND_VOLUME_KEY, 100), 0, 100);
+        turnNotification = orDefault(read::flag, TURN_NOTICE_KEY, true);
+        waitingAfterMillis = Math.clamp(orDefault(read::number, WAITING_AFTER_KEY, 300),
+                SOONEST_WAITING_NOTICE, LATEST_WAITING_NOTICE);
+        tutorialOffered = orDefault(read::flag, TUTORIAL_OFFERED_KEY, false);
+        tutorialFinished = orDefault(read::flag, TUTORIAL_FINISHED_KEY, false);
+        tutorialSkipped = orDefault(read::flag, TUTORIAL_SKIPPED_KEY, false);
 
         // A file written before this shape existed says nothing about a schema, which is not
         // an error: it is a theme and the defaults for everything that had not been invented
         // yet. Growing it into the current shape now means the comments explaining the new
         // settings are there the first time somebody goes looking for them.
-        int was = 1;
-        try {
-            was = read.number(SCHEMA_KEY, 1);
-        } catch (TomlException notANumber) {
-            LOGGER.warn("{} has a schema that is not a number; treating it as the oldest shape",
-                    FILE_NAME);
-        }
+        int was = orDefault(read::number, SCHEMA_KEY, 1);
         if (was < SCHEMA) {
             LOGGER.info("Growing {} from shape {} into shape {}, keeping what it said",
                     FILE_NAME, was, SCHEMA);
             if (!write()) {
                 unsaved = true;
             }
+        }
+    }
+
+    /** One of {@link Toml}'s ways of reading a setting. */
+    @FunctionalInterface
+    private interface Asked<T> {
+        T of(String path, T fallback) throws TomlException;
+    }
+
+    /**
+     * One setting out of the file, or what it is when nobody has said.
+     * <p>Each on its own, so a line of the wrong type - a scale somebody wrote as a word - costs that one
+     * setting and not every one that happened to be read after it.
+     */
+    private static <T> T orDefault(Asked<T> asked, String path, T fallback) {
+        try {
+            return asked.of(path, fallback);
+        } catch (TomlException wrongType) {
+            LOGGER.warn("Could not read part of {}: {}. Using the default for it.",
+                    FILE_NAME, wrongType.getMessage());
+            return fallback;
         }
     }
 
@@ -584,8 +597,8 @@ public final class ClientSettings {
      * Writes a file beside itself and moves it into place.
      * <p>Both ways this file is written go through here - the first launch as much as every
      * change after - so a game closed or crashing halfway through leaves the old file, or no
-     * file, rather than half of one. Half of one is refused on the next launch, which falls back
-     * to the defaults and then writes them back over everything the player had chosen. A failed
+     * file, rather than half of one. The half that is gone reads as settings nobody chose, so the
+     * next launch would take the defaults for them and then write those down as the choice. A failed
      * attempt removes its own leftover. Protection against a process stopping, not against the
      * power going: nothing here forces the disk to flush.
      */

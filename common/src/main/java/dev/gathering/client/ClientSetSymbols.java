@@ -3,6 +3,7 @@ package dev.gathering.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.gathering.Gathering;
 import dev.gathering.core.card.SetCode;
+import dev.gathering.core.net.RetryWaits;
 import dev.gathering.core.svg.SetSymbol;
 import dev.gathering.core.svg.SvgException;
 import java.io.IOException;
@@ -77,7 +78,17 @@ public final class ClientSetSymbols {
     private final Set<String> undrawable = new java.util.HashSet<>();
 
     private final Set<String> inFlight = ConcurrentHashMap.newKeySet();
+
+    /** Sets with no symbol to be had: not there, or not a symbol. Never merely a fetch that went wrong. */
     private final Set<String> failed = ConcurrentHashMap.newKeySet();
+
+    /**
+     * Sets whose fetch went wrong in a way that might not go wrong next time, on the card art's own terms.
+     * <p>Every failure used to be final, so one dropped connection - or a client opened before its
+     * network was up - left that set's packs with no symbol on them until the game was restarted.
+     */
+    private final RetryWaits waiting =
+            new RetryWaits(ClientCardImages.FIRST_RETRY_MILLIS, ClientCardImages.MOST_ATTEMPTS);
     private final AtomicInteger textureCounter = new AtomicInteger();
 
     private String userAgent = Gathering.MOD_NAME + " (Minecraft client)";
@@ -143,7 +154,7 @@ public final class ClientSetSymbols {
         }
         SetSymbol outline = outlines.get(code);
         if (outline == null) {
-            if (inFlight.add(code)) {
+            if (!waiting.isWaiting(code, System.currentTimeMillis()) && inFlight.add(code)) {
                 fetchers.execute(() -> fetch(code));
             }
             return Optional.empty();
@@ -161,16 +172,19 @@ public final class ClientSetSymbols {
 
     private void fetch(String code) {
         try {
-            String svg = readCached(code).orElseGet(() -> download(code));
-            if (svg == null || svg.isBlank()) {
-                failed.add(code);
+            Fetched came = readCached(code).map(svg -> new Fetched(svg, false)).orElseGet(() -> download(code));
+            if (came.svg() == null || came.svg().isBlank()) {
+                if (!came.worthRetrying() || !waiting.failed(code, System.currentTimeMillis())) {
+                    failed.add(code);
+                }
                 return;
             }
-            outlines.put(code, SetSymbol.read(svg));
+            outlines.put(code, SetSymbol.read(came.svg()));
+            waiting.forget(code);
         } catch (SvgException | RuntimeException notASymbol) {
-            // One line per set rather than a flood: a set is only ever attempted once this
-            // session. The cached file goes with it, so a restart tries the network again
-            // rather than reading the same unreadable bytes for ever.
+            // One line per set rather than a flood: a set whose symbol cannot be read is not
+            // tried again this session. The cached file goes with it, so a restart tries the
+            // network again rather than reading the same unreadable bytes for ever.
             LOGGER.warn("Could not read the set symbol for {}: {}", code, notASymbol.toString());
             discardCached(code);
             failed.add(code);
@@ -179,7 +193,14 @@ public final class ClientSetSymbols {
         }
     }
 
-    private String download(String code) {
+    /** What came back, and whether asking again could ever give a different answer. */
+    private record Fetched(String svg, boolean worthRetrying) {
+
+        static final Fetched GONE = new Fetched(null, false);
+        static final Fetched LATER = new Fetched(null, true);
+    }
+
+    private Fetched download(String code) {
         try {
             HttpResponse<java.io.InputStream> response =
                     AllowedFetch.get(http, SYMBOLS + code + ".svg", userAgent, "image/svg+xml", TIMEOUT);
@@ -188,15 +209,17 @@ public final class ClientSetSymbols {
             // above lasts until the reply starts - so one download that went quiet halfway left every
             // set's symbol blank for the rest of the session.
             try (java.io.InputStream in = dev.gathering.core.net.ReadDeadline.wrap(response.body(), TIMEOUT)) {
-                if (response.statusCode() != 200) {
-                    LOGGER.warn("The symbol for {} came back as HTTP {}", code, response.statusCode());
-                    return null;
+                int status = response.statusCode();
+                if (status != 200) {
+                    LOGGER.warn("The symbol for {} came back as HTTP {}", code, status);
+                    // Only "it is not there" is final, as it is for card art.
+                    return status == 404 || status == 410 ? Fetched.GONE : Fetched.LATER;
                 }
                 // Read up to a symbol's worth, never a body with no end to it.
                 byte[] bytes = in.readNBytes(MOST_BYTES + 1);
                 if (bytes.length > MOST_BYTES) {
                     LOGGER.warn("The symbol for {} came back far too large to be one", code);
-                    return null;
+                    return Fetched.GONE;
                 }
                 body = new String(bytes, StandardCharsets.UTF_8);
             }
@@ -204,20 +227,20 @@ public final class ClientSetSymbols {
                 // Not written to the cache: an empty file there was read back as the symbol
                 // on every later launch, and the set stayed blank for good.
                 LOGGER.warn("The symbol for {} came back empty", code);
-                return null;
+                return Fetched.LATER;
             }
             if (body.length() > MOST_BYTES) {
                 LOGGER.warn("The symbol for {} came back far too large to be one", code);
-                return null;
+                return Fetched.GONE;
             }
             writeCache(code, body);
-            return body;
+            return new Fetched(body, false);
         } catch (IOException couldNotFetch) {
             LOGGER.warn("Could not fetch the set symbol for {}: {}", code, couldNotFetch.toString());
-            return null;
+            return Fetched.LATER;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            return null;
+            return Fetched.LATER;
         }
     }
 
