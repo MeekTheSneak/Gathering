@@ -3,6 +3,7 @@ package dev.gathering.core.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import dev.gathering.core.sealed.LootSource;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +38,20 @@ class GatheringConfigTest {
                 .isEqualTo(GatheringConfig.Replays.PARTICIPANTS);
         assertThat(GatheringConfig.read(Toml.read("[modes]\ncollection_enabled = true\n")).modes().replays())
                 .isEqualTo(GatheringConfig.Replays.PARTICIPANTS);
+    }
+
+    @Test
+    @DisplayName("the ways people write off are off, and a word that means nothing is said to")
+    void replaysWrittenInWords() throws Exception {
+        for (String off : List.of("off", "none", "no", "never", "Disabled")) {
+            GatheringConfig config = GatheringConfig.read(Toml.read("[modes]\nreplays = \"" + off + "\"\n"));
+            assertThat(config.modes().replays()).as(off).isEqualTo(GatheringConfig.Replays.OFF);
+            assertThat(config.notes()).as(off).isEmpty();
+        }
+
+        GatheringConfig typo = GatheringConfig.read(Toml.read("[modes]\nreplays = \"pubic\"\n"));
+        assertThat(typo.modes().replays()).isEqualTo(GatheringConfig.Replays.PARTICIPANTS);
+        assertThat(typo.notes()).singleElement().asString().contains("modes.replays").contains("pubic");
     }
 
     @Test

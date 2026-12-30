@@ -62,7 +62,9 @@ public final class SettingsUpgrade {
     public static int versionOf(String text) {
         String said = valueOf(text == null ? "" : text, VERSION_KEY);
         try {
-            return said == null ? 1 : Integer.parseInt(said.trim());
+            // Without anything written after it. Read as no version at all, a file that was up to date
+            // had every value its owner had put back to an older default moved again, at every start.
+            return said == null ? 1 : Integer.parseInt(said.split("#", 2)[0].trim());
         } catch (NumberFormatException notANumber) {
             return 1;
         }
@@ -114,8 +116,9 @@ public final class SettingsUpgrade {
         String inside = null;
         for (String line : text.split("\n", -1)) {
             String trimmed = line.trim();
-            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-                inside = trimmed.substring(1, trimmed.length() - 1).trim();
+            String heading = ConfigEdit.headingOn(trimmed);
+            if (heading != null) {
+                inside = heading;
                 continue;
             }
             int equals = trimmed.indexOf('=');

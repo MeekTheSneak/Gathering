@@ -84,17 +84,14 @@ public record GatheringConfig(
         /** Nothing is kept at all. */
         OFF;
 
-        /** What a word in the file means, falling back rather than refusing the whole file. */
-        public static Replays parse(String raw, Replays fallback) {
-            if (raw == null) {
-                return fallback;
-            }
-            return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
+        /** What a word in the file means, or nothing where it is not one of them. */
+        static java.util.Optional<Replays> named(String raw) {
+            return java.util.Optional.ofNullable(switch (raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT)) {
                 case "public", "on", "true", "everybody" -> PUBLIC;
                 case "participants", "players", "table" -> PARTICIPANTS;
-                case "off", "false", "none" -> OFF;
-                default -> fallback;
-            };
+                case "off", "false", "none", "no", "never", "disabled" -> OFF;
+                default -> null;
+            });
         }
 
         /** Whether a finished game is written down at all. */
@@ -296,7 +293,7 @@ public record GatheringConfig(
         // somebody a deck. A server that would rather everyone typed their own says so in
         // one line: import.allow_all_players.
         boolean collectionEnabled = toml.flag("modes.collection_enabled", true);
-        Replays replays = Replays.parse(toml.string("modes.replays", "participants"), Replays.PARTICIPANTS);
+        Replays replays = replays(toml.string("modes.replays", "participants"), notes);
 
         Importing importing = new Importing(
                 toml.flag("import.allow_all_players", false),
@@ -392,6 +389,21 @@ public record GatheringConfig(
     /** Whether this player may turn a decklist into a deck out of nothing. */
     public boolean mayImport(boolean isOperator) {
         return modes.importEnabled() && (importing.allowAllPlayers() || isOperator);
+    }
+
+    /**
+     * Who may watch a game back, saying so where the word written is not one of the answers.
+     * <p>An owner who wrote "disabled" got every game recorded and was told nothing. This is a
+     * setting about what is kept of people, so the guess is never a wider one than the default.
+     */
+    private static Replays replays(String written, List<String> notes) {
+        Replays asked = Replays.named(written).orElse(null);
+        if (asked == null) {
+            notes.add("modes.replays is \"" + written + "\", which is not \"participants\", \"public\" or \"off\", so"
+                    + " games are kept for the people who played them.");
+            return Replays.PARTICIPANTS;
+        }
+        return asked;
     }
 
     /**

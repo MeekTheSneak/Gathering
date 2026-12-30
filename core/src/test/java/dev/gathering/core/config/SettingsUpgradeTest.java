@@ -56,6 +56,21 @@ class SettingsUpgradeTest {
     }
 
     @Test
+    @DisplayName("a comment beside the version, or beside its heading, does not hide it")
+    void commentsDoNotHideTheVersion() throws Exception {
+        String current = SettingsUpgrade.upgrade(OLD_FILE, 1).text();
+        int line = current.indexOf("version = ");
+        int end = current.indexOf('\n', line) < 0 ? current.length() : current.indexOf('\n', line);
+        String noted = (current.substring(0, end) + " # leave this alone" + current.substring(end))
+                .replace("[settings]", "[settings] # not mine")
+                .replace("[collection]", "[collection] # the shop");
+
+        assertThat(SettingsUpgrade.versionOf(noted)).isEqualTo(SettingsUpgrade.VERSION);
+        // And stamping it again does not write a second one, which the reader would refuse.
+        assertThat(Toml.read(SettingsUpgrade.upgrade(noted, 1).text())).isNotNull();
+    }
+
+    @Test
     @DisplayName("the file this version writes says it is this version")
     void theShippedFileSaysSo() {
         assertThat(SettingsUpgrade.versionOf(GatheringConfig.defaultFileText()))

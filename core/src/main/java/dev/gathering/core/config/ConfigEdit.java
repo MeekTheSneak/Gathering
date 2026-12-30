@@ -59,11 +59,12 @@ public final class ConfigEdit {
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index);
             String bare = line.strip();
-            if (bare.startsWith("[") && bare.endsWith("]")) {
+            String heading = headingOn(bare);
+            if (heading != null) {
                 if (section.equalsIgnoreCase(inside)) {
                     endOfSection = index;
                 }
-                inside = bare.substring(1, bare.length() - 1).strip();
+                inside = heading;
                 continue;
             }
             if (bare.isEmpty() || bare.startsWith("#")) {
@@ -94,6 +95,20 @@ public final class ConfigEdit {
             endOfSection = lines.size();
         }
         return appended(lines, section, key, value, endOfSection);
+    }
+
+    /**
+     * The section a line opens, or null where it is not a heading.
+     * <p>With whatever is written after it left out. "[table] # house rules" opens a section as much
+     * as "[table]" does, and not seeing it meant a setting under it was written a second time under a
+     * second heading - which the reader refuses, so the server ran on defaults until somebody undid it.
+     */
+    static String headingOn(String line) {
+        String bare = line.strip();
+        int comment = bare.indexOf('#');
+        String heading = (comment < 0 ? bare : bare.substring(0, comment)).strip();
+        return heading.startsWith("[") && heading.endsWith("]")
+                ? heading.substring(1, heading.length() - 1).strip() : null;
     }
 
     /**
