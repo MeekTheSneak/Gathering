@@ -15,12 +15,14 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * The mod's whole conversation with Scryfall.
@@ -98,7 +100,12 @@ public final class ScryfallClient {
         // the import screen needs, so the first page is the answer.
         // Without another language's copies of the English printings: sorted cheapest first, a
         // Spanish Foreign Black Border copy headed the chooser and was what a decklist resolved to.
-        return dev.gathering.core.card.ForeignPrintings.withoutCopies(cards);
+        List<CardMetadata> printings = dev.gathering.core.card.ForeignPrintings.withoutCopies(cards);
+        // And without the cards that only carry this one on their back: Scryfall lists Emeritus of Woe
+        // among the printings of Demonic Tutor, and choosing it is not choosing a printing.
+        int closest = printings.stream().mapToInt(card -> CardNames.closeness(name, card)).min()
+                .orElse(CardNames.NOT_ITS_NAME);
+        return printings.stream().filter(card -> CardNames.closeness(name, card) == closest).toList();
     }
 
     /**
@@ -219,15 +226,33 @@ public final class ScryfallClient {
         CollectionResult result = CollectionResult.empty();
         for (int start = 0; start < unique.size(); start += COLLECTION_BATCH_SIZE) {
             List<CardQuery> batch = unique.subList(start, Math.min(start + COLLECTION_BATCH_SIZE, unique.size()));
-            result = result.merge(resolveBatch(batch));
+            result = result.merge(resolveBatch(batch, CardQuery::toJson));
+        }
+
+        // A split card written with nothing around its slash, which is how Magic Online writes one. It
+        // was asked for whole first, because there are cards with a slash in their name; what nothing
+        // answered is asked for once more by its first face.
+        List<CardQuery> unanswered = result.notFound();
+        List<CardQuery> again = unanswered.stream()
+                .filter(query -> CardQuery.byFirstFace(query).isPresent()).toList();
+        if (again.isEmpty()) {
+            return result;
+        }
+        result = new CollectionResult(result.found(),
+                unanswered.stream().filter(query -> !again.contains(query)).toList(), result.raw());
+        for (int start = 0; start < again.size(); start += COLLECTION_BATCH_SIZE) {
+            result = result.merge(resolveBatch(
+                    again.subList(start, Math.min(start + COLLECTION_BATCH_SIZE, again.size())),
+                    query -> CardQuery.byFirstFace(query).orElse(query).toJson()));
         }
         return result;
     }
 
-    private CollectionResult resolveBatch(List<CardQuery> batch) throws IOException {
+    private CollectionResult resolveBatch(List<CardQuery> batch, Function<CardQuery, JsonObject> asAsked)
+            throws IOException {
         JsonArray identifiers = new JsonArray();
         for (CardQuery query : batch) {
-            identifiers.add(query.toJson());
+            identifiers.add(asAsked.apply(query));
         }
         JsonObject body = new JsonObject();
         body.add("identifiers", identifiers);
@@ -243,8 +268,10 @@ public final class ScryfallClient {
         List<CardQuery> notFound = new ArrayList<>();
 
         for (CardQuery query : batch) {
-            Optional<ScryfallCardCodec.ParsedCard> match =
-                    cards.stream().filter(card -> CardQueryMatcher.matches(query, card.metadata())).findFirst();
+            // The closest rather than the first, and the first of those that are equally close.
+            Optional<ScryfallCardCodec.ParsedCard> match = cards.stream()
+                    .filter(card -> CardQueryMatcher.matches(query, card.metadata()))
+                    .min(Comparator.comparingInt(card -> CardQueryMatcher.closeness(query, card.metadata())));
             if (match.isPresent()) {
                 found.put(query.key(), match.get().metadata());
                 raw.put(match.get().metadata().scryfallId(), match.get().raw());

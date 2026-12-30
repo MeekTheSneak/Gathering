@@ -35,12 +35,45 @@ public final class Fixtures {
         return ScryfallCardCodec.parse(json(name)).orElseThrow();
     }
 
+    /**
+     * A printing cut down to what names and prices it, for questions about which card a name means.
+     * <p>Faces where it has them, named as Scryfall names them; the whole name is the caller's.
+     */
+    public static JsonObject printing(String name, String setCode, String number, String usd, String... faces) {
+        JsonObject card = new JsonObject();
+        card.addProperty("id", java.util.UUID.nameUUIDFromBytes(
+                (name + setCode + number).getBytes(StandardCharsets.UTF_8)).toString());
+        card.addProperty("name", name);
+        card.addProperty("set", setCode);
+        card.addProperty("set_type", "expansion");
+        card.addProperty("collector_number", number);
+        card.addProperty("lang", "en");
+        JsonObject prices = new JsonObject();
+        prices.addProperty("usd", usd);
+        card.add("prices", prices);
+        if (faces.length > 0) {
+            com.google.gson.JsonArray cardFaces = new com.google.gson.JsonArray();
+            for (String face : faces) {
+                JsonObject one = new JsonObject();
+                one.addProperty("name", face);
+                cardFaces.add(one);
+            }
+            card.add("card_faces", cardFaces);
+        }
+        return card;
+    }
+
     /** Wraps fixtures in the envelope the collection endpoint returns. */
     public static String collectionResponse(String... fixtureNames) {
+        return collectionOf(java.util.Arrays.stream(fixtureNames).map(Fixtures::json).toArray(JsonObject[]::new));
+    }
+
+    /** The same envelope round cards made for one test. */
+    public static String collectionOf(JsonObject... cards) {
         JsonObject response = new JsonObject();
         com.google.gson.JsonArray data = new com.google.gson.JsonArray();
-        for (String name : fixtureNames) {
-            data.add(json(name));
+        for (JsonObject card : cards) {
+            data.add(card);
         }
         response.addProperty("object", "list");
         response.add("data", data);

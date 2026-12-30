@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import dev.gathering.core.card.CardMetadata;
 import dev.gathering.core.card.ForeignPrintings;
+import dev.gathering.core.scryfall.CardNames;
 import dev.gathering.core.scryfall.CardQuery;
 import dev.gathering.core.scryfall.ScryfallCardCodec;
 import java.io.BufferedInputStream;
@@ -322,8 +323,7 @@ public final class BulkCardIndex implements AutoCloseable {
 
     /**
      * Every printing of a card, cheapest first, as the printing chooser lists them.
-     * <p>The combined name of a split or double-faced card finds it by its first half, as the
-     * network lookup does. The first page's worth, then without another language's copies.
+     * <p>The first page's worth, then without another language's copies.
      */
     public List<CardMetadata> printingsOf(String cardName) throws IOException {
         int[] ordinals = printingOrdinals(cardName);
@@ -338,7 +338,12 @@ public final class BulkCardIndex implements AutoCloseable {
         if (cardName == null || cardName.isBlank()) {
             return new int[0];
         }
-        int[] all = byName.getOrDefault(BulkIndexFiles.nameKey(CardQuery.lookupName(cardName)), new int[0]);
+        String key = CardNames.key(cardName);
+        // The whole name first: there is a card called "SP//dr, Piloted by Peni", and cut at the slashes
+        // it was "SP" and nobody. A combined name nothing is called - a meld card written with what it
+        // melds into - is still found by its first half, as the network lookup finds it.
+        int[] whole = byName.get(key);
+        int[] all = whole != null ? whole : byName.getOrDefault(CardNames.firstFace(key), new int[0]);
         return Arrays.stream(all).filter(ordinal -> (flags[ordinal] & BulkIndexFiles.HIDDEN) == 0).toArray();
     }
 
@@ -367,7 +372,7 @@ public final class BulkCardIndex implements AutoCloseable {
      * each token: its newest English one, or its newest at all.
      */
     public List<CardMetadata> tokensNamed(String tokenName) throws IOException {
-        String key = BulkIndexFiles.nameKey(tokenName == null ? "" : tokenName.replace("\"", ""));
+        String key = CardNames.key(tokenName == null ? "" : tokenName.replace("\"", ""));
         if (key.isEmpty()) {
             return List.of();
         }

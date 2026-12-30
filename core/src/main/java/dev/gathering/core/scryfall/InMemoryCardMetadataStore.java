@@ -2,6 +2,7 @@ package dev.gathering.core.scryfall;
 
 import com.google.gson.JsonObject;
 import dev.gathering.core.card.CardMetadata;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -38,8 +39,11 @@ public class InMemoryCardMetadataStore implements CardMetadataStore {
             });
 
     /** Which printing a name or a set and number means, and what it costs. Cheap, so unbounded. */
-    private record Indexed(UUID id, double price) {
+    private record Indexed(UUID id, int closeness, double price) {
     }
+
+    private static final Comparator<Indexed> CLOSEST_THEN_CHEAPEST =
+            Comparator.comparingInt(Indexed::closeness).thenComparingDouble(Indexed::price);
 
     private final Map<String, UUID> byPrinting = new ConcurrentHashMap<>();
     private final Map<String, Indexed> byName = new ConcurrentHashMap<>();
@@ -121,35 +125,36 @@ public class InMemoryCardMetadataStore implements CardMetadataStore {
         if (card.setCode() != null && card.collectorNumber() != null) {
             byPrinting.put(printingKey(card.setCode(), card.collectorNumber()), card.scryfallId());
         }
-        indexName(card.name(), card);
-        for (var face : card.faces()) {
-            indexName(face.name(), card);
-        }
+        CardNames.of(card).forEach((name, closeness) -> indexName(name, closeness, card));
         generation.incrementAndGet();
     }
 
     /**
      * Keeps the cheapest printing under a name. A decklist line that says only "Sol Ring"
      * should not silently resolve to the one that costs a house.
+     * <p>Not under the spell a prepare card carries. This holds only the cards somebody has asked
+     * about, so with Emeritus of Woe // Demonic Tutor here and Demonic Tutor not, "Demonic Tutor"
+     * would be answered with the wrong card and nothing would go and look for the right one. Every
+     * other second face is a name nothing else has.
      */
-    private void indexName(String name, CardMetadata card) {
-        if (name == null || name.isBlank()) {
+    private void indexName(String key, int closeness, CardMetadata card) {
+        if (closeness > CardNames.FRONT && CardNames.BORROWS_NAMES.equals(card.layout())) {
             return;
         }
-        keepCheapest(byName, nameKey(name), card);
+        keepClosestThenCheapest(byName, key, closeness, card);
         if (card.setCode() != null) {
-            keepCheapest(byNameInSet, nameSetKey(name, card.setCode()), card);
+            keepClosestThenCheapest(byNameInSet, nameSetKey(key, card.setCode()), closeness, card);
         }
     }
 
-    private void keepCheapest(Map<String, Indexed> index, String key, CardMetadata card) {
+    private void keepClosestThenCheapest(Map<String, Indexed> index, String key, int closeness, CardMetadata card) {
         // The price is kept in the index rather than read back out of the card, because the card may
         // have been let go of - and comparing against a card that is no longer in memory used to take
         // whichever printing was stored last, which is not the cheapest and is not even the same
         // answer twice.
-        Indexed candidate = new Indexed(card.scryfallId(), card.usdPrice().orElse(Double.MAX_VALUE));
-        index.merge(key, candidate,
-                (existing, offered) -> offered.price() < existing.price() ? offered : existing);
+        Indexed candidate = new Indexed(card.scryfallId(), closeness, card.usdPrice().orElse(Double.MAX_VALUE));
+        index.merge(key, candidate, (existing, offered) -> CLOSEST_THEN_CHEAPEST.compare(offered, existing) < 0
+                ? offered : existing);
     }
 
     static String nameSetKey(String name, String setCode) {
@@ -172,6 +177,6 @@ public class InMemoryCardMetadataStore implements CardMetadataStore {
     }
 
     static String nameKey(String name) {
-        return name.toLowerCase(Locale.ROOT).strip();
+        return CardNames.key(name);
     }
 }
