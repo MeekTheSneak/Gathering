@@ -6,11 +6,16 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import dev.gathering.core.net.FakeHttpTransport;
 import dev.gathering.core.net.FetchException;
 import dev.gathering.core.net.HttpFetcher;
+import dev.gathering.core.net.HttpTransport;
 import dev.gathering.core.net.RateLimiter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -111,6 +116,87 @@ class MtgjsonFeedTest {
     }
 
     @Test
+    @DisplayName("a promo pack reaching into every set there is does not cost the set its ordinary booster")
+    void theOrdinaryPackIsFetchedForFirst() throws Exception {
+        // Twelve sets from Zendikar Rising to Wilds of Eldraine opened without their set boosters: "promo"
+        // comes before "set" in the file, its prerelease sets used up every companion there was room for,
+        // and The List was never asked for.
+        StringBuilder many = new StringBuilder();
+        Map<String, String> files = new HashMap<>();
+        for (int one = 100; one < 160; one++) {
+            many.append(many.isEmpty() ? "" : ", ").append("\"P").append(one).append('"');
+            files.put("P" + one, setFile("P" + one, "other", ONE));
+        }
+        files.put("PLST", setFile("PLST", "guest", TWO));
+        files.put("TST", """
+                {"data": {
+                  "code": "TST",
+                  "cards": [{"uuid": "a", "identifiers": {"scryfallId": "%s"}}],
+                  "booster": {
+                    "promo": %s,
+                    "set": %s
+                  }
+                }}
+                """.formatted(ONE, reachingKind(many.toString(), "promo-card"), reachingKind("\"PLST\"", "guest")));
+        List<String> asked = new ArrayList<>();
+
+        MtgjsonCollation.Reading reading = feed(answering(asked, files)).collationFor("tst");
+
+        assertThat(asked).startsWith("TST", "PLST").doesNotHaveDuplicates();
+        assertThat(asked).as("and there is still an end to it").hasSizeLessThan(40);
+        assertThat(reading.pack("set").sheets().get("guest").weights()).hasSize(1);
+        assertThat(reading.notes()).filteredOn(note -> note.startsWith("stopped after")).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("a reading short of a companion that would not come says it is worth reading again")
+    void aCompanionThatWouldNotComeIsWorthAskingForAgain() throws Exception {
+        FakeHttpTransport transport = new FakeHttpTransport()
+                .reply(200, reachingSetFile())
+                .failWith(new IOException("the network went away"))
+                .reply(200, setFile("SPG", "guest", TWO));
+        MtgjsonFeed feed = feed(transport, 1);
+
+        assertThat(feed.collationFor("tst").worthRereading()).isTrue();
+
+        MtgjsonCollation.Reading again = feed.collationFor("tst");
+        assertThat(again.packs()).containsOnlyKeys("play");
+        assertThat(again.worthRereading()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a companion set MTGJSON has no file for will not have one in a minute either")
+    void aCompanionThatDoesNotExistIsNotAskedForAgain() throws Exception {
+        MtgjsonCollation.Reading reading = feed(new FakeHttpTransport()
+                .reply(200, reachingSetFile())
+                .reply(404, "not found")).collationFor("tst");
+
+        assertThat(reading.notes()).contains("SPG is not a set MTGJSON has a file for");
+        assertThat(reading.worthRereading()).isFalse();
+    }
+
+    @Test
+    @DisplayName("with MTGJSON not answering, the companions left are read from the disk and not waited for")
+    void anOutageIsNotWaitedOutOnceForEverySet() throws Exception {
+        List<String> asked = new ArrayList<>();
+        String reaching = """
+                {"data": {
+                  "code": "TST",
+                  "cards": [{"uuid": "a", "identifiers": {"scryfallId": "%s"}}],
+                  "booster": {"play": %s}
+                }}
+                """.formatted(ONE, reachingKind("\"AAA\", \"BBB\", \"CCC\", \"KEP\", \"DDD\"", "guest"));
+        feed(answering(new ArrayList<>(), Map.of("KEP", setFile("KEP", "guest", TWO)))).setFile("kep");
+
+        MtgjsonCollation.Reading reading =
+                feed(answering(asked, Map.of("TST", reaching)), 1).collationFor("tst");
+
+        assertThat(asked).as("nor asked again because a file on the disk was there").containsExactly("TST", "AAA", "BBB");
+        assertThat(reading.packs()).as("what is on the disk is still used").containsOnlyKeys("play");
+        assertThat(reading.worthRereading()).isTrue();
+    }
+
+    @Test
     @DisplayName("a stale cached file is fetched again")
     void aStaleFileIsFetchedAgain() throws Exception {
         FakeHttpTransport transport = new FakeHttpTransport()
@@ -188,16 +274,37 @@ class MtgjsonFeedTest {
 
     // ------------------------------------------------------------------- bits
 
-    private MtgjsonFeed feed(FakeHttpTransport transport) throws IOException {
+    private MtgjsonFeed feed(HttpTransport transport) throws IOException {
         return feed(transport, 1);
     }
 
-    private MtgjsonFeed feed(FakeHttpTransport transport, int attempts) throws IOException {
+    private MtgjsonFeed feed(HttpTransport transport, int attempts) throws IOException {
         HttpFetcher fetcher = new HttpFetcher(
                 transport, new RateLimiter(0, this::clock, millis -> { }), attempts, 0,
                 millis -> { });
         return new MtgjsonFeed(fetcher, "Gathering/test", MtgjsonFeed.DEFAULT_BASE_URL, cache,
                 MtgjsonFeed.DEFAULT_MAX_AGE_MILLIS, this::clock);
+    }
+
+    /** A host with these files on it, that does not answer for any other. */
+    private static HttpTransport answering(List<String> asked, Map<String, String> files) {
+        return new HttpTransport() {
+
+            @Override
+            public HttpReply get(String url, Map<String, String> headers) throws IOException {
+                String code = url.substring(url.lastIndexOf('/') + 1).replace(".json", "");
+                asked.add(code);
+                if (!files.containsKey(code)) {
+                    throw new IOException("no answer for " + code);
+                }
+                return new HttpReply(200, files.get(code));
+            }
+
+            @Override
+            public HttpReply post(String url, String body, Map<String, String> headers) {
+                throw new AssertionError("nothing here is posted");
+            }
+        };
     }
 
     private long clock() {
@@ -217,6 +324,19 @@ class MtgjsonFeedTest {
                   }}
                 }}
                 """.formatted(code, uuid, printing, code, uuid);
+    }
+
+    /** A kind of pack with one slot of its own set's and one out of the sets named. */
+    private static String reachingKind(String sources, String guest) {
+        return """
+                {"sourceSetCodes": [%s],
+                 "sheets": {
+                   "common": {"foil": false, "totalWeight": 1, "cards": {"a": 1}},
+                   "guest":  {"foil": false, "totalWeight": 1, "cards": {"%s": 1}}
+                 },
+                 "boosters": [{"contents": {"common": 1, "guest": 1}, "weight": 1}],
+                 "boostersTotalWeight": 1}
+                """.formatted(sources, guest);
     }
 
     /** A play booster with a slot printed in another set, which is what a real one has. */

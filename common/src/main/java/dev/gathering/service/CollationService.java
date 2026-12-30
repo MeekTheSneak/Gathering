@@ -8,6 +8,7 @@ import dev.gathering.core.sealed.SealedCatalog;
 import com.google.gson.JsonObject;
 import java.util.List;
 import dev.gathering.core.net.JdkHttpTransport;
+import dev.gathering.core.net.KeptAnswers;
 import dev.gathering.core.net.RateLimiter;
 import dev.gathering.platform.Platform;
 import java.io.IOException;
@@ -34,7 +35,8 @@ import org.slf4j.LoggerFactory;
  * somebody importing a decklist.
  * <p>A set read once is kept for the life of the server. Collation for a released set does
  * not change, the file behind it is megabytes, and the alternative is re-reading it every
- * time somebody opens a booster.
+ * time somebody opens a booster. Except one that came out short because a file it reaches into
+ * would not come: that is kept for a few minutes and then read again - see {@link KeptAnswers}.
  */
 public final class CollationService implements AutoCloseable {
 
@@ -46,7 +48,7 @@ public final class CollationService implements AutoCloseable {
 
     private final ExecutorService executor;
     private final MtgjsonFeed feed;
-    private final Map<String, MtgjsonCollation.Reading> alreadyRead = new ConcurrentHashMap<>();
+    private final KeptAnswers<MtgjsonCollation.Reading> alreadyRead = new KeptAnswers<>(CollationService::uptimeMillis);
 
     /** The same, for what the set sold rather than what its packs hold. */
     private final Map<String, Catalog> catalogsRead = new ConcurrentHashMap<>();
@@ -102,12 +104,12 @@ public final class CollationService implements AutoCloseable {
      */
     public CompletableFuture<MtgjsonCollation.Reading> collationFor(String setCode) {
         String set = setCode == null ? "" : setCode.trim().toLowerCase(java.util.Locale.ROOT);
-        MtgjsonCollation.Reading known = alreadyRead.get(set);
+        MtgjsonCollation.Reading known = alreadyRead.get(set).orElse(null);
         if (known != null) {
             return CompletableFuture.completedFuture(known);
         }
         return CompletableFuture.supplyAsync(() -> {
-            MtgjsonCollation.Reading cached = alreadyRead.get(set);
+            MtgjsonCollation.Reading cached = alreadyRead.get(set).orElse(null);
             if (cached != null) {
                 return cached;
             }
@@ -116,7 +118,7 @@ public final class CollationService implements AutoCloseable {
                 for (String note : reading.notes()) {
                     LOGGER.info("Collation for {}: {}", set, note);
                 }
-                alreadyRead.put(set, reading);
+                alreadyRead.keep(set, reading, reading.worthRereading());
                 return reading;
             } catch (Exception couldNotRead) {
                 throw new java.util.concurrent.CompletionException(couldNotRead);
@@ -238,6 +240,11 @@ public final class CollationService implements AutoCloseable {
                 throw new java.util.concurrent.CompletionException(couldNotRead);
             }
         }, executor);
+    }
+
+    /** Counts up whatever is done to the machine's clock, which is all a short answer's few minutes need. */
+    private static long uptimeMillis() {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
     }
 
     /**

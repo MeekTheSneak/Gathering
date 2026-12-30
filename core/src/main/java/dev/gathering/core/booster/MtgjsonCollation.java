@@ -53,16 +53,20 @@ public final class MtgjsonCollation {
      * @param packs     the kinds of pack that can be opened, by kind ("draft", "play",
      *                  "collector"), in the order the file wrote them
      * @param alsoNeeds set codes, as MTGJSON writes them, whose printings would have completed
-     *                  a kind that came out short or was dropped. Read those files too and
-     *                  pass their printings in.
+     *                  a kind that came out short or was dropped, the ones the packs people buy
+     *                  want before the rest. Read those files too and pass their printings in.
      * @param notes     everything that was dropped or not reproduced, in plain words, so an
      *                  admin looking at a set that opens oddly has somewhere to look
+     * @param worthRereading whether something it wanted would not come this time, so that the
+     *                  same set read again in a while may hold more. Not true of a set that is
+     *                  short for good: a file MTGJSON does not have is not on its way.
      */
     public record Reading(
             String setCode,
             Map<String, BoosterConfig> packs,
             List<String> alsoNeeds,
-            List<String> notes) {
+            List<String> notes,
+            boolean worthRereading) {
 
         public Reading {
             setCode = setCode == null ? "" : setCode;
@@ -74,6 +78,12 @@ public final class MtgjsonCollation {
                     : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(packs));
             alsoNeeds = alsoNeeds == null ? List.of() : List.copyOf(alsoNeeds);
             notes = notes == null ? List.of() : List.copyOf(notes);
+        }
+
+        /** A reading with nothing outstanding: what it holds is what there is. */
+        public Reading(String setCode, Map<String, BoosterConfig> packs, List<String> alsoNeeds,
+                List<String> notes) {
+            this(setCode, packs, alsoNeeds, notes, false);
         }
 
         /** Whether anything at all can be opened from this set. */
@@ -148,7 +158,7 @@ public final class MtgjsonCollation {
         Map<String, UUID> bridge = printings == null ? Map.of() : printings;
 
         List<String> notes = new ArrayList<>();
-        Set<String> alsoNeeds = new LinkedHashSet<>();
+        Map<String, List<String>> shortKinds = new LinkedHashMap<>();
         Map<String, BoosterConfig> packs = new LinkedHashMap<>();
 
         JsonElement boosters = data.get("booster");
@@ -160,6 +170,7 @@ public final class MtgjsonCollation {
             throw new BoosterCodecException(setCode + ": 'booster' is not an object");
         }
 
+        boolean onPaper = false;
         for (Map.Entry<String, JsonElement> entry : boosters.getAsJsonObject().entrySet()) {
             String kind = entry.getKey().trim().toLowerCase(Locale.ROOT);
             String where = setCode + " " + kind;
@@ -167,6 +178,7 @@ public final class MtgjsonCollation {
                 throw new BoosterCodecException(where + ": not an object");
             }
             JsonObject published = entry.getValue().getAsJsonObject();
+            onPaper |= !isOnAScreen(kind);
 
             int before = notes.size();
             Map<String, BoosterSheet> sheets =
@@ -186,14 +198,54 @@ public final class MtgjsonCollation {
             if (notes.size() != before) {
                 // Something went short in this kind, and the file says which other sets its
                 // cards were printed in. That list is the answer to "what do I fetch next".
-                for (String source : sourceSets(published)) {
-                    if (!source.equalsIgnoreCase(setCode)) {
-                        alsoNeeds.add(source);
-                    }
+                shortKinds.put(kind, sourceSets(published));
+            }
+        }
+        return new Reading(setCode, packs, worthFetching(setCode, shortKinds, onPaper), notes);
+    }
+
+    /** Which packs' sources are fetched first: the ordinary ones, and then the collector's. */
+    private static final List<String> FETCHED_FIRST = List.of("play", "draft", "set", "collector");
+
+    /**
+     * The sets to go and fetch for the kinds that came up short, the ones worth most first.
+     * <p>Whoever fetches them stops somewhere, and the file lists its kinds by name - which put
+     * "promo" before "set". A modern promo pack draws on a dozen and more prerelease sets and the
+     * set booster on two or three, so for every set from Zendikar Rising to Wilds of Eldraine the
+     * promo pack had spent every fetch there was before The List was asked for, and the set booster,
+     * which is what the shop sells and the world drops, was dropped for want of one sheet. So the
+     * packs people buy are asked for first and the promo packs last.
+     * <p>Nothing is fetched for a pack that is only opened in Arena, unless the whole set is one of
+     * those. It is a pack no shop here sells and nothing drops, and one of them - Murders at Karlov
+     * Manor's - reaches into thirty-four sets of several megabytes each.
+     */
+    private static List<String> worthFetching(
+            String setCode, Map<String, List<String>> shortKinds, boolean onPaper) {
+        List<String> kinds = new ArrayList<>(shortKinds.keySet());
+        kinds.removeIf(kind -> onPaper && isOnAScreen(kind));
+        kinds.sort(java.util.Comparator.comparingInt(MtgjsonCollation::fetchedAt));
+        Set<String> sources = new LinkedHashSet<>();
+        for (String kind : kinds) {
+            for (String source : shortKinds.get(kind)) {
+                if (!source.equalsIgnoreCase(setCode)) {
+                    sources.add(source);
                 }
             }
         }
-        return new Reading(setCode, packs, List.copyOf(alsoNeeds), notes);
+        return List.copyOf(sources);
+    }
+
+    private static int fetchedAt(String kind) {
+        int first = FETCHED_FIRST.indexOf(kind);
+        if (first >= 0) {
+            return first;
+        }
+        return kind.startsWith("promo") ? FETCHED_FIRST.size() + 1 : FETCHED_FIRST.size();
+    }
+
+    /** Whether a kind is one MTGJSON lists for a game on a screen: "arena", "play-arena", "mtgo". */
+    private static boolean isOnAScreen(String kind) {
+        return kind.contains("arena") || kind.contains("mtgo");
     }
 
     // ------------------------------------------------------------------ sheets
