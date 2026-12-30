@@ -9,6 +9,7 @@ import dev.gathering.core.deck.DeckImporter;
 import dev.gathering.core.deck.ResolvedDeck;
 import dev.gathering.core.scryfall.CardQuery;
 import dev.gathering.core.scryfall.DiskCardMetadataStore;
+import dev.gathering.core.scryfall.InBatches;
 import dev.gathering.core.scryfall.ScryfallClient;
 import dev.gathering.platform.Platform;
 import java.io.IOException;
@@ -312,6 +313,12 @@ public final class CardDataService implements AutoCloseable {
         }
     }
 
+    /**
+     * How many cards are read off this disk in one piece of work, where there are thousands of them to read.
+     * <p>Milliseconds' worth, so that whatever a player is waiting for never waits behind more than that.
+     */
+    private static final int READ_AT_ONCE = 64;
+
     /** Every printing of a card, cheapest first - what the import screen's chooser offers. */
     public CompletableFuture<List<CardMetadata>> printingsOf(String cardName) {
         return bulk.orElse(index -> nonEmpty(index.printingsOf(cardName)),
@@ -603,9 +610,13 @@ public final class CardDataService implements AutoCloseable {
      * Warms the name and printing indexes from whatever is already on disk.
      * <p>Worth doing once at server start so a re-import of a known decklist makes no
      * requests at all; costs one pass over the cache directory and nothing afterwards.
+     * <p>A few files at a time. As one piece of work it held the only card worker from the moment the server
+     * started until the last file was read, and the first player to open a pack or read a deck waited for all of
+     * it: being in the last lane decides what goes next, not what is already going.
      */
     public CompletableFuture<Integer> warmCache() {
-        return supply(Lane.BACKGROUND, store::loadIndex);
+        return supply(Lane.BACKGROUND, store::cardFiles).thenCompose(files -> InBatches.count(files, READ_AT_ONCE,
+                some -> supply(Lane.BACKGROUND, () -> store.loadIndex(some))));
     }
 
     public DiskCardMetadataStore store() {
