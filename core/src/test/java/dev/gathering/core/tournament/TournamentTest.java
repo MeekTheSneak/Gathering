@@ -416,6 +416,47 @@ class TournamentTest {
         assertThat(EventSettings.usual(EventSettings.Kind.DRAFT, "").problem()).isEmpty();
     }
 
+    /**
+     * Players going home before the cut make it smaller, not none: nine players and a top eight, and
+     * two of them dropping in the last Swiss round, used to end the event there with no playoff.
+     */
+    @Test
+    void aCutTooBigForWhoIsLeftIsTheLargestThatFits() {
+        assertThat(cutAfterDropping(0)).hasSize(4);
+        assertThat(cutAfterDropping(1)).as("eight left is still a top eight").hasSize(4);
+        assertThat(cutAfterDropping(2)).as("seven left is a top four").hasSize(2);
+        assertThat(cutAfterDropping(5)).as("four left is a top four").hasSize(2);
+        assertThat(cutAfterDropping(6)).as("three left is a final").hasSize(1);
+        assertThat(cutAfterDropping(8)).as("one left has nobody to play").isEmpty();
+    }
+
+    /** The first cut round of nine players and a top eight, so many of whom drop once the Swiss is played. */
+    private static List<Pairing> cutAfterDropping(int dropping) {
+        EventSettings withCut = new EventSettings(EventSettings.Kind.CONSTRUCTED, "modern", null, 3, 50, 30, 5, 0, 8,
+                EventSettings.DeckRegistration.OFF, false);
+        Tournament tournament = readyWith(9, withCut).startSwiss();
+        Random random = new Random(7);
+        int swiss = withCut.roundsFor(9);
+        for (int round = 1; round < swiss; round++) {
+            tournament = playRound(tournament, random).nextRound();
+        }
+        tournament = playRound(tournament, random);
+        for (int index = 0; index < dropping; index++) {
+            tournament = tournament.drop(player(index));
+        }
+        tournament = tournament.nextRound();
+        if (tournament.phase() == Tournament.Phase.FINISHED) {
+            return List.of();
+        }
+        assertThat(tournament.phase()).isEqualTo(Tournament.Phase.CUT);
+        List<UUID> left = tournament.standings().stream().filter(row -> !row.player().isDropped())
+                .map(row -> row.player().id()).toList();
+        List<Pairing> first = tournament.currentRound().orElseThrow().pairings();
+        assertThat(first.stream().flatMap(pairing -> java.util.stream.Stream.of(pairing.a(), pairing.b())))
+                .as("the best of who is left").containsExactlyInAnyOrderElementsOf(left.subList(0, first.size() * 2));
+        return first;
+    }
+
     /** No cut below nine players, whatever the host set. */
     @Test
     void anEventOfEightHasNoCut() {

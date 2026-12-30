@@ -417,7 +417,13 @@ public record Tournament(
             int cut = settings.cutFor(entrants.size());
             List<java.util.UUID> seeded = standings().stream()
                     .filter(row -> !row.player().isDropped()).map(row -> row.player().id()).toList();
-            if (cut >= 2 && seeded.size() >= cut) {
+            // How big the cut is goes by who entered, and people go home. One too big for who is left is
+            // the largest that fits: nine players and a top eight, two of whom left in the last Swiss
+            // round, ended there and then with no playoff for the seven who stayed for it.
+            while (cut > seeded.size()) {
+                cut /= 2;
+            }
+            if (cut >= 2) {
                 List<Round> more = new ArrayList<>(rounds);
                 more.add(new Round(rounds.size() + 1, true, Bracket.firstRound(seeded.subList(0, cut)), false));
                 return with(Phase.CUT, entrants, checkedIn, ready, more, plannedRounds);
