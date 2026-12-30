@@ -2,6 +2,7 @@ package dev.gathering.client;
 
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.ui.ActionSearch;
+import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.PaletteLayout;
 import dev.gathering.core.ui.Rect;
 import dev.gathering.core.ui.TableActions;
@@ -276,6 +277,16 @@ public final class ActionPalette {
         // being walked with the arrow keys moves a row at a time rather than a page.
         firstShown = Math.min(firstShown, picked);
         firstShown = Math.max(firstShown, picked - visibleRows + 1);
+    }
+
+    /**
+     * Moves the list a row for the wheel, and the highlight only as far as keeps it on screen.
+     * <p>The wheel is somebody reading down the list rather than choosing from it, so it does not walk the
+     * highlight the way the arrow keys do - but Enter must never do a verb that has scrolled out of sight.
+     */
+    public void mouseScrolled(double wheel) {
+        firstShown = ListScroll.after(firstShown, showing.size(), visibleRows, wheel);
+        picked = Math.max(firstShown, Math.min(picked, firstShown + visibleRows - 1));
     }
 
     /** Does the highlighted verb, if there is one, and closes either way. */

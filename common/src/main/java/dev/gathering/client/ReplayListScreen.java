@@ -103,6 +103,17 @@ public final class ReplayListScreen extends Screen {
     }
 
     /**
+     * Keeps the wait for the first frame going.
+     * <p>The replay screen ticks this once it is up, but nothing did while the list was - so a game whose
+     * first frame was lost was never asked for again, and the row that had been pressed did nothing ever after.
+     */
+    @Override
+    public void tick() {
+        super.tick();
+        ClientReplay.tick();
+    }
+
+    /**
      * Leaving the list gives up whatever was being waited for.
      * <p>Unless what is opening is the replay itself: the frame arrives, opens the table
      * screen, and this screen is removed as part of that. Without the guard, picking a game

@@ -31,6 +31,8 @@ import dev.gathering.core.ui.Corners;
 import dev.gathering.core.ui.HandFan;
 import dev.gathering.core.ui.TableGesture;
 import dev.gathering.core.ui.Legibility;
+import dev.gathering.core.ui.ListScreenLayout;
+import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.Rect;
 import dev.gathering.core.ui.ReplayStrip;
 import dev.gathering.core.ui.SeatColor;
@@ -490,6 +492,14 @@ public final class TableScreen extends Screen {
     /** Whether the key list is open. */
     private boolean showingKeys;
 
+    /** How many lines back from the newest the log is being read, and how many of them there is room for. */
+    private int logBack;
+    private int logShowing;
+
+    /** Where the log and the key list were last drawn, which is where the wheel is theirs and not the board's. */
+    private Rect logArea = Rect.NONE;
+    private Rect keysArea = Rect.NONE;
+
     /**
      * Where the cursor was last frame.
      * <p>Key handlers are not given a mouse position, and every TTS object key acts on
@@ -803,6 +813,7 @@ public final class TableScreen extends Screen {
         gesture.cancel();
         attaching = List.of();
         swallowingTheChatKey = false;
+        readingTheGuide = false;
         boolean arriving = geometry == null;
         if (arriving) {
             geometry = new BoardGeometry(anchors(), this.width, this.height,
@@ -884,8 +895,19 @@ public final class TableScreen extends Screen {
                 area.right() - PAD - size, area.y() + (Math.min(area.height(), dev.gathering.core.ui.SeatStrip.ROW) - size) / 2,
                 size, size, "?",
                 Component.translatable("screen.gathering.table.guide"),
-                () -> Minecraft.getInstance().setScreen(new GuideScreen(this))));
+                () -> {
+                    readingTheGuide = true;
+                    Minecraft.getInstance().setScreen(new GuideScreen(this));
+                }));
     }
+
+    /**
+     * Whether this screen is only stepping aside for the guide, and coming back to where it was.
+     * <p>For {@link #removed}, which the game calls before it puts the next screen up and so cannot ask what
+     * that is. It ended the replay being watched, and pressing "?" halfway through a game came back to
+     * nothing: the frame was gone, and the board with no board on it closed itself.
+     */
+    private boolean readingTheGuide;
 
     /**
      * The guided first game's own controls, when it is running or worth offering.
@@ -1296,7 +1318,9 @@ public final class TableScreen extends Screen {
         ClientTableHighlight.clear();
         ClientTableRolls.forget();
         // A frame that arrives after the screen has gone must not put it back up.
-        ClientReplay.stop();
+        if (!readingTheGuide) {
+            ClientReplay.stop();
+        }
         super.removed();
     }
 
@@ -1379,6 +1403,7 @@ public final class TableScreen extends Screen {
             this.onClose();
             return;
         }
+        letGoOfWhatLeftTheTable(view().get());
         if (geometry.surface().seatCount() != view().get().seats().size()) {
             geometry.reshape(anchors(), this.width, this.height,
                     layout().status().height(), layout().hand().height());
@@ -1626,9 +1651,17 @@ public final class TableScreen extends Screen {
         // Over the felt and under the panels, because it is a conversation happening beside
         // the game rather than a thing to read instead of it.
         renderTalk(graphics);
+        // Any chat key's own letter has arrived by now, as the verb search says of its opening key: a key
+        // that types nothing - a function key, a mouse button - used to take the first real letter instead.
+        swallowingTheChatKey = false;
         renderRoll(graphics, board);
+        logArea = Rect.NONE;
+        keysArea = Rect.NONE;
         if (showingLog) {
             renderLog(graphics, board);
+        } else {
+            // Opened at the newest line every time, which is the one it is opened for.
+            logBack = 0;
         }
         if (showingKeys) {
             renderKeys(graphics);
@@ -3630,17 +3663,13 @@ public final class TableScreen extends Screen {
                 ? Component.translatable("screen.gathering.table.log_close_esc")
                 : Component.translatable("screen.gathering.table.log_close", logKey);
         List<LogEntry> log = board.log();
-        // No + 1. The panel is a title line, the entries, and a footer line, and adding one
-        // back after dividing asked for a line more than there was room for - so the footer
-        // was drawn on top of the last thing that happened, which is the line anybody opening
-        // a log is looking for. At full size, this is the most there is ever room for.
-        int most = Math.max(1, (roomDown - line * 2 - 10) / line);
-        int from = Math.max(0, log.size() - most);
-        List<Component> recent = new ArrayList<>(log.size() - from);
+        // Every line the table sent, though not all of them fit: measured together, so the panel is one
+        // width and its writing one size however far back it is being read.
+        List<Component> entries = new ArrayList<>(log.size());
         int widest = Math.max(this.font.width(title), this.font.width(close));
-        for (int index = from; index < log.size(); index++) {
-            Component entry = GameLogText.render(board, log.get(index));
-            recent.add(entry);
+        for (LogEntry each : log) {
+            Component entry = GameLogText.render(board, each);
+            entries.add(entry);
             widest = Math.max(widest, this.font.width(entry));
         }
         if (log.isEmpty()) {
@@ -3652,20 +3681,32 @@ public final class TableScreen extends Screen {
         // used to be enlarged on its own wherever it fitted, so the short ones came out twice the
         // size of the long ones in the same panel - and all of them were stepped ten pixels apart,
         // so at 200% every enlarged line was printed through the next.
-        int across = Math.max(1, this.width - margin * 2 - 10);
+        int bar = ListScreenLayout.SCROLLBAR + ListScreenLayout.SCROLLBAR_GAP;
+        int across = Math.max(1, this.width - margin * 2 - 10 - bar);
         float scale = Math.max(1f, Math.min(GuiText.askedScale(), across / (float) Math.max(1, widest)));
         dev.gathering.core.ui.TextLines lines = new dev.gathering.core.ui.TextLines(this.font.lineHeight, scale, 1);
         line = lines.pitch();
+        // No + 1. The panel is a title line, the entries, and a footer line, and adding one
+        // back after dividing asked for a line more than there was room for - so the footer
+        // was drawn on top of the last thing that happened, which is the line anybody opening
+        // a log is looking for.
         int room = Math.max(1, (roomDown - line * 2 - 10) / line);
-        List<Component> said = recent.subList(Math.max(0, recent.size() - room), recent.size());
+        logShowing = room;
+        logBack = ListScroll.within(logBack, entries.size(), room);
+        int newest = entries.size() - logBack;
+        List<Component> said = entries.subList(Math.max(0, newest - room), newest);
+        if (!ListScroll.scrolls(entries.size(), room)) {
+            bar = 0;
+        }
 
-        int width = Math.min(this.width - margin * 2, Math.round(widest * scale) + 10);
+        int width = Math.min(this.width - margin * 2, Math.round(widest * scale) + 10 + bar);
         int height = 4 + line + 2 + Math.max(1, said.size()) * line + line + 4;
         Rect area = new Rect(
                 this.width - margin - width, top, width, Math.min(height, roomDown));
+        logArea = area;
 
         GatheringSprites.panel(graphics, area.x(), area.y(), area.width(), area.height());
-        int inside = area.width() - 10;
+        int inside = area.width() - 10 - bar;
         GuiText.drawUpTo(graphics, this.font, title, area.x() + 5, lines.drawY(area.y() + 4), inside, scale, ACCENT);
         int first = area.y() + 4 + line + 2;
         int y = first;
@@ -3684,6 +3725,10 @@ public final class TableScreen extends Screen {
         logSaid = wrote.toString();
         logScale = scale;
         logPitch = line;
+        if (bar > 0) {
+            ListScrollbar.draw(graphics, new Rect(area.right() - 5 - ListScreenLayout.SCROLLBAR, first,
+                    ListScreenLayout.SCROLLBAR, said.size() * line - 1), newest - said.size(), room, entries.size());
+        }
         if (log.isEmpty()) {
             // In the first entry's place, which is the line the panel has room for. Halfway between
             // the first entry and the footer it ran into the footer at every size.
@@ -3692,6 +3737,28 @@ public final class TableScreen extends Screen {
                     lines.drawY(first), Math.min(scale, inside / (float) Math.max(1, this.font.width(empty))), DIM);
         }
         GuiText.drawUpTo(graphics, this.font, close, area.x() + 5, lines.drawY(area.bottom() - line - 2), inside, scale, DIM);
+    }
+
+    /**
+     * Reads the log further back, or nearer to now.
+     * <p>The table sends more of it than a window shows, and the rest was simply never drawn: "what did you
+     * do two turns ago" was a question the panel had the answer to and would not give.
+     *
+     * @param lines how many lines back towards the start of the game, or below zero towards the newest
+     */
+    private void readTheLogBack(int lines) {
+        // Held to what there is where it is drawn, which is the only place that knows how many lines fit.
+        logBack = Math.max(0, logBack + lines);
+    }
+
+    /** The page keys read the open log a panelful at a time, and mean nothing to the board otherwise. */
+    private boolean turnedTheLog(int key) {
+        int way = key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP ? 1 : key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN ? -1 : 0;
+        if (way == 0 || !showingLog) {
+            return false;
+        }
+        readTheLogBack(way * Math.max(1, logShowing - 1));
+        return true;
     }
 
     /** The size the log's lines were last drawn at and the step between them, for the scripted run. */
@@ -3834,6 +3901,7 @@ public final class TableScreen extends Screen {
                 line * (rows + 3) + keyHelp().size() * 2 + 12);
 
         Rect area = new Rect((this.width - wanted) / 2, top - 4, wanted, available + 4);
+        keysArea = area;
         GatheringSprites.panel(graphics, area.x(), area.y(), area.width(), area.height());
 
         top = area.y() + 4;
@@ -4869,17 +4937,40 @@ public final class TableScreen extends Screen {
         selected.clear();
     }
 
+    /** The most of a step one turn of the wheel may zoom by, so a flung trackpad does not lose the table. */
+    private static final double MOST_NOTCHES_AT_ONCE = 3;
+
     /**
      * The wheel zooms, anchored to the cursor.
      * <p>Tabletop Simulator's wheel, and every map's: turning a card is Q and E, which leaves
      * the wheel free for the thing a wheel is for.
+     * <p>Unless something is open over the board where the wheel is. That has the wheel then, whether or
+     * not it has anywhere to scroll to: a list that ignored it while the board behind slid closer was a
+     * list that looked broken over a board that had moved.
      */
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         if (scrollY == 0) {
             return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
         }
-        double factor = scrollY > 0 ? ZOOM_STEP : 1 / ZOOM_STEP;
+        if (palette != null) {
+            palette.mouseScrolled(scrollY);
+            return true;
+        }
+        if (menu != null) {
+            return true;
+        }
+        // The key list first, because it is drawn over the log when both are up, and has nothing to scroll.
+        if (keysArea.contains((int) mouseX, (int) mouseY)) {
+            return true;
+        }
+        if (logArea.contains((int) mouseX, (int) mouseY)) {
+            readTheLogBack(scrollY > 0 ? 1 : -1);
+            return true;
+        }
+        // As much of a step as the wheel turned. A trackpad sends a swipe as dozens of small pieces, and a
+        // whole step for each of them went from the whole table to one card's corner in a single gesture.
+        double factor = Math.pow(ZOOM_STEP, Math.clamp(scrollY, -MOST_NOTCHES_AT_ONCE, MOST_NOTCHES_AT_ONCE));
         if (playingOnTheBlock) {
             // Looking straight down, zoom is height - and anchored on what the cursor is
             // pointing at, the same as the seated board's wheel, so leaning in keeps the
@@ -5070,6 +5161,30 @@ public final class TableScreen extends Screen {
         if (this.minecraft != null && this.minecraft.player != null) {
             ScreenNotice.tell(what);
         }
+    }
+
+    /** The board the selection was last held against, so it is asked once a board and not once a tick. */
+    private GameView selectionHeldAgainst;
+
+    /**
+     * Drops cards out of the selection once they are no longer on the table.
+     * <p>A selection is drawn as rings on the felt, and a card that has died or been bounced takes its ring
+     * with it - but it stayed selected, out of sight, and the keys act on the selection before they act on
+     * the card under the cursor. Every key then went to a card in a graveyard and did nothing to the one
+     * being pointed at, with nothing on screen to say why.
+     */
+    private void letGoOfWhatLeftTheTable(GameView board) {
+        if (selected.isEmpty() || board == selectionHeldAgainst) {
+            return;
+        }
+        selectionHeldAgainst = board;
+        Set<CardInstanceId> stillThere = new LinkedHashSet<>();
+        for (CardView card : selectedOn(board)) {
+            if (card instanceof CardView.Visible visible) {
+                stillThere.add(visible.id());
+            }
+        }
+        selected.retainAll(stillThere);
     }
 
     /** Every selected card on the table, wherever it is, in board order. */
@@ -6417,6 +6532,9 @@ public final class TableScreen extends Screen {
             showingKeys = !showingKeys;
             return true;
         }
+        if (turnedTheLog(key)) {
+            return true;
+        }
         SeatId me = mySeat().orElse(null);
         if (me == null) {
             // Watching a game in play, from a chair that watches or after standing up. The camera's
@@ -7364,6 +7482,9 @@ public final class TableScreen extends Screen {
         }
         if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_F1) {
             showingKeys = !showingKeys;
+            return true;
+        }
+        if (turnedTheLog(key)) {
             return true;
         }
         if (replayControls.keyPressed(key, scanCode)) {
