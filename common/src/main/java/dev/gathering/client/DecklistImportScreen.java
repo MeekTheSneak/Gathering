@@ -1,14 +1,16 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.network.ImportDecklistPayload;
 import dev.gathering.network.ImportResultPayload;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.MultiLineEditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -75,7 +77,7 @@ public final class DecklistImportScreen extends Screen {
     @Override
     public void onClose() {
         if (this.openedFrom != null) {
-            this.minecraft.setScreen(this.openedFrom);
+            this.minecraft.gui.setScreen(this.openedFrom);
             return;
         }
         super.onClose();
@@ -126,9 +128,11 @@ public final class DecklistImportScreen extends Screen {
         // broken rather than as the box being full - and the placeholder in it is seven lines
         // of instructions, so it is the first thing anybody sees.
         int listHeight = wholeLines(Math.max(MIN_LIST_HEIGHT, listBottom - top));
-        this.decklistField = new MultiLineEditBox(this.font, left, top, inner, listHeight,
-                Component.translatable("screen.gathering.import.placeholder"),
-                Component.translatable("screen.gathering.import"));
+        this.decklistField = MultiLineEditBox.builder()
+                .setX(left)
+                .setY(top)
+                .setPlaceholder(Component.translatable("screen.gathering.import.placeholder"))
+                .build(this.font, inner, listHeight, Component.translatable("screen.gathering.import"));
         this.decklistField.setValue(previousList);
         this.addRenderableWidget(this.decklistField);
 
@@ -353,7 +357,7 @@ public final class DecklistImportScreen extends Screen {
     /** Presses Import, for the scripted run. */
     public void importForTesting() {
         if (this.importButton.active) {
-            this.importButton.onPress();
+            this.importButton.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0));
         }
     }
 
@@ -368,25 +372,24 @@ public final class DecklistImportScreen extends Screen {
     }
 
     /**
-     * The panel goes here, not in {@link #render}.
-     * <p>{@code Screen#render} calls this itself and it applies a full-screen blur, so
-     * anything drawn before {@code super.render} gets blurred along with the world behind it.
+     * The panel goes here, not in {@link #extractRenderState}: over the blurred world and under
+     * every widget, in a layer finished before the widgets are started.
      */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panelLeft(), MARGIN, panelWidth(), this.height - MARGIN * 2);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         int left = panelLeft();
         int width = panelWidth();
 
         int inner = width - PADDING * 2;
-        GuiText.drawCentered(graphics, this.font, this.title, left + width / 2, MARGIN + PADDING - 1, inner, 0xFFFFFF);
+        GuiText.drawCentered(graphics, this.font, this.title, left + width / 2, MARGIN + PADDING - 1, inner, 0xFFFFFFFF);
 
         // Field labels, drawn against the panel rather than as widgets, so the layout above
         // stays a simple stack of boxes.
@@ -401,7 +404,7 @@ public final class DecklistImportScreen extends Screen {
         renderStatus(graphics, labelLeft, inner);
     }
 
-    private void renderStatus(GuiGraphics graphics, int left, int width) {
+    private void renderStatus(GuiGraphicsExtractor graphics, int left, int width) {
         if (problemAreaHeight() == 0) {
             return;
         }
@@ -422,7 +425,7 @@ public final class DecklistImportScreen extends Screen {
                 if (line + this.font.lineHeight > top + problemAreaHeight()) {
                     return;
                 }
-                graphics.drawString(this.font, wrapped, left, line, PROBLEM_COLOR, false);
+                graphics.text(this.font, wrapped, left, line, PROBLEM_COLOR, false);
                 line += this.font.lineHeight;
             }
         }

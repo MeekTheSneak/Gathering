@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.card.CardMetadata;
@@ -20,11 +19,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Turning a page of a collection reads the answer back rather than searching again - and
@@ -35,8 +31,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * cache that got any of those wrong would show a card that had gone, hide one that had arrived,
  * or show one player's pockets to another.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CollectionResultsGameTest {
 
     /** Rows per page, small enough that a few dozen cards make several pages. */

@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.Gathering;
 import dev.gathering.core.ui.DeckScreenLayout;
 import dev.gathering.core.ui.Rect;
@@ -10,6 +11,8 @@ import dev.gathering.network.CardSummary;
 import dev.gathering.network.AddBasicsPayload;
 import dev.gathering.network.DeckEditPayload;
 import dev.gathering.network.RequestCardMetadataPayload;
+import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.input.MouseButtonEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,14 +20,14 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import org.joml.Matrix4f;
+import org.joml.Matrix3x2f;
 
 /**
  * What is actually in a deck, and the place you change it.
@@ -133,7 +136,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
             this.addRenderableWidget(GatheringButtons.of(
                     gather.x(), gather.y(), gather.width(), gather.height(),
                     Component.translatable("screen.gathering.deck.gather"),
-                    () -> this.minecraft.setScreen(new DeckBuilderScreen(this, hand))));
+                    () -> this.minecraft.gui.setScreen(new DeckBuilderScreen(this, hand))));
         }
 
         // The title is the name, and the name is editable. A deck started by putting two
@@ -165,7 +168,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
         if (deck == null) {
             return;
         }
-        net.minecraft.client.Minecraft.getInstance().setScreen(new SleeveScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new SleeveScreen(
                 deck.sleeve(),
                 picked -> ClientNetworking.send(
                         dev.gathering.network.SleeveDeckPayload.of(hand, picked)),
@@ -204,7 +207,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
      * the alternative - reading the keyboard from inside the callback - is the sort of thing
      * that works until somebody rebinds a key.
      */
-    private final class LandButton extends Button {
+    private final class LandButton extends Button.Plain {
 
         private final dev.gathering.core.card.BasicLand land;
 
@@ -221,8 +224,8 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
         }
 
         @Override
-        public void onPress() {
-            boolean handful = net.minecraft.client.gui.screens.Screen.hasShiftDown();
+        public void onPress(InputWithModifiers input) {
+            boolean handful = input.hasShiftDown();
             ClientNetworking.send(AddBasicsPayload.of(hand, land, handful ? A_HANDFUL : 1));
             GatheringButtons.clickSound();
         }
@@ -356,25 +359,23 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
     }
 
     /**
-     * The panel goes here, not in {@link #render}.
-     * <p>{@code Screen#render} calls this itself, and this applies a full-screen blur to
-     * everything already drawn. Drawing the panel in {@code render} before calling
-     * {@code super.render} therefore blurs the panel and every hand-drawn label on it -
-     * widgets survive because they are drawn afterwards, which makes the bug look like
-     * "some of the screen is fuzzy" rather than like a render-order mistake.
+     * The panel goes here, not in {@link #extractRenderState}.
+     * <p>The game blurs the world and then draws what is drawn here, in a layer finished before
+     * the widgets are started. A panel drawn with the widgets is a panel drawn among them, and
+     * the ones it is drawn after are the ones it covers.
      */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Rect panel = layout().panel();
         GatheringSprites.deckPanel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         DeckComponent deck = deck().orElse(null);
         if (deck == null) {
-            super.render(graphics, mouseX, mouseY, partialTick);
+            super.extractRenderState(graphics, mouseX, mouseY, partialTick);
             return;
         }
         if (!deck.equals(shown)) {
@@ -390,7 +391,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
         }
 
         // Background, panel and widgets, in that order.
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         DeckScreenLayout current = layout();
 
@@ -405,7 +406,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
         }
     }
 
-    private void renderRows(GuiGraphics graphics, int hovered) {
+    private void renderRows(GuiGraphicsExtractor graphics, int hovered) {
         Rect area = layout().rows();
         if (rows.isEmpty()) {
             // A deck with nothing in it is reachable - a draft pool nobody picked from, a
@@ -432,7 +433,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
         graphics.disableScissor();
     }
 
-    private void renderRow(GuiGraphics graphics, Row row, Rect area, int y, boolean hovered) {
+    private void renderRow(GuiGraphicsExtractor graphics, Row row, Rect area, int y, boolean hovered) {
         if (row.card() == null) {
             GuiText.draw(graphics, this.font, row.heading(), area.x() + 2, y + 2, area.width() - 4, HEADING_COLOR);
             return;
@@ -467,12 +468,12 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
      * pieces of arithmetic that have to be kept in step. The bar comes out a parallelogram,
      * which is what a strip lying on a diagonal edge looks like.
      */
-    private void renderScrollbar(GuiGraphics graphics) {
+    private void renderScrollbar(GuiGraphicsExtractor graphics) {
         Rect track = layout().scrollbar();
         int maximum = maximumScroll();
 
-        graphics.pose().pushPose();
-        graphics.pose().last().pose().mul(taper());
+        graphics.pose().pushMatrix();
+        graphics.pose().mul(taper());
         GatheringSprites.scrollTrack(graphics, track.x(), track.y(), track.width(), track.height());
 
         if (maximum > 0) {
@@ -482,16 +483,16 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
             int top = track.y() + Math.round((float) travel * scroll / maximum);
             GatheringSprites.scrollThumb(graphics, track.x(), top, track.width(), thumb);
         }
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     /**
      * The shear that lays a vertical bar along the panel's tapered edge.
-     * <p>{@code m10} multiplies y into x, so a point slides left as it goes down by exactly
+     * <p>The third number multiplies y into x, so a point slides left as it goes down by exactly
      * the amount the edge does.
      */
-    private Matrix4f taper() {
-        return new Matrix4f().m10(layout().taperSlope());
+    private Matrix3x2f taper() {
+        return new Matrix3x2f(1f, 0f, layout().taperSlope(), 1f, 0f, 0f);
     }
 
     /**
@@ -500,7 +501,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
      * left-click line said "move to deck or sideboard" for a click that takes the card out of the
      * deck, so a player following it to sideboard a drafted pool emptied the deck into their bag.
      */
-    private void renderHint(GuiGraphics graphics, int hovered) {
+    private void renderHint(GuiGraphicsExtractor graphics, int hovered) {
         hintShown = hovered >= 0;
         if (hovered < 0) {
             return;
@@ -539,7 +540,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
      * their contents come and go - a layout that jumped as the cursor moved would be worse
      * than one that is sometimes empty.
      */
-    private void renderPreview(GuiGraphics graphics, Row row) {
+    private void renderPreview(GuiGraphicsExtractor graphics, Row row) {
         // Handed to the read key as well, for a window too narrow for the frames. There it had
         // nowhere to show the card at all.
         if (row != null && row.card() != null) {
@@ -586,7 +587,10 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
      * the list has shifted still means the card the player was pointing at.
      */
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         // An open menu gets first refusal on every click, including the ones that miss it -
         // clicking away is how a menu is dismissed, and that click should not also do
         // whatever it landed on.
@@ -599,10 +603,10 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
             open.mouseClicked((int) mouseX, (int) mouseY);
             return true;
         }
-        if (super.mouseClicked(mouseX, mouseY, button)) {
+        if (super.mouseClicked(event, doubled)) {
             return true;
         }
-        if (button == 0 && onScrollbar(mouseX, mouseY)) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && onScrollbar(mouseX, mouseY)) {
             draggingThumb = true;
             scrollTo(mouseY);
             return true;
@@ -613,7 +617,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
             return false;
         }
         Row row = rows.get(index);
-        if (button == 0) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             // Takes it out of the deck and hands it to you. Left-click used to move the card
             // across to the other pile - deck to sideboard and back - which is one of three
             // things a row can do and not the one anybody reached for: taking a card out is
@@ -623,7 +627,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
             ClientNetworking.send(DeckEditPayload.take(hand, row.section(), row.card()));
             return true;
         }
-        if (button == 1) {
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
             menu = menuFor(row, (int) mouseX, (int) mouseY);
             return true;
         }
@@ -656,18 +660,19 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseY = event.y();
         if (draggingThumb) {
             scrollTo(mouseY);
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         draggingThumb = false;
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     /**

@@ -4,6 +4,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Prediction;
 import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -66,7 +67,7 @@ public final class Handing {
         // their feet: vanilla's own way of putting a stack back. Handing add the whole stack
         // whenever any one slot had room was the creative branch above again, a step removed -
         // a stack of sixty-four with room for four kept the four and deleted the sixty.
-        to.getInventory().placeItemBackInInventory(stack.copyAndClear());
+        to.getInventory().placeItemBackInInventory(stack.copyAndClear(), Prediction.SERVER_ONLY);
     }
 
     /**
@@ -114,10 +115,10 @@ public final class Handing {
      * things: the player after a respawn, or after logging out and back in. Null otherwise.
      */
     private static Player stillHere(Player player) {
-        if (!(player instanceof ServerPlayer old) || old.getServer() == null) {
+        if (!(player instanceof ServerPlayer old) || old.level().getServer() == null) {
             return null;
         }
-        ServerPlayer now = old.getServer().getPlayerList().getPlayer(old.getUUID());
+        ServerPlayer now = old.level().getServer().getPlayerList().getPlayer(old.getUUID());
         return now != null && now != old && canReceive(now) ? now : null;
     }
 
@@ -134,6 +135,6 @@ public final class Handing {
         }
         LOGGER.error("Could not keep {} for {}, who cannot be handed anything now, so it is on the ground where"
                 + " they are", stack, player.getUUID());
-        player.drop(stack.copyAndClear(), false);
+        player.drop(stack.copyAndClear(), false, Prediction.SERVER_ONLY);
     }
 }

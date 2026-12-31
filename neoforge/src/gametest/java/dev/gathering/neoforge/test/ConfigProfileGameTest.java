@@ -1,14 +1,10 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.config.ConfigProfile;
 import dev.gathering.platform.Platform;
 import dev.gathering.service.ConfigProfiles;
 import dev.gathering.service.ServerSettings;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A settings profile goes on, and comes back off exactly.
@@ -19,8 +15,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>Every test here restores the file it found, whatever happens, because the file it finds
  * is the development server's own.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ConfigProfileGameTest {
 
     /**

@@ -7,7 +7,7 @@ import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.Rect;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -145,7 +145,7 @@ public final class EventPrizeScreen extends ChildScreen {
     /** What the host is holding: the prize this would put up. */
     private ItemStack held() {
         var player = Minecraft.getInstance().player;
-        return player == null ? ItemStack.EMPTY : player.getInventory().getSelected();
+        return player == null ? ItemStack.EMPTY : player.getInventory().getSelectedItem();
     }
 
     private void putUp() {
@@ -155,9 +155,9 @@ public final class EventPrizeScreen extends ChildScreen {
         }
         // A new one goes at the foot of the list, so the list goes there to show it.
         scroll = draft.prizes().size();
-        choose(draft.withPrize(new PrizeOffer(place, player.getInventory().selected,
+        choose(draft.withPrize(new PrizeOffer(place, player.getInventory().getSelectedSlot(),
                 net.minecraft.core.registries.BuiltInRegistries.ITEM
-                        .getKey(player.getInventory().getSelected().getItem()).toString())));
+                        .getKey(player.getInventory().getSelectedItem().getItem()).toString())));
     }
 
     /** What is in the slot a prize was promised from, right now. */
@@ -167,14 +167,14 @@ public final class EventPrizeScreen extends ChildScreen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         int x = panel.x() + MARGIN;
         int inner = panel.width() - MARGIN * 2;
         GuiText.drawCentered(graphics, this.font, this.title, panel.x() + panel.width() / 2, panel.y() + 4, inner, LABEL);

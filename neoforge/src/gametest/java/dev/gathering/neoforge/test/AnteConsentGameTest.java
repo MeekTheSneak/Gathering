@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableClusters;
 import dev.gathering.block.TablePart;
@@ -17,12 +16,9 @@ import java.nio.charset.StandardCharsets;
 import dev.gathering.block.TableBlockEntity;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Nobody plays for keeps without saying so, in a running world.
@@ -32,8 +28,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>The test server runs with ante off, which is itself worth checking: a server that has
  * not turned it on must never see the question at all.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class AnteConsentGameTest {
 
     /**
@@ -80,7 +74,7 @@ public final class AnteConsentGameTest {
         BlockPos origin = seatedTable(helper, 2);
 
         ServerPlayer watcher = helper.makeMockServerPlayerInLevel();
-        watcher.setPos(origin.getCenter());
+        watcher.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         // No question is open, and a watcher has no seat: either alone is enough, and both
         // together are what a client making things up would be trying to get past.
         Antes.answer(watcher, origin, AnteConsent.Answer.IN);
@@ -166,7 +160,7 @@ public final class AnteConsentGameTest {
             Antes.clear();
             BlockPos origin = seatedTable(helper, 0);
             ServerPlayer player = helper.makeMockServerPlayerInLevel();
-            player.setPos(origin.getCenter());
+            player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
             List<SeatAnchor> anchors = TableClusters.at(helper.getLevel(), origin).seats();
             TableSeats.take(helper.getLevel(), origin, anchors.get(0).cell(),
                     anchors.get(0).side(), player.getUUID());
@@ -207,7 +201,7 @@ public final class AnteConsentGameTest {
             Antes.clear();
             BlockPos origin = seatedTable(helper, 0);
             ServerPlayer player = helper.makeMockServerPlayerInLevel();
-            player.setPos(origin.getCenter());
+            player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
             List<SeatAnchor> anchors = TableClusters.at(helper.getLevel(), origin).seats();
             TableSeats.take(helper.getLevel(), origin, anchors.get(0).cell(),
                     anchors.get(0).side(), player.getUUID());
@@ -259,8 +253,8 @@ public final class AnteConsentGameTest {
             List<SeatAnchor> anchors = TableClusters.at(level, origin).seats();
             ServerPlayer asked = helper.makeMockServerPlayerInLevel();
             ServerPlayer late = helper.makeMockServerPlayerInLevel();
-            asked.setPos(origin.getCenter());
-            late.setPos(origin.getCenter());
+            asked.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
+            late.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
             TableSeats.take(level, origin, anchors.get(0).cell(), anchors.get(0).side(), asked.getUUID());
 
             // Free play, so a four-card deck is dealt with a note rather than refused by the deck check.

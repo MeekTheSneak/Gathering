@@ -1,12 +1,13 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.core.ui.ChoiceLayout;
 import dev.gathering.core.ui.ListScroll;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * "Which one?"
@@ -90,24 +91,25 @@ public final class ChoiceScreen extends ChildScreen {
 
     /** And the page keys, or the answers out of sight could only be reached with a mouse. */
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
-        int way = key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : key == GLFW.GLFW_KEY_PAGE_UP ? -1 : 0;
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        int way = key == InputConstants.KEY_PAGEDOWN ? 1 : key == InputConstants.KEY_PAGEUP ? -1 : 0;
         if (way != 0 && scrollTo(scroll + way * layout.rowsShown())) {
             return true;
         }
-        return super.keyPressed(key, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     /** The panel goes behind the buttons, not over them. */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Prompts.panel(graphics, layout.panel());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         Prompts.question(graphics, this.font, question, layout.panel(), ChoiceLayout.margin(), LABEL);
         ListScrollbar.draw(graphics, layout.scrollbar(), scroll, layout.rowsShown(), layout.rows());
     }

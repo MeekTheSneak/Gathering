@@ -7,15 +7,9 @@
     "PPP"
   ],
   "key": {
-    "G": {
-      "item": "minecraft:glass"
-    },
-    "W": {
-      "tag": "minecraft:wool"
-    },
-    "P": {
-      "item": "minecraft:bamboo_planks"
-    }
+    "G": "minecraft:glass",
+    "W": "#minecraft:wool",
+    "P": "minecraft:bamboo_planks"
   },
   "result": {
     "id": "gathering:bamboo_display_case",

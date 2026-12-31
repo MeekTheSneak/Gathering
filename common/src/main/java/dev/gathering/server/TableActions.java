@@ -64,7 +64,7 @@ public final class TableActions {
         if (!MOVES.spend(player.getUUID(), 1)) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = TableReach.originFor(player, payload.table()).orElse(null);
         if (origin == null) {
             return;
@@ -86,7 +86,7 @@ public final class TableActions {
      * standing, and nothing in a batch moves the player.
      */
     public static void handleAll(ServerPlayer player, dev.gathering.network.TableActionsPayload payload) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = TableReach.originFor(player, payload.table()).orElse(null);
         if (origin == null) {
             return;
@@ -253,7 +253,7 @@ public final class TableActions {
         if (!UNDOS.spend(player.getUUID(), 1)) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos clicked = payload.table();
         BlockPos origin = TableReach.originFor(player, clicked).orElse(null);
         if (origin == null) {
@@ -327,7 +327,7 @@ public final class TableActions {
 
     /** Opens the board for a player who has just sat down at a running game. */
     public static Optional<SeatId> openFor(ServerPlayer player, BlockPos tableOrigin) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         GameSession session = TableSessions.sessionAt(level, tableOrigin).orElse(null);
         if (session == null) {
             return Optional.empty();

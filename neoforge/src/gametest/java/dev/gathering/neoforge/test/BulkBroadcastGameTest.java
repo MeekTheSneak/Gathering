@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableClusters;
@@ -23,11 +22,8 @@ import dev.gathering.server.TableBroadcast;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What a gesture on a selection actually costs the server.
@@ -40,8 +36,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * rather than a time: a number that grows with the size of a selection is a number worth
  * knowing about, and one that does not is not.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class BulkBroadcastGameTest {
 
     private static BlockPos table(GameTestHelper helper) {

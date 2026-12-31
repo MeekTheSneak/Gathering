@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.client.ClientCardCache;
 import dev.gathering.core.card.CardMetadata;
 import dev.gathering.core.card.Rarity;
@@ -11,10 +10,7 @@ import dev.gathering.server.CardMetadataRequests;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A card lookup that ends without a name says why, and the client shows it.
@@ -22,8 +18,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * send nothing, so both said "Loading" for as long as anybody looked. These go through the
  * server's sorting and the client cache every screen asks, rather than the pure tracker alone.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CardLookupOutcomeGameTest {
 
     private static final UUID REAL = new UUID(71L, 1L);

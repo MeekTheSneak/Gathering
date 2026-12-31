@@ -37,7 +37,7 @@ public final class TableSetup {
     }
 
     public static void handle(ServerPlayer player, StartTablePayload payload) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = originFor(player, payload.table(), level).orElse(null);
         if (origin == null) {
             return;

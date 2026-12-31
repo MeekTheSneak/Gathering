@@ -1,6 +1,6 @@
 package dev.gathering.client;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /**
  * A round glow behind a round thing.
@@ -33,12 +33,6 @@ public final class GuiGlow {
     private GuiGlow() {
     }
 
-    /** Runs these fills as one flush rather than one each. See {@link GuiGraphics#drawManaged}. */
-    @SuppressWarnings("deprecation")
-    private static void batched(GuiGraphics graphics, Runnable fills) {
-        graphics.drawManaged(fills);
-    }
-
     /**
      * Draws a glow around something round.
      * <p>The band between the two radii is where the glow is: solid at {@code inner} and gone
@@ -52,16 +46,18 @@ public final class GuiGlow {
      * @param color the glow at its brightest, alpha included
      */
     public static void render(
-            GuiGraphics graphics, int centerX, int centerY, int inner, int outer, int color) {
-        // In one batch. Outside a batch every fill a screen makes is flushed as its own draw call
-        // with two depth-state changes, and a glow is hundreds of fills - a card glow at a 1080p
-        // window was over a thousand, twice over on the pack screen's reveal, on exactly the
-        // frames the ceremony is built around.
-        batched(graphics, () -> renderUnbatched(graphics, centerX, centerY, inner, outer, color));
+            GuiGraphicsExtractor graphics, int centerX, int centerY, int inner, int outer, int color) {
+        // All in one mesh. Every fill on its own is a rectangle the game tests against the rest of
+        // the screen, and a glow is hundreds of fills - a card glow at a 1080p window was over a
+        // thousand, twice over on the pack screen's reveal, on exactly the frames the ceremony is
+        // built around.
+        GuiMesh light = GuiMesh.colored(graphics);
+        renderInto(light, centerX, centerY, inner, outer, color);
+        light.draw();
     }
 
-    private static void renderUnbatched(
-            GuiGraphics graphics, int centerX, int centerY, int inner, int outer, int color) {
+    private static void renderInto(
+            GuiMesh light, int centerX, int centerY, int inner, int outer, int color) {
         int band = outer - inner;
         if (outer <= 0 || band <= 0) {
             return;
@@ -88,7 +84,7 @@ public final class GuiGlow {
             if (share <= 0) {
                 continue;
             }
-            disc(graphics, centerX, centerY, outer - band * step / STEPS, (share << 24) | rgb);
+            disc(light, centerX, centerY, outer - band * step / STEPS, (share << 24) | rgb);
         }
     }
 
@@ -103,15 +99,18 @@ public final class GuiGlow {
      * @param spread how many pixels out the glow reaches
      * @param color  the glow at its brightest, alpha included
      */
-    public static void around(GuiGraphics graphics, int x, int y, int width, int height, int spread, int color) {
-        // In one batch. Outside a batch every fill a screen makes is flushed as its own draw call
-        // with two depth-state changes, and a glow is hundreds of fills - a card glow at a 1080p
-        // window was over a thousand, twice over on the pack screen's reveal, on exactly the
-        // frames the ceremony is built around.
-        batched(graphics, () -> aroundUnbatched(graphics, x, y, width, height, spread, color));
+    public static void around(GuiGraphicsExtractor graphics, int x, int y, int width, int height, int spread, int color) {
+        // All in one mesh. Every fill on its own is a rectangle the game tests against the rest of
+        // the screen, and a glow is hundreds of fills - a card glow at a 1080p window was over a
+        // thousand, twice over on the pack screen's reveal, on exactly the frames the ceremony is
+        // built around.
+        GuiMesh light = GuiMesh.colored(graphics);
+        aroundInto(light, x, y, width, height, spread, color);
+        light.draw();
     }
 
-    private static void aroundUnbatched(GuiGraphics graphics, int x, int y, int width, int height, int spread, int color) {
+    private static void aroundInto(
+            GuiMesh light, int x, int y, int width, int height, int spread, int color) {
         float brightest = ((color >>> 24) & 0xFF) / 255f;
         if (spread <= 0 || brightest <= 0f || width <= 0 || height <= 0) {
             return;
@@ -128,10 +127,10 @@ public final class GuiGlow {
             int top = y - out;
             int right = x + width + out;
             int bottom = y + height + out;
-            graphics.fill(left0, top, right, top + 1, ring);
-            graphics.fill(left0, bottom - 1, right, bottom, ring);
-            graphics.fill(left0, top + 1, left0 + 1, bottom - 1, ring);
-            graphics.fill(right - 1, top + 1, right, bottom - 1, ring);
+            light.box(left0, top, right, top + 1, ring);
+            light.box(left0, bottom - 1, right, bottom, ring);
+            light.box(left0, top + 1, left0 + 1, bottom - 1, ring);
+            light.box(right - 1, top + 1, right, bottom - 1, ring);
         }
     }
 
@@ -149,16 +148,18 @@ public final class GuiGlow {
      * @param color  the glow at its brightest, alpha included
      */
     public static void aroundCard(
-            GuiGraphics graphics, int x, int y, int width, int height, int spread, int color) {
-        // In one batch. Outside a batch every fill a screen makes is flushed as its own draw call
-        // with two depth-state changes, and a glow is hundreds of fills - a card glow at a 1080p
-        // window was over a thousand, twice over on the pack screen's reveal, on exactly the
-        // frames the ceremony is built around.
-        batched(graphics, () -> aroundCardUnbatched(graphics, x, y, width, height, spread, color));
+            GuiGraphicsExtractor graphics, int x, int y, int width, int height, int spread, int color) {
+        // All in one mesh. Every fill on its own is a rectangle the game tests against the rest of
+        // the screen, and a glow is hundreds of fills - a card glow at a 1080p window was over a
+        // thousand, twice over on the pack screen's reveal, on exactly the frames the ceremony is
+        // built around.
+        GuiMesh light = GuiMesh.colored(graphics);
+        aroundCardInto(light, x, y, width, height, spread, color);
+        light.draw();
     }
 
-    private static void aroundCardUnbatched(
-            GuiGraphics graphics, int x, int y, int width, int height, int spread, int color) {
+    private static void aroundCardInto(
+            GuiMesh light, int x, int y, int width, int height, int spread, int color) {
         float brightest = ((color >>> 24) & 0xFF) / 255f;
         if (spread <= 0 || brightest <= 0f || width <= 0 || height <= 0) {
             return;
@@ -170,7 +171,7 @@ public final class GuiGlow {
         int each = Math.max(1, Math.round(brightest * 255f / STEPS));
         for (int step = STEPS; step >= 1; step--) {
             int out = Math.round(spread * step / (float) STEPS);
-            roundedRect(graphics, x - out, y - out, x + width + out, y + height + out,
+            roundedRect(light, x - out, y - out, x + width + out, y + height + out,
                     corner + out, (each << 24) | rgb);
         }
     }
@@ -180,19 +181,19 @@ public final class GuiGlow {
      * <p>A row at a time down each corner and one tall band through the middle, which is the whole shape
      * in about forty fills however big it is.
      */
-    private static void roundedRect(GuiGraphics graphics, int left, int top, int right, int bottom,
+    private static void roundedRect(GuiMesh light, int left, int top, int right, int bottom,
             int radius, int color) {
         if (right <= left || bottom <= top) {
             return;
         }
         int across = Math.max(0, Math.min(radius, (right - left) / 2));
         int down = Math.max(0, Math.min(radius, (bottom - top) / 2));
-        graphics.fill(left, top + down, right, bottom - down, color);
+        light.box(left, top + down, right, bottom - down, color);
         for (int row = 0; row < down; row++) {
             float up = (down - row) / (float) Math.max(1, down);
             int inset = across - (int) Math.round(across * Math.sqrt(Math.max(0f, 1f - up * up)));
-            graphics.fill(left + inset, top + row, right - inset, top + row + 1, color);
-            graphics.fill(left + inset, bottom - row - 1, right - inset, bottom - row, color);
+            light.box(left + inset, top + row, right - inset, top + row + 1, color);
+            light.box(left + inset, bottom - row - 1, right - inset, bottom - row, color);
         }
     }
 
@@ -202,7 +203,7 @@ public final class GuiGlow {
      * a row is one fill. Per pixel it would be a thousand calls for a thing the size of a
      * thumbnail.
      */
-    private static void disc(GuiGraphics graphics, int centerX, int centerY, int radius, int color) {
+    private static void disc(GuiMesh light, int centerX, int centerY, int radius, int color) {
         if (radius <= 0) {
             return;
         }
@@ -211,7 +212,7 @@ public final class GuiGlow {
             if (across <= 0) {
                 continue;
             }
-            graphics.fill(centerX - across, centerY + down, centerX + across, centerY + down + 1, color);
+            light.box(centerX - across, centerY + down, centerX + across, centerY + down + 1, color);
         }
     }
 }

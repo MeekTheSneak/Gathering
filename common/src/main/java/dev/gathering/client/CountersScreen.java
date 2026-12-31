@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -583,16 +583,16 @@ public final class CountersScreen extends ChildScreen {
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
-    /** Behind the widgets. Drawn in render(), the panel covers every button on the screen. */
+    /** Behind the widgets. Drawn after them, the panel covers every button on the screen. */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         if (layout == null) {
             return;
         }
@@ -636,7 +636,7 @@ public final class CountersScreen extends ChildScreen {
      * <p>Counted in casts and shown in mana, because casts are what the rule counts and mana
      * is what the player is about to pay. Two more for every cast that came before.
      */
-    private void renderCommanderTax(GuiGraphics graphics) {
+    private void renderCommanderTax(GuiGraphicsExtractor graphics) {
         taxRowsDrawn = 0;
         if (layout.tax().isEmpty()) {
             return;

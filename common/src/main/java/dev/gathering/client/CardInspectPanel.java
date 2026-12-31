@@ -16,9 +16,9 @@ import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 
@@ -104,14 +104,6 @@ public final class CardInspectPanel {
      */
     private static final float MOST_OF_THE_WINDOW = 0.8f;
 
-    /**
-     * How far in front of everything else a panel drawn over a screen sits.
-     * <p>Slot items are drawn at depth 150 and above, so a panel drawn afterwards at depth
-     * zero still comes out behind them - the item pokes through the card you are trying to
-     * read. Vanilla puts tooltips at 400 for the same reason, and this sits with them.
-     */
-    private static final float OVER_ITEMS = 400f;
-
     private CardInspectPanel() {
     }
 
@@ -122,7 +114,7 @@ public final class CardInspectPanel {
      * because this panel is drawn over the vanilla tooltip and should sit where it sat.
      */
     public static void renderBeside(
-            GuiGraphics graphics, CardSummary summary, boolean foil, boolean flipped,
+            GuiGraphicsExtractor graphics, CardSummary summary, boolean foil, boolean flipped,
             CardStory story, String strength, int anchorX, int anchorY,
             int screenWidth, int screenHeight) {
         renderBeside(graphics, summary, foil, flipped, story, strength, anchorX, anchorY,
@@ -135,25 +127,22 @@ public final class CardInspectPanel {
      * words are what it is missing, and a second picture chasing the cursor is not.
      */
     public static void renderBeside(
-            GuiGraphics graphics, CardSummary summary, boolean foil, boolean flipped,
+            GuiGraphicsExtractor graphics, CardSummary summary, boolean foil, boolean flipped,
             CardStory story, String strength, int anchorX, int anchorY,
             int screenWidth, int screenHeight, boolean withArt) {
         told = story == null ? CardStory.NONE : story;
         overwritten = strength;
-        graphics.pose().pushPose();
-        graphics.pose().translate(0f, 0f, OVER_ITEMS);
         try {
             drawBeside(graphics, summary, foil, flipped, anchorX, anchorY, screenWidth, screenHeight,
                     withArt);
         } finally {
-            graphics.pose().popPose();
             told = CardStory.NONE;
             overwritten = null;
         }
     }
 
     private static void drawBeside(
-            GuiGraphics graphics, CardSummary summary, boolean foil, boolean flipped,
+            GuiGraphicsExtractor graphics, CardSummary summary, boolean foil, boolean flipped,
             int anchorX, int anchorY, int screenWidth, int screenHeight, boolean withArt) {
         // Art per printed side, text per face: a split card is one picture and two rules
         // boxes. The side is the one the card is showing - a transformed permanent read from
@@ -326,7 +315,7 @@ public final class CardInspectPanel {
      * a layout.
      */
     public static void renderArt(
-            GuiGraphics graphics, CardSummary summary, int x, int y, int width, int height) {
+            GuiGraphicsExtractor graphics, CardSummary summary, int x, int y, int width, int height) {
         renderArt(graphics, summary, false, x, y, width, height);
     }
 
@@ -337,7 +326,7 @@ public final class CardInspectPanel {
      * on a table one way up. Which way up is the caller's, because it is state about that
      * particular card rather than about the printing.
      */
-    public static void renderArt(GuiGraphics graphics, CardSummary summary, boolean flipped,
+    public static void renderArt(GuiGraphicsExtractor graphics, CardSummary summary, boolean flipped,
             int x, int y, int width, int height) {
         renderArt(graphics, summary, flipped, x, y, width, height, Holding.FLAT);
     }
@@ -354,7 +343,7 @@ public final class CardInspectPanel {
      * @param grain a stable number about the printing, so its sparkle is its own
      */
     public static void renderArtTurned(
-            GuiGraphics graphics, CardSummary summary, boolean flipped,
+            GuiGraphicsExtractor graphics, CardSummary summary, boolean flipped,
             int x, int y, int width, int height,
             float yaw, float pitch, boolean foil) {
         renderArt(graphics, summary, flipped, x, y, width, height,
@@ -376,7 +365,7 @@ public final class CardInspectPanel {
     private static final float MOST_YAW = 9f;
     private static final float MOST_PITCH = 5.5f;
 
-    private static void renderArt(GuiGraphics graphics, CardSummary summary, boolean flipped,
+    private static void renderArt(GuiGraphicsExtractor graphics, CardSummary summary, boolean flipped,
             int x, int y, int width, int height, Holding held) {
         CardFaceSummary shown = summary.sideShown(flipped);
         if (width <= 0 || height <= 0) {
@@ -404,7 +393,7 @@ public final class CardInspectPanel {
      * panel inside the first is just a smaller hole.
      */
     public static void renderText(
-            GuiGraphics graphics, CardSummary summary, int x, int y, int width, int height) {
+            GuiGraphicsExtractor graphics, CardSummary summary, int x, int y, int width, int height) {
         if (width <= 0 || height <= 0) {
             return;
         }
@@ -427,23 +416,20 @@ public final class CardInspectPanel {
      *     never from the metadata
      */
     public static void renderFullScreen(
-            GuiGraphics graphics, CardSummary summary, boolean foil, boolean flipped,
+            GuiGraphicsExtractor graphics, CardSummary summary, boolean foil, boolean flipped,
             CardStory story, String strength, int screenWidth, int screenHeight) {
         told = story == null ? CardStory.NONE : story;
         overwritten = strength;
-        graphics.pose().pushPose();
-        graphics.pose().translate(0f, 0f, OVER_ITEMS);
         try {
             drawFullScreen(graphics, summary, foil, flipped, screenWidth, screenHeight);
         } finally {
-            graphics.pose().popPose();
             told = CardStory.NONE;
             overwritten = null;
         }
     }
 
     private static void drawFullScreen(
-            GuiGraphics graphics, CardSummary summary, boolean foil, boolean flipped,
+            GuiGraphicsExtractor graphics, CardSummary summary, boolean foil, boolean flipped,
             int screenWidth, int screenHeight) {
         GatheringSprites.draw(graphics, Element.INSPECT_BACKDROP,
                 0, 0, screenWidth, screenHeight);
@@ -494,7 +480,7 @@ public final class CardInspectPanel {
 
     /** A printed face lying flat, with no shine on it. For every list of cards. */
     private static void drawFace(
-            GuiGraphics graphics, CardFaceSummary face, int x, int y, int width, int height) {
+            GuiGraphicsExtractor graphics, CardFaceSummary face, int x, int y, int width, int height) {
         drawFace(graphics, face, Holding.FLAT, x, y, width, height);
     }
 
@@ -510,7 +496,7 @@ public final class CardInspectPanel {
      * printed.
      */
     private static void drawFace(
-            GuiGraphics graphics, CardFaceSummary face, Holding held,
+            GuiGraphicsExtractor graphics, CardFaceSummary face, Holding held,
             int x, int y, int width, int height) {
         drawFace(graphics, face, held, x, y, width, height, false);
     }
@@ -526,7 +512,7 @@ public final class CardInspectPanel {
      * nothing on a board" - it just had no way to tell which it was in.
      */
     private static void drawFace(
-            GuiGraphics graphics, CardFaceSummary face, Holding held,
+            GuiGraphicsExtractor graphics, CardFaceSummary face, Holding held,
             int x, int y, int width, int height, boolean beingRead) {
         // The best picture there is once the card is being drawn larger than the ordinary
         // tier's own resolution, and the ordinary one everywhere else. Reported as "the mod
@@ -540,7 +526,7 @@ public final class CardInspectPanel {
         // sixty textures four times the area for no gain at all.
         boolean crisp = beingRead && height >= CRISP_ABOVE;
         Optional<String> url = crisp ? face.bestImage() : face.readableImage();
-        Optional<ResourceLocation> texture = url.flatMap(ClientCardImages.get()::texture);
+        Optional<Identifier> texture = url.flatMap(ClientCardImages.get()::texture);
         if (texture.isEmpty() && crisp) {
             // The crisp one has not arrived yet. Show the ordinary one rather than a
             // "fetching" box over a card this client can already draw: the swap when it lands
@@ -596,7 +582,7 @@ public final class CardInspectPanel {
                 // Drawn as the wrapped sequence rather than turned back into a string:
                 // FormattedCharSequence has no readable toString, and the one it does have
                 // would have put an object identity on the card.
-                graphics.drawString(font, row, x + (width - font.width(row)) / 2, top,
+                graphics.text(font, row, x + (width - font.width(row)) / 2, top,
                         DIM_TEXT, false);
                 top += font.lineHeight + 1;
             }
@@ -611,7 +597,7 @@ public final class CardInspectPanel {
      * the most visible thing that did.
      */
     private static void drawTextPanel(
-            GuiGraphics graphics, List<CardFaceSummary> faces, int x, int y, int width, int height) {
+            GuiGraphicsExtractor graphics, List<CardFaceSummary> faces, int x, int y, int width, int height) {
         GatheringSprites.panel(graphics, x, y, width, height);
 
         Font font = Minecraft.getInstance().font;
@@ -625,7 +611,7 @@ public final class CardInspectPanel {
      * Everything a card says, fitted to a box and drawn there whole: columns flowed the way
      * {@link CardTextFit} measured them, at the size it chose, the credit pinned to the bottom.
      */
-    private static void drawFitted(GuiGraphics graphics, Font font, List<CardFaceSummary> faces,
+    private static void drawFitted(GuiGraphicsExtractor graphics, Font font, List<CardFaceSummary> faces,
             CardTextFit fit, int x, int y, int width, int height) {
         float scale = fit.scale();
         List<Line> lines = describe(font, faces, fit.columnWrap(), fit.withStory());
@@ -858,11 +844,11 @@ public final class CardInspectPanel {
      * <p>The bottom is in the same unscaled units the lines are measured in, and only ever
      * reached when no fit holds the whole text.
      */
-    private static void drawScaled(GuiGraphics graphics, Font font, List<Line> lines,
+    private static void drawScaled(GuiGraphicsExtractor graphics, Font font, List<Line> lines,
             int x, int y, float scale, int bottom) {
-        graphics.pose().pushPose();
-        graphics.pose().translate(x, y, 0f);
-        graphics.pose().scale(scale, scale, 1f);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x, y);
+        graphics.pose().scale(scale, scale);
         int line = 0;
         for (Line item : lines) {
             int height = item.height(font);
@@ -870,11 +856,11 @@ public final class CardInspectPanel {
                 break;
             }
             if (item.text() != null) {
-                graphics.drawString(font, item.text(), 0, line, item.color(), false);
+                graphics.text(font, item.text(), 0, line, item.color(), false);
             }
             line += height;
         }
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     private static String header(CardFaceSummary face) {
@@ -905,7 +891,7 @@ public final class CardInspectPanel {
      * same band: a card with three counters and a note is a card somebody is keeping careful
      * track of, which is exactly when both have to be readable at once.
      */
-    public static void drawNote(GuiGraphics graphics, Font font, String note, Rect art) {
+    public static void drawNote(GuiGraphicsExtractor graphics, Font font, String note, Rect art) {
         if (note == null || note.isBlank()) {
             return;
         }
@@ -949,7 +935,7 @@ public final class CardInspectPanel {
      * @return the line anything stacking up the card may start from, which is above this
      *     when there is something written and the card's own bottom edge when there is not
      */
-    public static int drawStrength(GuiGraphics graphics, Font font, String strength, Rect art) {
+    public static int drawStrength(GuiGraphicsExtractor graphics, Font font, String strength, Rect art) {
         int floor = art.bottom() - 2;
         if (strength == null || strength.isBlank() || art.height() < font.lineHeight + 4) {
             return floor;

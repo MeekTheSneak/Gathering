@@ -4,15 +4,12 @@ import dev.gathering.Gathering;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A block says nothing in the hand, and the things that carry information still do.
@@ -22,8 +19,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * two that actually carry something. A card, a deck and a sealed product say what they hold,
  * because that cannot be seen any other way; a block is learned by placing it.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class BlockTooltipGameTest {
 
     private BlockTooltipGameTest() {
@@ -40,7 +35,8 @@ public final class BlockTooltipGameTest {
             }
             blocks++;
             List<Component> lines = new ArrayList<>();
-            item.appendHoverText(new ItemStack(item), Item.TooltipContext.EMPTY, lines, TooltipFlag.NORMAL);
+            item.appendHoverText(new ItemStack(item), Item.TooltipContext.EMPTY,
+                    net.minecraft.world.item.component.TooltipDisplay.DEFAULT, lines::add, TooltipFlag.NORMAL);
             if (!lines.isEmpty()) {
                 talkative.add(BuiltInRegistries.ITEM.getKey(item) + " says " + lines);
             }
@@ -70,7 +66,8 @@ public final class BlockTooltipGameTest {
                         List.of(card), List.of(), List.of())));
         for (ItemStack stack : holding) {
             List<Component> lines = new ArrayList<>();
-            stack.getItem().appendHoverText(stack, Item.TooltipContext.EMPTY, lines, TooltipFlag.NORMAL);
+            stack.getItem().appendHoverText(stack, Item.TooltipContext.EMPTY,
+                    net.minecraft.world.item.component.TooltipDisplay.DEFAULT, lines::add, TooltipFlag.NORMAL);
             if (lines.isEmpty()) {
                 helper.fail(BuiltInRegistries.ITEM.getKey(stack.getItem())
                         + " says nothing about what it holds");

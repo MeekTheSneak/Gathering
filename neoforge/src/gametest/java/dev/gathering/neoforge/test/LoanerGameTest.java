@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.game.SeatId;
 import dev.gathering.core.game.Zone;
@@ -27,12 +26,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Borrowing a deck, in a running world.
@@ -42,8 +38,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * agreeing (a seat, a shelf, a session), and each of them can be right on its own while the
  * player still ends up holding an item and wondering what to do with it.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class LoanerGameTest {
 
     private static final UUID FOREST = UUID.fromString("cccccccc-3333-4333-8333-333333333333");
@@ -69,24 +63,24 @@ public final class LoanerGameTest {
             return;
         }
         int slot = -1;
-        for (int index = 0; index < player.getInventory().items.size(); index++) {
-            if (DeckItem.deckOf(player.getInventory().items.get(index)).isPresent()) {
+        for (int index = 0; index < player.getInventory().getNonEquipmentItems().size(); index++) {
+            if (DeckItem.deckOf(player.getInventory().getNonEquipmentItems().get(index)).isPresent()) {
                 slot = index;
             }
         }
-        DeckComponent lent = DeckItem.deckOf(player.getInventory().items.get(slot)).orElseThrow();
+        DeckComponent lent = DeckItem.deckOf(player.getInventory().getNonEquipmentItems().get(slot)).orElseThrow();
         if (!lent.loaner()) {
             helper.fail("A borrowed deck did not carry the loaner mark");
             return;
         }
-        player.getInventory().selected = slot < 9 ? slot : 0;
+        player.getInventory().setSelectedSlot(slot < 9 ? slot : 0);
         if (slot >= 9) {
             player.getInventory().setItem(0, player.getInventory().removeItemNoUpdate(slot));
         }
         dev.gathering.server.DeckEdits.handle(player, new dev.gathering.network.DeckEditPayload(
                 false, dev.gathering.network.DeckEditPayload.Action.TAKE, DeckComponent.Section.MAINBOARD,
                 DeckComponent.Section.MAINBOARD, lent.entries().get(0)));
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (dev.gathering.item.CardItem.cardOf(stack).isPresent()) {
                 helper.fail("A card was taken out of a loaner deck");
                 return;
@@ -285,7 +279,7 @@ public final class LoanerGameTest {
 
     private static ServerPlayer seated(GameTestHelper helper, BlockPos origin) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(origin.getCenter());
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         TableSeats.take(helper.getLevel(), origin, new TableCell(0, 0), Side.NORTH,
                 player.getUUID());
         return player;
@@ -304,7 +298,7 @@ public final class LoanerGameTest {
 
     private static int decksCarried(ServerPlayer player) {
         int carried = 0;
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (DeckItem.deckOf(stack).isPresent()) {
                 carried += stack.getCount();
             }

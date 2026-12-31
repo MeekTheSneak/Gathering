@@ -22,7 +22,7 @@ public final class ClientTicks {
             return;
         }
         // No screen means no slots, so nothing is hovered.
-        if (client.screen == null) {
+        if (client.gui.screen() == null) {
             ClientHoverState.clear();
         }
         // Before anything reads a pointer, because what the pointers are measured against is

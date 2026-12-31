@@ -43,7 +43,7 @@ public final class TableJoining {
      * that is not legal.
      */
     public static void watching(ServerPlayer player, BlockPos tableOrigin, boolean askToJoin) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         // Not asked to join a game played for keeps that they were never asked about: their deck could
         // not go down in it, so a Join would end at that refusal. They watch it, and are told why.
         String notForKeeps = askToJoin
@@ -77,7 +77,7 @@ public final class TableJoining {
         }
         // Watching, or refused a seat and so watching after all. Joined, satDown has told them.
         tellWhatIsNotLegal(player, payload.table());
-        if (TableSessions.hasSession(player.serverLevel(), payload.table())) {
+        if (TableSessions.hasSession(player.level(), payload.table())) {
             TableActions.openFor(player, payload.table());
         }
     }
@@ -91,7 +91,7 @@ public final class TableJoining {
      *     take it
      */
     public static boolean offerDecks(ServerPlayer player, BlockPos tableOrigin) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         if (!TableSessions.hasSession(level, tableOrigin) || TableSessions.isPractice(level, tableOrigin)) {
             return false;
         }
@@ -139,7 +139,7 @@ public final class TableJoining {
                 return;
             }
         }
-        TableBlock.chooseDeck(player.serverLevel(), origin, player, payload.slot(), anyway);
+        TableBlock.chooseDeck(player.level(), origin, player, payload.slot(), anyway);
     }
 
     /** The deck each player was last asked about playing anyway: where, which slot, and which stack. */
@@ -192,7 +192,7 @@ public final class TableJoining {
      * format, as the table was told when it went down.
      */
     public static void tellWhatIsNotLegal(ServerPlayer player, BlockPos tableOrigin) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         GameSession session = TableSessions.sessionAt(level, tableOrigin).orElse(null);
         TableBlockEntity table = TableSessions.anchorOf(level, tableOrigin)
                 .flatMap(anchor -> TableBlock.entityAt(level, anchor)).orElse(null);

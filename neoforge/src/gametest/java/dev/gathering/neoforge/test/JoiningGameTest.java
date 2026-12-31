@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.ChairBlock;
 import dev.gathering.block.ChairSeat;
 import dev.gathering.block.Chairs;
@@ -33,15 +32,12 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Coming to a game that is on, the owner's way: sitting down at a free seat asks whether you are joining or
@@ -49,8 +45,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * not by clicking the table with one; and a deck not legal in the chosen format is asked about, then played
  * anyway and remembered for the table.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class JoiningGameTest {
 
     private JoiningGameTest() {
@@ -229,8 +223,8 @@ public final class JoiningGameTest {
             return;
         }
         net.minecraft.nbt.CompoundTag saved = entity.saveWithoutMetadata(helper.getLevel().registryAccess());
-        net.minecraft.nbt.ListTag decks = saved.getList("decks", net.minecraft.nbt.Tag.TAG_COMPOUND);
-        if (decks.isEmpty() || !decks.getCompound(0).getString("not_legal_in").equals(why.format())) {
+        net.minecraft.nbt.ListTag decks = saved.getListOrEmpty("decks");
+        if (decks.isEmpty() || !decks.getCompoundOrEmpty(0).getStringOr("not_legal_in", "").equals(why.format())) {
             helper.fail("what is not legal about a held deck is not saved with it: " + decks);
             return;
         }
@@ -326,10 +320,10 @@ public final class JoiningGameTest {
         BlockPos north = chairAt(helper, table.offset(1, 0, -1), Direction.SOUTH);
         Chairs.sit(host, north, helper.getLevel().getBlockState(north));
         if (TableSeats.seatOf(helper.getLevel(), table, host.getUUID()).isEmpty()) {
-            throw new net.minecraft.gametest.framework.GameTestAssertException("fixture: the host did not sit down");
+            throw Fixtures.failed("fixture: the host did not sit down");
         }
         if (TableSessions.start(helper.getLevel(), table, rules) != TableSessions.Outcome.STARTED) {
-            throw new net.minecraft.gametest.framework.GameTestAssertException("fixture: the game did not start");
+            throw Fixtures.failed("fixture: the game did not start");
         }
         return host;
     }

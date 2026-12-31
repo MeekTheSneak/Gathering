@@ -7,15 +7,9 @@
     "L L"
   ],
   "key": {
-    "P": {
-      "item": "minecraft:paper"
-    },
-    "B": {
-      "item": "minecraft:book"
-    },
-    "L": {
-      "item": "minecraft:bamboo_planks"
-    }
+    "P": "minecraft:paper",
+    "B": "minecraft:book",
+    "L": "minecraft:bamboo_planks"
   },
   "result": {
     "id": "gathering:bamboo_scorekeepers_desk",

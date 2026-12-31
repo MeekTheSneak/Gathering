@@ -19,8 +19,9 @@ import dev.gathering.item.CardItem;
 import dev.gathering.network.CardSummary;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -463,20 +464,20 @@ public final class PileScreen extends ChildScreen {
 
     /** The board behind, then the scrim, then the box this screen actually is. */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         // Cards that arrived since the box was built get a box built for them before they are drawn,
         // not on the next tick: a frame drawn in between wrote a footer about scrolling into a box
         // sized for an empty pile, cut short.
         if (sizedFor != cards().size()) {
             rebuildWidgets();
         }
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         List<CardView> cards = shown();
         GuiText.drawCentered(graphics, this.font, heading(),
@@ -596,7 +597,7 @@ public final class PileScreen extends ChildScreen {
     }
 
     /** The card, and a ring if the cursor is on it. Nothing drawn round it - see TableScreen. */
-    private void drawCard(GuiGraphics graphics, CardView card, Rect where, boolean hovered) {
+    private void drawCard(GuiGraphicsExtractor graphics, CardView card, Rect where, boolean hovered) {
         Rect art = where;
         boolean away = isSentAway(card);
 
@@ -712,7 +713,10 @@ public final class PileScreen extends ChildScreen {
     // ----------------------------------------------------------------- input
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         int x = (int) mouseX;
         int y = (int) mouseY;
         if (menu != null) {
@@ -753,7 +757,7 @@ public final class PileScreen extends ChildScreen {
             this.onClose();
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubled);
     }
 
     /**
@@ -763,8 +767,9 @@ public final class PileScreen extends ChildScreen {
      * unusable.
      */
     @Override
-    public boolean mouseDragged(
-            double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x();
+        double mouseY = event.y();
         if (pressed >= 0 && Math.abs(mouseX - pressedX) > A_REAL_DRAG) {
             dragged = true;
         }
@@ -772,13 +777,15 @@ public final class PileScreen extends ChildScreen {
             draggingAtX = (int) mouseX;
             draggingAtY = (int) mouseY;
         }
-        return pressed >= 0 || super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return pressed >= 0 || super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x();
+        double mouseY = event.y();
         if (pressed < 0) {
-            return super.mouseReleased(mouseX, mouseY, button);
+            return super.mouseReleased(event);
         }
         int from = pressed;
         boolean moved = dragged;
@@ -837,7 +844,7 @@ public final class PileScreen extends ChildScreen {
      * <em>between</em> two others - and a highlight on a card reads as "swap with this one",
      * which is a different move.
      */
-    private void drawWhereItWouldLand(GuiGraphics graphics, int howMany) {
+    private void drawWhereItWouldLand(GuiGraphicsExtractor graphics, int howMany) {
         if (!dragged || howMany == 0) {
             return;
         }

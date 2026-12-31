@@ -3,6 +3,7 @@ package dev.gathering.client;
 import dev.gathering.core.ui.CounterText;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.math.Axis;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.core.game.CardInstanceId;
 import dev.gathering.core.game.CommandSlots;
@@ -32,15 +33,21 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The game, laid out small on the table it is being played on.
@@ -54,7 +61,8 @@ import org.joml.Matrix4f;
  * playing on the block a change of camera rather than a third layout.
  * <p>Client-only.
  */
-public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEntity> {
+public class TableMiniatureRenderer
+        implements BlockEntityRenderer<TableBlockEntity, TableMiniatureRenderer.Shown> {
 
     /**
      * Piles, attachments and ids for the boards this draws, once per view rather than per
@@ -154,7 +162,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
     private static final int ON_A_SLOT = 7;
 
     /** The gray sleeve every colored one is a tint of. One file; see {@link CardSleeves}. */
-    private static final ResourceLocation PLAIN_SLEEVE = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier PLAIN_SLEEVE = Identifier.fromNamespaceAndPath(
             dev.gathering.Gathering.MOD_ID, "textures/card/sleeve.png");
 
     /** How much of a card the picture on a sleeve takes. The same fraction the screen uses. */
@@ -275,231 +283,86 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         return new net.minecraft.world.phys.AABB(table.getBlockPos()).inflate(reach, 1, reach);
     }
 
+    /** A table as it looks this frame: its board, if one is being played on it, and the label over it. */
+    public static final class Shown extends BlockEntityRenderState {
+
+        private @Nullable TableDrawing board;
+
+        private List<Component> label = List.of();
+
+        /** Whether the label is turned to whoever is looking, rather than facing north as a scene in a book is set. */
+        private boolean labelFacesTheCamera;
+    }
+
     @Override
-    public void render(
-            TableBlockEntity table, float partialTick, PoseStack poseStack,
-            MultiBufferSource buffers, int packedLight, int packedOverlay) {
-        // Through the game's own buffer source, and only that: a mod that hands block entities a buffer source of its
-        // own - shaders do - decides when what it was given is drawn, and a table drawing behind its back would draw
-        // at the wrong moment. Anything else, the crumbling overlay of a table being broken included, is drawn as it
-        // always was.
-        Batches batching = buffers.getClass() == MultiBufferSource.BufferSource.class ? batches : null;
-        if (!RenderProbe.on()) {
-            if (batching == null) {
-                draw(table, poseStack, buffers, buffers, packedLight);
-                return;
-            }
-            batching.game = (MultiBufferSource.BufferSource) buffers;
-            batching.straightAway = buffers;
-            drawBatched(table, poseStack, buffers, batching, packedLight);
-            batching.drawKept();
-            return;
-        }
-        // Measured: how long, how much garbage, and how many draw calls - every change of render type
-        // is one, because none this asks for has a buffer of its own. See RenderProbe.
+    public Shown createRenderState() {
+        return new Shown();
+    }
+
+    /**
+     * Works out the whole table and writes it down, so that drawing it is handing over what was written.
+     * <p>Here rather than when it is drawn because everything the board is worked out from - the game this client
+     * was last sent, the card under the cursor, what is in the air - belongs to the game thread's half of the
+     * frame, and the drawing half may be handed the same table twice.
+     */
+    @Override
+    public void extractRenderState(TableBlockEntity table, Shown shown, float partialTick, Vec3 camera,
+            ModelFeatureRenderer.@Nullable CrumblingOverlay breaking) {
+        BlockEntityRenderer.super.extractRenderState(table, shown, partialTick, camera, breaking);
+        // Measured: how long, and how much garbage. See RenderProbe.
         long since = RenderProbe.start();
         long allocated = RenderProbe.allocated();
-        int switchesBefore = counting.switches;
-        counting.into = buffers;
-        int kept = 0;
-        if (batching == null) {
-            draw(table, poseStack, buffers, counting, packedLight);
-        } else {
-            batching.game = (MultiBufferSource.BufferSource) buffers;
-            batching.straightAway = counting;
-            drawBatched(table, poseStack, buffers, batching, packedLight);
-            long drawing = RenderProbe.start();
-            kept = batching.drawKept();
-            RenderProbe.lap("mini.flush", drawing);
-        }
-        counting.into = null;
+        boolean inTheWorld = table.getLevel() == net.minecraft.client.Minecraft.getInstance().level;
+        shown.label = table.eventTable() > 0 ? eventLabel(table, inTheWorld) : List.of();
+        shown.labelFacesTheCamera = inTheWorld;
+        // A table drawn somewhere other than the world being played - a scene in a book, a preview of something
+        // being built. What is known about tables is known by position in that world, so there it would be some
+        // real table's game drawn on a stranger, and the camera kept for the picker would be one the world was
+        // never seen from.
+        shown.board = inTheWorld ? boardOf(table, shown.lightCoords) : null;
         RenderProbe.lap("mini", since);
         RenderProbe.allocatedSince("mini", allocated);
-        RenderProbe.count("mini.batches", counting.switches - switchesBefore + kept);
     }
 
-    /**
-     * The table, through what keeps its batches back - and if drawing it fails partway, what was kept back is let go
-     * undrawn rather than drawn: a vertex left half written cannot be built, and building it would throw over the
-     * failure that left it, so the crash report would name the wrong thing.
-     */
-    private void drawBatched(TableBlockEntity table, PoseStack poseStack, MultiBufferSource labels, Batches batching,
-            int packedLight) {
-        try {
-            draw(table, poseStack, labels, batching, packedLight);
-        } catch (RuntimeException | Error failed) {
-            batching.abandon();
-            throw failed;
+    @Override
+    public void submit(Shown shown, PoseStack poseStack, SubmitNodeCollector nodes, CameraRenderState camera) {
+        if (shown.board != null) {
+            RenderProbe.count("mini.batches", shown.board.submit(poseStack, nodes));
         }
-    }
-
-    /**
-     * What a table is drawn through, so it costs a handful of draw calls rather than one at every change of what is
-     * being drawn.
-     * <p>The game's buffer source keeps one batch going for everything without a buffer of its own, and ends it -
-     * builds it, uploads it, draws it - whenever it is asked for something else. Nothing this draws has a buffer of
-     * its own, and a table interleaves three kinds of thing: the flat markings, the writing on them, and the cards.
-     * So every slot, every label and every card was a draw call, and two or three hundred of them at a four-seat
-     * game were most of what the table cost: measured, 2.8 of its 3.4 ms a frame, before a card is counted.
-     * <p>So the markings, the writing, and the plain sleeve and card back the piles and face-down cards are cut
-     * from are kept back here, a batch of each, and drawn once the table is done - cut-out first, which is solid,
-     * then the markings, then the writing. A card's own art goes straight to the game as before; consecutive
-     * cards of one printing share a draw. The markings are drawn in the order they were laid down rather than
-     * sorted by distance as the game sorts them: each names the layer it lies on, and laid down in order a
-     * recess always lands on the felt under it, from wherever the table is seen.
-     * <p>Render thread only, one table at a time, emptied at the end of every table.
-     */
-    private static final class Batches implements MultiBufferSource {
-        MultiBufferSource.BufferSource game;
-        MultiBufferSource straightAway;
-        private final List<RenderType> kept = new ArrayList<>();
-        private final java.util.Map<RenderType, com.mojang.blaze3d.vertex.BufferBuilder> started = new java.util.HashMap<>();
-        private RenderType sleeve;
-        private RenderType back;
-
-        @Override
-        public VertexConsumer getBuffer(RenderType type) {
-            if (passOf(type) == 0) {
-                return straightAway.getBuffer(type);
-            }
-            com.mojang.blaze3d.vertex.BufferBuilder builder = started.get(type);
-            if (builder == null) {
-                builder = new com.mojang.blaze3d.vertex.BufferBuilder(memoryFor(type), type.mode(), type.format());
-                started.put(type, builder);
-                kept.add(type);
-            }
-            return builder;
-        }
-
-        /** Draws what was kept back, in its passes, and forgets it; how many draw calls that was. */
-        int drawKept() {
-            if (kept.isEmpty()) {
-                return 0;
-            }
-            int drawn = 0;
-            try {
-                // What went straight to the game first, so nothing kept back is drawn under a card it lies on.
-                game.endLastBatch();
-                for (int pass = CUT_OUT; pass <= WRITING; pass++) {
-                    for (RenderType type : kept) {
-                        if (passOf(type) != pass) {
-                            continue;
-                        }
-                        com.mojang.blaze3d.vertex.MeshData mesh = started.get(type).build();
-                        if (mesh != null) {
-                            type.draw(mesh);
-                            drawn++;
-                        }
-                    }
-                }
-            } catch (RuntimeException | Error failed) {
-                abandon();
-                throw failed;
-            }
-            kept.clear();
-            started.clear();
-            return drawn;
-        }
-
-        /**
-         * Lets go of everything kept back without drawing it. The memory under a batch still being built is freed
-         * rather than reused, because what is half written in it would otherwise open the next table's batch of
-         * that kind; the next table of it asks for new memory.
-         */
-        void abandon() {
-            for (RenderType type : kept) {
-                com.mojang.blaze3d.vertex.ByteBufferBuilder memory = BATCH_MEMORY.remove(type);
-                if (memory != null) {
-                    memory.close();
-                }
-            }
-            kept.clear();
-            started.clear();
-        }
-
-        /** Which pass a render type is kept back for, or none: 0 is drawn straight away. */
-        private int passOf(RenderType type) {
-            if (type == RenderType.debugQuads()) {
-                return MARKINGS;
-            }
-            if (type.format() == com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR_TEX_LIGHTMAP) {
-                // The font's: every page of glyphs is a render type of its own, and every one of them is writing.
-                return WRITING;
-            }
-            if (sleeve == null) {
-                sleeve = RenderType.entityCutout(PLAIN_SLEEVE);
-                back = RenderType.entityCutout(CardFaceRenderer.CARD_BACK);
-            }
-            return type == sleeve || type == back ? CUT_OUT : 0;
-        }
-
-        private static final int CUT_OUT = 1;
-        private static final int MARKINGS = 2;
-        private static final int WRITING = 3;
-    }
-
-    /**
-     * The memory each kept-back batch is built in, one for each kind, kept for the session: a few kinds, and none
-     * of them bigger than one table's worth.
-     */
-    // statecheck: render memory, a buffer for each of a few render types, holding nothing past the table being drawn
-    private static final java.util.Map<RenderType, com.mojang.blaze3d.vertex.ByteBufferBuilder> BATCH_MEMORY =
-            new java.util.HashMap<>();
-
-    private static com.mojang.blaze3d.vertex.ByteBufferBuilder memoryFor(RenderType type) {
-        return BATCH_MEMORY.computeIfAbsent(type, each -> new com.mojang.blaze3d.vertex.ByteBufferBuilder(64 * 1024));
-    }
-
-    private final Batches batches = new Batches();
-
-    /**
-     * Counts the draw calls a table costs, while the probe is on: a buffer source asked for a render type other than
-     * the last ends the batch before it, and every one of the types drawn here is drawn through the shared buffer.
-     */
-    private static final class CountingBuffers implements MultiBufferSource {
-        MultiBufferSource into;
-        RenderType last;
-        int switches;
-
-        @Override
-        public VertexConsumer getBuffer(RenderType type) {
-            if (type == last) {
-                return into.getBuffer(type);
-            }
-            switches++;
-            last = type;
-            // The batch before ends here, drawn: what a draw call costs, timed where it is paid.
-            long since = RenderProbe.start();
-            VertexConsumer consumer = into.getBuffer(type);
-            RenderProbe.lap("mini.flush", since);
-            return consumer;
-        }
-    }
-
-    private final CountingBuffers counting = new CountingBuffers();
-
-    /**
-     * The table's board, through {@code buffers}; its event label, which floats over the table seen through
-     * anything, through the game's own {@code labels}.
-     */
-    private void draw(TableBlockEntity table, PoseStack poseStack, MultiBufferSource labels, MultiBufferSource buffers,
-            int packedLight) {
-        BlockPos pos = table.getBlockPos();
-        boolean inTheWorld = table.getLevel() == net.minecraft.client.Minecraft.getInstance().level;
-        if (table.eventTable() > 0) {
-            drawEventLabel(table, poseStack, labels, packedLight, inTheWorld);
-        }
-        if (!inTheWorld) {
-            // A table drawn somewhere other than the world being played - a Ponder scene, a Create
-            // schematic's preview. What is known about tables is known by position in that world, so
-            // here it would be some real table's game drawn on a stranger, and the capture below would
-            // leave the picker with a projection the world was never drawn with.
+        if (shown.label.isEmpty()) {
             return;
         }
+        if (shown.labelFacesTheCamera) {
+            FloatingLabel.submit(poseStack, nodes, shown.label, shown.blockPos, 1.0, 2.4, 1.0, camera);
+        } else {
+            FloatingLabel.submit(poseStack, nodes, shown.label, 1.0, 2.4, 1.0, FACING_NORTH);
+        }
+    }
+
+    private static final Quaternionfc FACING_NORTH = new Quaternionf().rotationY((float) Math.PI);
+
+    /**
+     * What each table is written down in, by where it is, kept from one frame to the next for its memory. As many as
+     * the boards a client keeps, which is as many as can be drawn: kept for fewer, a hall one table bigger than that
+     * would ask for all of its memory again on every frame.
+     */
+    private final java.util.Map<BlockPos, TableDrawing> writtenIn = new java.util.LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<BlockPos, TableDrawing> eldest) {
+            return size() > BoardPresentation.MOST_BOARDS_KEPT;
+        }
+    };
+
+    /** The table's board, written down; or null when no game this client knows of is being played on it. */
+    private @Nullable TableDrawing boardOf(TableBlockEntity table, int packedLight) {
+        BlockPos pos = table.getBlockPos();
         GameView board = ClientTableState.viewOf(pos).orElse(null);
         if (board == null || board.seats().isEmpty()) {
-            return;
+            return null;
         }
+        TableDrawing onto = writtenIn.computeIfAbsent(pos.immutable(), at -> new TableDrawing());
+        onto.clear();
+        PoseStack poseStack = new PoseStack();
         long phase = RenderProbe.start();
         RenderProbe.count("mini.tables", 1);
         Drawn drawing = drawnAt.computeIfAbsent(pos.immutable(), at -> new Drawn());
@@ -507,10 +370,10 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         drawingNow = drawing;
         drawingAtTheCamera = TableCameraView.isLookingAt(pos);
 
-        // The one moment the projection the world was drawn with is still set. The seated
+        // The camera has settled for the frame and nothing has moved since. The seated
         // view has no use for it; the view that plays on this block cannot work out what the
         // cursor is over without it.
-        TablePointer.capture(net.minecraft.client.Minecraft.getInstance().gameRenderer.getMainCamera());
+        TablePointer.capture(net.minecraft.client.Minecraft.getInstance().gameRenderer.mainCamera());
 
         TableSurface surface = TableSurface.forSeatCount(board.seats().size());
         SurfaceBoard placement = placementFor(board.seats().size());
@@ -542,21 +405,21 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             boolean taken = board.seats().get(index).hasABoard();
             // A free chair keeps its outline and loses everything else - the same answer the
             // seated screen gives, because the two are the same board.
-            drawMat(poseStack, buffers, surface.matOf(index), span,
+            drawMat(poseStack, onto, surface.matOf(index), span,
                     SeatColor.at(index, taken ? MAT_EDGE_ALPHA : FREE_SEAT_ALPHA), taken,
                     taken && ClientTableHighlight.isLandingOn(pos, board.seats().get(index).seat()));
             if (taken) {
                 // The same buttons the seated board prints, in the same places, because they
                 // are the same mat. A player who learns where their untap button is in one
                 // view has learned where it is in the other.
-                drawVerbs(poseStack, buffers, packedLight, surface, pos,
+                drawVerbs(poseStack, onto, packedLight, surface, pos,
                         board.seats().get(index).seat(), index, span);
                 // The line marking off the row nearest its player, where lands go. On the mat
                 // rather than above it: it is a marking printed on the felt, not a thing
                 // sitting on top of the felt.
                 Rect divider = surface.matDivider(index, Zone.pilesFor(table.hasCommandZone()));
                 if (!divider.isEmpty()) {
-                    flat(buffers.getBuffer(RenderType.debugQuads()), poseStack.last().pose(),
+                    flat(onto.markings(), poseStack.last().pose(),
                             onSurface(divider.x(), span), onSurface(divider.y(), span),
                             onSurface(divider.right(), span), onSurface(divider.bottom(), span),
                             feltEdge, layer(MAT_MARKING));
@@ -576,9 +439,9 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             // its zones but not its mat left four empty boxes floating on bare felt, which
             // reads as a fault rather than as a free chair.
             if (board.seats().get(index).hasABoard()) {
-                drawPiles(poseStack, buffers, packedLight, board.seats().get(index),
+                drawPiles(poseStack, onto, packedLight, board.seats().get(index),
                         surface, pos, index, span, piles);
-                drawLife(poseStack, buffers, packedLight, board.seats().get(index),
+                drawLife(poseStack, onto, packedLight, board.seats().get(index),
                         surface, index, span);
             }
         }
@@ -592,7 +455,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         // empty while the picker still hovered, read and dragged the cards nobody could see.
         int[] shares = drawingAtTheCamera ? null : dev.gathering.core.ui.SeatShares.of(cardsOnEachMat(shown), MAX_CARDS);
         for (int index = 0; index < board.seats().size(); index++) {
-            int seatDrew = drawSeat(poseStack, buffers, packedLight, pos, board.seats().get(index),
+            int seatDrew = drawSeat(poseStack, onto, packedLight, pos, board.seats().get(index),
                     shown.mats().get(index), surface, placement, index, span,
                     shares == null ? Integer.MAX_VALUE : shares[index], drawing);
             drawing.cardsBySeat.put(index, seatDrew);
@@ -600,13 +463,14 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         phase = RenderProbe.lap("mini.cards", phase);
         // Beside the table, under nothing anybody holds: past the east edge, on the felt's own plane or lifted onto
         // whatever stands there in the world.
-        drawPot(poseStack, buffers, packedLight, table.getLevel(), pos, surface, span, drawing);
+        drawPot(poseStack, onto, packedLight, table.getLevel(), pos, surface, span, drawing);
         if (TableCameraView.isLookingAt(pos)) {
-            drawHands(poseStack, buffers, packedLight, pos, board, placement, span);
+            drawHands(poseStack, onto, packedLight, pos, board, placement, span);
         }
-        drawFlights(poseStack, buffers, packedLight, board, placement, pos, piles, span);
+        drawFlights(poseStack, onto, packedLight, board, placement, pos, piles, span);
         poseStack.popPose();
         RenderProbe.lap("mini.rest", phase);
+        return onto;
     }
 
     /** How many times a turned table's board has been drawn. For the scripted harness. */
@@ -646,7 +510,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             paperFaces = 0;
             paperFirstRows.clear();
             cardsBySeat.clear();
-            drawnAtMillis = net.minecraft.Util.getMillis();
+            drawnAtMillis = net.minecraft.util.Util.getMillis();
         }
     }
 
@@ -691,7 +555,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * is said for the screen's picker and framing, which have to find a card where it is seen.
      */
     private void drawPot(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, net.minecraft.world.level.Level level,
+            PoseStack poseStack, TableDrawing onto, int packedLight, net.minecraft.world.level.Level level,
             BlockPos table, TableSurface surface, float span, Drawn drawing) {
         List<CardComponent> pot = ClientTableState.potOf(table);
         if (pot.isEmpty()) {
@@ -708,7 +572,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         drawing.potStep = perCard();
         poseStack.pushPose();
         poseStack.translate(0f, raised, 0f);
-        drawSlot(poseStack, buffers, onSurface(tray.x(), span), onSurface(tray.y(), span),
+        drawSlot(poseStack, onto, onSurface(tray.x(), span), onSurface(tray.y(), span),
                 onSurface(tray.width(), span), onSurface(tray.height(), span), false);
         int angle = TableCameraView.isLookingAt(table) ? TableCameraView.uprightDegrees() : 0;
         for (int index = 0; index < pot.size(); index++) {
@@ -724,9 +588,9 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             // plane fight over the same pixels.
             float lift = layer(ON_A_SLOT) + perCard() * index;
             if (ClientTableHighlight.isPointedAtPot(table, index)) {
-                drawRing(poseStack, buffers, x, z, width, depth, angle, false, lift);
+                drawRing(poseStack, onto, x, z, width, depth, angle, false, lift);
             }
-            draw(poseStack, buffers, packedLight, textureFor(pot.get(index), false),
+            draw(poseStack, onto, packedLight, textureFor(pot.get(index), false),
                     x, z, width, depth, angle, false, lift);
             drawing.potCards++;
         }
@@ -734,7 +598,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         // column of cards beside a table is not obviously a pot.
         float roomTop = onSurface(where.bottom(), span);
         float roomBottom = onSurface(tray.bottom(), span);
-        writing(poseStack, buffers, packedLight,
+        writing(poseStack, onto, packedLight,
                 Component.translatable("screen.gathering.table.the_pot", pot.size()),
                 onSurface(tray.centerX(), span), (roomTop + roomBottom) / 2f,
                 (roomBottom - roomTop) * POT_LABEL_HEIGHT,
@@ -827,7 +691,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
     private static Drawn potDrawnLatelyAt(BlockPos table) {
         Drawn drawn = drawnAt(table);
         return drawn == null || Float.isNaN(drawn.potBase)
-                || net.minecraft.Util.getMillis() - drawn.drawnAtMillis > DRAWN_LATELY_MILLIS ? null : drawn;
+                || net.minecraft.util.Util.getMillis() - drawn.drawnAtMillis > DRAWN_LATELY_MILLIS ? null : drawn;
     }
 
     /** How lately a table must have been drawn for what it drew to be taken as how it is. */
@@ -865,7 +729,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * so the one on top is the one on top from any height.
      */
     private void drawHands(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, BlockPos table, GameView board,
+            PoseStack poseStack, TableDrawing onto, int packedLight, BlockPos table, GameView board,
             BoardPlacement placement, float span) {
         feltHandCards.clear();
         feltHandFaces.clear();
@@ -883,7 +747,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
                 BoardPlacement.HandCard held = hand.cards().get(card);
                 Rect at = held.where();
                 float lift = above + perCard() * card;
-                drawSleeved(poseStack, buffers, packedLight, card < faces.size() ? faces.get(card) : null,
+                drawSleeved(poseStack, onto, packedLight, card < faces.size() ? faces.get(card) : null,
                         seat.sleeve(),
                         onSurface(at.x(), span), onSurface(at.y(), span),
                         onSurface(at.width(), span), onSurface(at.height(), span),
@@ -957,7 +821,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         }
         // One table deep across the turn, which is the table's own span.
         poseStack.translate(MARGIN + span, height, MARGIN);
-        poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-90f));
+        poseStack.rotateDegrees(Axis.YP, -90f);
     }
 
     /**
@@ -970,7 +834,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * is in the air. Everyone watching sees it, seated or not: that is the point.
      */
     private void drawFlights(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, GameView board,
+            PoseStack poseStack, TableDrawing onto, int packedLight, GameView board,
             SurfaceBoard placement, BlockPos table, int piles, float span) {
         long now = ClientCardFlights.now();
         for (ClientCardFlights.Flight flight : ClientCardFlights.at(table, now)) {
@@ -981,7 +845,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             CardView card = flight.move().card()
                     .flatMap(id -> cardIn(board, id))
                     .orElse(null);
-            drawSleeved(poseStack, buffers, packedLight, card,
+            drawSleeved(poseStack, onto, packedLight, card,
                     CardSleeves.of(board, flight.move().to().seat()),
                     onSurface(where.x(), span), onSurface(where.y(), span),
                     onSurface(where.width(), span), onSurface(where.height(), span),
@@ -1014,7 +878,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      */
     private static double distanceToTheFarSide(BlockPos table, float span) {
         net.minecraft.world.phys.Vec3 eye = net.minecraft.client.Minecraft.getInstance()
-                .gameRenderer.getMainCamera().getPosition();
+                .gameRenderer.mainCamera().position();
         double middleX = table.getX() + MARGIN + span / 2.0;
         double middleZ = table.getZ() + MARGIN + span / 2.0;
         double middleY = table.getY() + SURFACE_Y;
@@ -1055,7 +919,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * away is not an edge.
      */
     private void drawMat(
-            PoseStack poseStack, MultiBufferSource buffers, Rect mat, float span, int border,
+            PoseStack poseStack, TableDrawing onto, Rect mat, float span, int border,
             boolean filled, boolean landing) {
         if (mat.isEmpty()) {
             return;
@@ -1066,7 +930,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         float bottom = onSurface(mat.bottom(), span);
         float edge = Math.min(right - left, bottom - top) * MAT_EDGE_THICKNESS;
 
-        VertexConsumer consumer = buffers.getBuffer(RenderType.debugQuads());
+        VertexConsumer consumer = onto.markings();
         Matrix4f pose = poseStack.last().pose();
 
         // Off the block's own top face first of all, then a layer each. The felt, the wash
@@ -1112,10 +976,10 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * player can see there is something to point at.
      */
     private void drawVerbs(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
             TableSurface surface, BlockPos table, SeatId seat, int seatIndex, float span) {
         int count = VERBS.length;
-        drawGroup(poseStack, buffers, surface.verbGroup(seatIndex, count), span);
+        drawGroup(poseStack, onto, surface.verbGroup(seatIndex, count), span);
         float lineHeight = onSurface(WRITING_HEIGHT, span);
         for (int index = 0; index < count; index++) {
             Rect slot = surface.verbSlot(seatIndex, index, count);
@@ -1126,9 +990,9 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             float z = onSurface(slot.y(), span);
             float width = onSurface(slot.width(), span);
             float depth = onSurface(slot.height(), span);
-            drawSlot(poseStack, buffers, x, z, width, depth,
+            drawSlot(poseStack, onto, x, z, width, depth,
                     ClientTableHighlight.isPointedAtVerb(table, seat, index));
-            writing(poseStack, buffers, packedLight,
+            writing(poseStack, onto, packedLight,
                     VERB_NAMES[index],
                     x + width / 2f, z + depth / 2f, lineHeight, width * WRITING_ROOM,
                     surface.facingDegrees(seatIndex), 0, layer(ON_THE_FELT), feltWriting);
@@ -1144,12 +1008,12 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * gap. A format with no commanders draws three and no second box.
      */
     private void drawPiles(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, SeatView seat,
+            PoseStack poseStack, TableDrawing onto, int packedLight, SeatView seat,
             TableSurface surface, BlockPos table, int seatIndex, float span, int count) {
-        drawGroup(poseStack, buffers,
+        drawGroup(poseStack, onto,
                 surface.pileGroup(seatIndex, 0, Zone.PILES_WITHOUT_A_COMMAND_ZONE - 1, count), span);
         if (count > Zone.PILES_WITHOUT_A_COMMAND_ZONE) {
-            drawGroup(poseStack, buffers, surface.pileGroup(
+            drawGroup(poseStack, onto, surface.pileGroup(
                     seatIndex, Zone.PILES_WITHOUT_A_COMMAND_ZONE, count - 1, count), span);
         }
         for (int index = 0; index < count; index++) {
@@ -1170,7 +1034,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             // see once it has cards in it is a zone nobody can aim at, and aiming at it is now
             // how cards get put there.
             boolean aimed = ClientTableHighlight.isAimedAt(table, seat.seat(), index);
-            drawSlot(poseStack, buffers, x, z, width, depth, aimed);
+            drawSlot(poseStack, onto, x, z, width, depth, aimed);
 
             ZoneView contents = seat.zones().get(Zone.PILES.get(index));
             int held = contents == null ? 0 : showing(table, contents);
@@ -1181,15 +1045,15 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             float standing = onSurface((float) pileHeight(table, contents, slot), span);
             tallestPile = Math.max(tallestPile, standing);
             if (held > 0) {
-                drawPileSides(poseStack, buffers, packedLight, seat.sleeve(), held,
+                drawPileSides(poseStack, onto, packedLight, seat.sleeve(), held,
                         x, z, width, depth, angle, standing);
                 CardView top = topOf(table, contents);
-                drawSleeved(poseStack, buffers, packedLight, top, seat.sleeve(),
+                drawSleeved(poseStack, onto, packedLight, top, seat.sleeve(),
                         x, z, width, depth, angle, false, layer(ON_A_SLOT) + standing);
                 if (aimed) {
                     // The recess under a pile lights up when a card is held over it, and a tall
                     // pile covers its own recess - so the top of the pile lights up as well.
-                    drawAimedTop(poseStack, buffers, x, z, width, depth, layer(ON_A_SLOT) + standing);
+                    drawAimedTop(poseStack, onto, x, z, width, depth, layer(ON_A_SLOT) + standing);
                 }
             }
 
@@ -1199,7 +1063,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
                     ClientCardFlights.arrivedSince(table, seat.seat(), Zone.PILES.get(index), ClientCardFlights.now()),
                     ClientSettings.reducedMotion());
             if (arrived > 0f) {
-                drawArrival(poseStack, buffers, x, z, width, depth, layer(ON_A_SLOT) + standing,
+                drawArrival(poseStack, onto, x, z, width, depth, layer(ON_A_SLOT) + standing,
                         (dev.gathering.core.ui.Arrival.alpha(arrived) << 24)
                                 | (SeatColor.at(seatIndex, 0xFF) & 0x00FFFFFF));
             }
@@ -1225,7 +1089,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
                 // The count sits over whatever card is showing there, so it is written on a
                 // dark patch rather than straight onto the art - a white number over a pale
                 // card is a number nobody can read.
-                writing(poseStack, buffers, packedLight,
+                writing(poseStack, onto, packedLight,
                         Component.literal(Integer.toString(held)),
                         x + width / 2f, z + lineHeight * 0.6f,
                         lineHeight, width * WRITING_ROOM, angle, held > 0 ? COUNT_BACKING : 0,
@@ -1246,7 +1110,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
                 // a tax is a band across the whole slot. Given the count's height it came out
                 // half the height of its own backing, which on a table seen from across the
                 // room is the difference between a number and a smudge.
-                writing(poseStack, buffers, packedLight, Component.literal("+" + tax),
+                writing(poseStack, onto, packedLight, Component.literal("+" + tax),
                         x + width / 2f, bandZ, onSurface(taxBand.height(), span),
                         onSurface(taxBand.width(), span) * WRITING_ROOM, angle, COUNT_BACKING,
                         layer(ON_A_SLOT + PILE_TOP_LAYERS - 1) + standing);
@@ -1264,7 +1128,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
                 float middle = named.x() < slot.x()
                         ? onSurface(named.right(), span) - half
                         : onSurface(named.x(), span) + half;
-                writing(poseStack, buffers, packedLight, zoneName,
+                writing(poseStack, onto, packedLight, zoneName,
                         middle, onSurface(named.centerY(), span), nameHeight, room, angle, 0, layer(ON_THE_FELT), feltWriting);
             }
         }
@@ -1307,25 +1171,25 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * units so a label keeps its size against the mat rather than against the screen.
      */
     private void writing(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
             Component text, float centerX, float centerZ, float lineHeight, float maxWidth,
             int angle, int backing) {
-        writing(poseStack, buffers, packedLight, text, centerX, centerZ, lineHeight, maxWidth,
+        writing(poseStack, onto, packedLight, text, centerX, centerZ, lineHeight, maxWidth,
                 angle, backing, layer(ON_THE_FELT));
     }
 
     /** The same, this far above the felt - on the top of a pile, say. */
     private void writing(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
             Component text, float centerX, float centerZ, float lineHeight, float maxWidth,
             int angle, int backing, float lift) {
-        writing(poseStack, buffers, packedLight, text, centerX, centerZ, lineHeight, maxWidth,
+        writing(poseStack, onto, packedLight, text, centerX, centerZ, lineHeight, maxWidth,
                 angle, backing, lift, WRITING_COLOR);
     }
 
     /** The same, in this color. */
     private void writing(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
             Component text, float centerX, float centerZ, float lineHeight, float maxWidth,
             int angle, int backing, float lift, int color) {
         if (lineHeight <= 0f) {
@@ -1340,7 +1204,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         poseStack.pushPose();
         poseStack.translate(centerX, lift, centerZ);
         if (Math.floorMod(angle, 360) != 0) {
-            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-angle));
+            poseStack.rotateDegrees(Axis.YP, -angle);
         }
         if (backing != 0) {
             // The backing drawn here, a whole step under the writing, rather than by the font:
@@ -1348,16 +1212,15 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             // line an eighth of a block tall is nothing the depth buffer can see, and the count
             // on a pile flickered in and out of its dark patch.
             float half = (drawn / 2f + 1f) * scale;
-            flat(buffers.getBuffer(RenderType.debugQuads()), poseStack.last().pose(),
+            flat(onto.markings(), poseStack.last().pose(),
                     -half, (-font.lineHeight / 2f - 1f) * scale, half, (font.lineHeight / 2f) * scale,
                     backing, 0f);
             poseStack.translate(0f, layer(1), 0f);
         }
-        poseStack.mulPose(com.mojang.math.Axis.XP.rotationDegrees(90f));
+        poseStack.rotateDegrees(Axis.XP, 90f);
         poseStack.scale(scale, scale, scale);
-        font.drawInBatch(text, -drawn / 2f, -font.lineHeight / 2f, color,
-                false, poseStack.last().pose(), buffers, Font.DisplayMode.NORMAL,
-                0, packedLight);
+        onto.write(poseStack.last().pose(), text.getVisualOrderText(), -drawn / 2f, -font.lineHeight / 2f,
+                color, packedLight);
         poseStack.popPose();
     }
 
@@ -1413,7 +1276,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * finds the box by the arithmetic that put it here.
      */
     private void drawLife(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
             SeatView seat, TableSurface surface, int seatIndex, float span) {
         Rect box = surface.lifeBox(seatIndex);
         if (box.isEmpty()) {
@@ -1423,13 +1286,13 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         float top = onSurface(box.y(), span);
         float right = onSurface(box.right(), span);
         float bottom = onSurface(box.bottom(), span);
-        flat(buffers.getBuffer(RenderType.debugQuads()), poseStack.last().pose(),
+        flat(onto.markings(), poseStack.last().pose(),
                 left, top, right, bottom, LIFE_BACKING, layer(1));
         // In its own seat's color, the same way the mat is. Two boards facing each other
         // put their counters in the same strip of table between them, back to back; drawn in
         // the one gray every other marking uses, the pair read as a single control and
         // neither said which board it belonged to.
-        drawGroup(poseStack, buffers, box, span,
+        drawGroup(poseStack, onto, box, span,
                 dev.gathering.core.ui.SeatColor.at(seatIndex, 0xAA), layer(2));
         // Turned to face its own player, like everything else printed for one seat, so both
         // players read their own total the right way up.
@@ -1442,7 +1305,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             // Red at zero and below, as on the seated board.
             life = life.copy().withColor(0xE06C6C);
         }
-        writing(poseStack, buffers, packedLight,
+        writing(poseStack, onto, packedLight,
                 life,
                 onSurface(middle.centerX(), span), (top + bottom) / 2f, lineHeight,
                 onSurface(middle.width(), span), angle, 0);
@@ -1454,18 +1317,18 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         // disagreed with the press for every seat facing the other way, and the end marked
         // plus took a life off.
         boolean turned = surface.lifeIsTurned(seatIndex, false);
-        drawLifeEnd(poseStack, buffers, packedLight, box, turned, -1, lineHeight, angle, span);
-        drawLifeEnd(poseStack, buffers, packedLight, box, turned, 1, lineHeight, angle, span);
+        drawLifeEnd(poseStack, onto, packedLight, box, turned, -1, lineHeight, angle, span);
+        drawLifeEnd(poseStack, onto, packedLight, box, turned, 1, lineHeight, angle, span);
     }
 
     private void drawLifeEnd(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
             Rect box, boolean turned, int way, float lineHeight, int angle, float span) {
         Rect end = TableSurface.lifeEnd(box, turned, way);
         if (end.isEmpty()) {
             return;
         }
-        writing(poseStack, buffers, packedLight, Component.literal(way < 0 ? "-" : "+"),
+        writing(poseStack, onto, packedLight, Component.literal(way < 0 ? "-" : "+"),
                 onSurface(end.centerX(), span), onSurface(end.centerY(), span),
                 lineHeight, onSurface(end.width(), span) * LIFE_END_WRITING, angle, 0);
     }
@@ -1485,12 +1348,12 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * behind them would put a second shade of dark under every zone.
      */
     private void drawGroup(
-            PoseStack poseStack, MultiBufferSource buffers, Rect group, float span) {
-        drawGroup(poseStack, buffers, group, span, feltEdge, layer(MAT_MARKING));
+            PoseStack poseStack, TableDrawing onto, Rect group, float span) {
+        drawGroup(poseStack, onto, group, span, feltEdge, layer(MAT_MARKING));
     }
 
     private void drawGroup(
-            PoseStack poseStack, MultiBufferSource buffers, Rect group, float span, int color,
+            PoseStack poseStack, TableDrawing onto, Rect group, float span, int color,
             float lift) {
         if (group.isEmpty()) {
             return;
@@ -1501,7 +1364,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         float bottom = onSurface(group.bottom(), span);
         float edge = Math.min(right - left, bottom - top) * GROUP_EDGE_THICKNESS;
 
-        VertexConsumer consumer = buffers.getBuffer(RenderType.debugQuads());
+        VertexConsumer consumer = onto.markings();
         Matrix4f pose = poseStack.last().pose();
         frame(consumer, pose, left, top, right, bottom, edge, color, lift);
     }
@@ -1513,10 +1376,10 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * only make out with your face against the table is not marked.
      */
     private void drawSlot(
-            PoseStack poseStack, MultiBufferSource buffers,
+            PoseStack poseStack, TableDrawing onto,
             float x, float z, float width, float depth, boolean aimed) {
         float edge = Math.min(width, depth) * SLOT_EDGE_THICKNESS;
-        VertexConsumer consumer = buffers.getBuffer(RenderType.debugQuads());
+        VertexConsumer consumer = onto.markings();
         Matrix4f pose = poseStack.last().pose();
         int border = aimed ? RING_COLOR : SLOT_EDGE_COLOR;
 
@@ -1534,7 +1397,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * showing anything at all.
      */
     private int drawSeat(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, BlockPos table, SeatView seat,
+            PoseStack poseStack, TableDrawing onto, int packedLight, BlockPos table, SeatView seat,
             BoardPresentation.Mat mat, TableSurface surface, SurfaceBoard placement,
             int seatIndex, float span, int budget, Drawn drawing) {
         List<CardView> cards = mat.cards();
@@ -1601,7 +1464,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             if (card instanceof CardView.Visible visible && ClientTableHighlight.isLit(table, visible.id())) {
                 // Under the card rather than over it: a ring drawn on top would cover the art
                 // it is pointing at, and a card is a picture before it is a token.
-                drawRing(poseStack, buffers, x, z, cardWidth, cardDepth,
+                drawRing(poseStack, onto, x, z, cardWidth, cardDepth,
                         where.rotation() + surface.facingDegrees(seatIndex), isTapped(card), lift);
             }
             // Turned with the board, so a card lying face up in front of its owner reads the
@@ -1609,7 +1472,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             // card on a table between two people does.
             int angle = where.rotation() + surface.facingDegrees(seatIndex);
             if (stacked) {
-                drawCardEdges(poseStack, buffers, packedLight, seat.sleeve(), x, z, cardWidth, cardDepth,
+                drawCardEdges(poseStack, onto, packedLight, seat.sleeve(), x, z, cardWidth, cardDepth,
                         angle + (isTapped(card) ? TablePosition.QUARTER_TURN : 0), lift - thickness, lift,
                         piles.depth(index) % 2 == 0);
             }
@@ -1621,19 +1484,19 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
                     && cards.get(top).placedAt().map(TablePosition::rotation).orElse(0) == where.rotation()
                     && isTapped(cards.get(top)) == isTapped(card);
             if (!covered) {
-                drawSleeved(poseStack, buffers, packedLight, card, seat.sleeve(),
+                drawSleeved(poseStack, onto, packedLight, card, seat.sleeve(),
                         x, z, cardWidth, cardDepth, angle, isTapped(card), lift);
             }
             drawn++;
             // What is attached to a card is fanned out beside it, so it shows whatever is on top.
-            drawn += drawAttached(poseStack, buffers, packedLight, table, attachments, card,
+            drawn += drawAttached(poseStack, onto, packedLight, table, attachments, card,
                     seat.sleeve(), seat.seat(), placed, angle, lift, span, budget - drawn, drawing);
             if (!covered) {
                 // On the card rather than at a height of their own: the writing on a card further
                 // down a stack was drawn at one fixed height, under every card piled on top of it.
-                writeOn(poseStack, buffers, packedLight, card, x, z, cardWidth, cardDepth, angle, lift + layer(2));
-                markUp(poseStack, buffers, packedLight, card, x, z, cardWidth, cardDepth, angle, lift + layer(2));
-                markTheOwner(poseStack, buffers, packedLight, card, seat.seat(), x, z, cardWidth, cardDepth,
+                writeOn(poseStack, onto, packedLight, card, x, z, cardWidth, cardDepth, angle, lift + layer(2));
+                markUp(poseStack, onto, packedLight, card, x, z, cardWidth, cardDepth, angle, lift + layer(2));
+                markTheOwner(poseStack, onto, packedLight, card, seat.seat(), x, z, cardWidth, cardDepth,
                         angle + (isTapped(card) ? TablePosition.QUARTER_TURN : 0), lift + layer(2), drawing);
             }
         }
@@ -1649,7 +1512,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * flickering on and off its creature reads as a fault rather than as an aura.
      */
     private int drawAttached(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, BlockPos table,
+            PoseStack poseStack, TableDrawing onto, int packedLight, BlockPos table,
             java.util.Map<CardInstanceId, List<CardView>> attachments, CardView host,
             dev.gathering.core.card.Sleeve sleeve, SeatId mat,
             Rect hostRect, int angle, float lift, float span, int budget, Drawn drawing) {
@@ -1673,10 +1536,10 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             float width = onSurface(at.width(), span);
             float depth = onSurface(at.height(), span);
             float above = lift + perCard() * (slot + 1);
-            drawSleeved(poseStack, buffers, packedLight, card, sleeve, x, z, width, depth,
+            drawSleeved(poseStack, onto, packedLight, card, sleeve, x, z, width, depth,
                     angle, isTapped(card), above);
             // An aura somebody else owns says so, on whatever it is attached to, as the flat board marks it.
-            markTheOwner(poseStack, buffers, packedLight, card, mat, x, z, width, depth,
+            markTheOwner(poseStack, onto, packedLight, card, mat, x, z, width, depth,
                     angle + (isTapped(card) ? TablePosition.QUARTER_TURN : 0), above + layer(2), drawing);
             drawn++;
         }
@@ -1695,7 +1558,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * @param turned the card's angle as it is drawn, its tap included, so the mark is on the card's own corner
      */
     private void markTheOwner(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, CardView card, SeatId mat,
+            PoseStack poseStack, TableDrawing onto, int packedLight, CardView card, SeatId mat,
             float x, float z, float cardWidth, float cardDepth, int turned, float lift, Drawn drawing) {
         if (!(card instanceof CardView.Visible visible)) {
             return;
@@ -1715,7 +1578,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         double radians = Math.toRadians(turned);
         float worldX = (float) (across * Math.cos(radians) - down * Math.sin(radians));
         float worldZ = (float) (across * Math.sin(radians) + down * Math.cos(radians));
-        writing(poseStack, buffers, packedLight, mark,
+        writing(poseStack, onto, packedLight, mark,
                 x + cardWidth / 2f + worldX, z + cardDepth / 2f + worldZ, line, room, turned, COUNT_BACKING, lift,
                 SeatColor.at(owner.index(), 0xFF));
         drawing.ownerMarks++;
@@ -1743,13 +1606,13 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * writing <em>is</em> the card, and a second copy is the same sentence twice.
      */
     private void writeOn(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, CardView card,
+            PoseStack poseStack, TableDrawing onto, int packedLight, CardView card,
             float x, float z, float cardWidth, float cardDepth, int angle, float lift) {
         String note = card.writtenOn().orElse(null);
         if (note == null || note.isBlank() || PaperFace.isPaper(card)) {
             return;
         }
-        writing(poseStack, buffers, packedLight, Component.literal(note),
+        writing(poseStack, onto, packedLight, Component.literal(note),
                 x + cardWidth / 2f, z + cardDepth / 2f,
                 cardDepth * NOTE_HEIGHT, cardWidth * WRITING_ROOM, angle, COUNT_BACKING, lift);
     }
@@ -1769,7 +1632,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * of a card nothing else has claimed - the note goes across the top.
      */
     private void markUp(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, CardView card,
+            PoseStack poseStack, TableDrawing onto, int packedLight, CardView card,
             float x, float z, float cardWidth, float cardDepth, int angle, float lift) {
         java.util.List<CounterText.Line> counters = CounterText.linesOn(card);
         String corner = CounterText.cornerNumber(card);
@@ -1783,7 +1646,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         // turn with it. The seat's own facing is already in the angle.
         float fromMiddle = cardDepth / 2f - line / 2f - cardDepth * MARK_MARGIN;
         if (corner != null) {
-            markAt(poseStack, buffers, packedLight, Component.literal(corner),
+            markAt(poseStack, onto, packedLight, Component.literal(corner),
                     middleX, z + cardDepth / 2f, fromMiddle, line, room, angle, lift);
             fromMiddle -= line;
         }
@@ -1791,7 +1654,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             Component text = Component.literal(counter.count() == null
                     ? counter.name()
                     : counter.name() + " " + counter.count());
-            markAt(poseStack, buffers, packedLight, text,
+            markAt(poseStack, onto, packedLight, text,
                     middleX, z + cardDepth / 2f, fromMiddle, line, room, angle, lift);
             fromMiddle -= line;
             if (fromMiddle < -cardDepth / 2f) {
@@ -1808,12 +1671,12 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * angle has to have its numbers along its own bottom edge and not along the table's.
      */
     private void markAt(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, Component text,
+            PoseStack poseStack, TableDrawing onto, int packedLight, Component text,
             float middleX, float middleZ, float fromMiddle, float line, float room, int angle, float lift) {
         double radians = Math.toRadians(angle);
         float across = (float) (Math.sin(radians) * fromMiddle);
         float down = (float) (Math.cos(radians) * fromMiddle);
-        writing(poseStack, buffers, packedLight, text,
+        writing(poseStack, onto, packedLight, text,
                 middleX - across, middleZ + down, line, room, angle, COUNT_BACKING, lift);
     }
 
@@ -1829,7 +1692,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * that gives away that the two are drawn by different code.
      */
     private void drawRing(
-            PoseStack poseStack, MultiBufferSource buffers, float x, float z,
+            PoseStack poseStack, TableDrawing onto, float x, float z,
             float width, float depth, int angle, boolean tapped, float lift) {
         float grow = Math.max(width, depth) * RING_THICKNESS;
         poseStack.pushPose();
@@ -1837,9 +1700,9 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         poseStack.translate(x + width / 2f, lift - layer(1), z + depth / 2f);
         int turned = angle + (tapped ? TablePosition.QUARTER_TURN : 0);
         if (Math.floorMod(turned, 360) != 0) {
-            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-turned));
+            poseStack.rotateDegrees(Axis.YP, -turned);
         }
-        VertexConsumer consumer = buffers.getBuffer(RenderType.debugQuads());
+        VertexConsumer consumer = onto.markings();
         flat(consumer, poseStack.last().pose(),
                 -width / 2f - grow, -depth / 2f - grow,
                 width / 2f + grow, depth / 2f + grow, RING_COLOR);
@@ -1849,47 +1712,44 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
     /** Closer than this to a table's middle, in blocks, and its event label is not drawn. */
     private static final double NEAR_ENOUGH_TO_BE_SEATED = 3.0;
 
-    /** A tournament table's number floating over it, with who is playing and the time left. */
-    private void drawEventLabel(TableBlockEntity table, PoseStack poseStack, MultiBufferSource buffers, int packedLight,
-            boolean inTheWorld) {
+    /** What floats over a tournament table: its number, who is playing and the time left; or nothing just now. */
+    private static List<Component> eventLabel(TableBlockEntity table, boolean inTheWorld) {
         net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-        List<net.minecraft.network.chat.Component> lines = new java.util.ArrayList<>();
-        lines.add(net.minecraft.network.chat.Component.translatable("label.gathering.event.table", table.eventTable()));
+        List<Component> lines = new ArrayList<>();
+        lines.add(Component.translatable("label.gathering.event.table", table.eventTable()));
         if (!table.eventLine().isEmpty()) {
-            lines.add(net.minecraft.network.chat.Component.literal(table.eventLine()));
+            lines.add(Component.literal(table.eventLine()));
         }
         if (table.eventEnds() > 0 && client.level != null) {
             long left = Math.max(0, table.eventEnds() - client.level.getGameTime()) / 20;
-            lines.add(net.minecraft.network.chat.Component.literal(
+            lines.add(Component.literal(
                     String.format(java.util.Locale.ROOT, "%d:%02d", left / 60, left % 60)));
         }
         // Not for the people sitting at it. The label is how a table is found across a hall; a
         // player already at the table has found it, and from a chair the label is a banner
         // across the top of their view.
         if (!inTheWorld) {
-            // Not the player's camera there, so not turned to it: facing north, as the scene is set.
-            FloatingLabel.draw(poseStack, buffers, lines, 1.0, 2.4, 1.0, com.mojang.math.Axis.YP.rotationDegrees(180));
-            return;
+            return lines;
         }
         // Measured from the player rather than from the camera. While somebody is seated the camera
         // has been moved out over their own table, so it is not where they are - a table across the
         // room read as near enough to be seated at, and their own read as far away.
         net.minecraft.world.phys.Vec3 eye = client.player != null
                 ? client.player.position()
-                : client.gameRenderer.getMainCamera().getPosition();
+                : client.gameRenderer.mainCamera().position();
         BlockPos at = table.getBlockPos();
         double dx = eye.x - (at.getX() + 1.0);
         double dz = eye.z - (at.getZ() + 1.0);
         if (dx * dx + dz * dz < NEAR_ENOUGH_TO_BE_SEATED * NEAR_ENOUGH_TO_BE_SEATED) {
-            return;
+            return List.of();
         }
         if (TableCameraView.isLooking()) {
             // And none of them while that camera is over a board. A label is kept a fixed distance
             // from the camera so it stays readable across a hall, and with the camera overhead that
             // put another table's label at arm's length in front of the board being played on.
-            return;
+            return List.of();
         }
-        FloatingLabel.draw(poseStack, buffers, lines, at, 1.0, 2.4, 1.0);
+        return lines;
     }
 
     /** A point on the shared surface, in blocks across the table's own footprint. */
@@ -1913,7 +1773,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * holds, and its count is already written on the table.
      */
     private void drawPileSides(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
             dev.gathering.core.card.Sleeve sleeve, int cards,
             float x, float z, float width, float depth, int angle, float height) {
         if (height <= 0f) {
@@ -1925,10 +1785,10 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         poseStack.pushPose();
         poseStack.translate(x + width / 2f, layer(ON_A_SLOT), z + depth / 2f);
         if (Math.floorMod(angle, 360) != 0) {
-            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-angle));
+            poseStack.rotateDegrees(Axis.YP, -angle);
         }
         PoseStack.Pose pose = poseStack.last();
-        VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutout(PLAIN_SLEEVE));
+        VertexConsumer consumer = onto.cutFrom(PLAIN_SLEEVE);
         float halfWidth = width / 2f;
         float halfDepth = depth / 2f;
         int bands = PileThickness.bands(cards);
@@ -1960,7 +1820,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * Every other card a shade darker, so the cards of a stack show as cards rather than a block.
      */
     private void drawCardEdges(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
             dev.gathering.core.card.Sleeve sleeve, float x, float z, float width, float depth,
             int angle, float bottom, float top, boolean darker) {
         dev.gathering.core.card.Sleeve drawn =
@@ -1969,10 +1829,10 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         poseStack.pushPose();
         poseStack.translate(x + width / 2f, 0f, z + depth / 2f);
         if (Math.floorMod(angle, 360) != 0) {
-            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-angle));
+            poseStack.rotateDegrees(Axis.YP, -angle);
         }
         PoseStack.Pose pose = poseStack.last();
-        VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutout(PLAIN_SLEEVE));
+        VertexConsumer consumer = onto.cutFrom(PLAIN_SLEEVE);
         for (int side = 0; side < PileThickness.SIDES; side++) {
             side(consumer, pose, side, width / 2f, depth / 2f, bottom, top, tint, packedLight);
         }
@@ -2032,10 +1892,10 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * Outside rather than over, so the card on top keeps its face.
      */
     private void drawArrival(
-            PoseStack poseStack, MultiBufferSource buffers,
+            PoseStack poseStack, TableDrawing onto,
             float x, float z, float width, float depth, float lift, int argb) {
         float edge = Math.min(width, depth) * SLOT_EDGE_THICKNESS * 1.6f;
-        VertexConsumer consumer = buffers.getBuffer(RenderType.debugQuads());
+        VertexConsumer consumer = onto.markings();
         Matrix4f pose = poseStack.last().pose();
         float above = lift + layer(3);
         flat(consumer, pose, x - edge, z - edge, x + width + edge, z, argb, above);
@@ -2046,10 +1906,10 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
 
     /** The aimed-at ring, drawn on the top of a pile rather than on the felt under it. */
     private void drawAimedTop(
-            PoseStack poseStack, MultiBufferSource buffers,
+            PoseStack poseStack, TableDrawing onto,
             float x, float z, float width, float depth, float lift) {
         float edge = Math.min(width, depth) * SLOT_EDGE_THICKNESS;
-        VertexConsumer consumer = buffers.getBuffer(RenderType.debugQuads());
+        VertexConsumer consumer = onto.markings();
         Matrix4f pose = poseStack.last().pose();
         float above = lift + layer(2);
         frame(consumer, pose, x, z, x + width, z + depth, edge, RING_COLOR, above);
@@ -2064,7 +1924,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * about the vertical, and a card turned clockwise on the screen must look it from above.
      */
     private void drawSleeved(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, CardView card,
+            PoseStack poseStack, TableDrawing onto, int packedLight, CardView card,
             dev.gathering.core.card.Sleeve sleeve, float x, float z, float width, float depth,
             int angle, boolean tapped, float lift) {
         if (card != null && !card.isFaceDown() && card instanceof CardView.Visible) {
@@ -2074,45 +1934,45 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
             // note. The choice is PaperFace's, the same one the flat board makes.
             dev.gathering.core.card.PaperStock stock = PaperFace.stockOf(card).orElse(null);
             if (stock != null) {
-                drawPaper(poseStack, buffers, packedLight, stock, card.writtenOn().orElse(null),
+                drawPaper(poseStack, onto, packedLight, stock, card.writtenOn().orElse(null),
                         x, z, width, depth, angle, tapped, lift);
                 return;
             }
-            draw(poseStack, buffers, packedLight, textureFor(card), x, z, width, depth,
+            draw(poseStack, onto, packedLight, textureFor(card), x, z, width, depth,
                     angle, tapped, lift);
             return;
         }
         dev.gathering.core.card.Sleeve drawn =
                 sleeve == null ? dev.gathering.core.card.Sleeve.DEFAULT : sleeve;
         if (drawn.isPrinted()) {
-            draw(poseStack, buffers, packedLight, CardFaceRenderer.CARD_BACK, x, z, width, depth,
+            draw(poseStack, onto, packedLight, CardFaceRenderer.CARD_BACK, x, z, width, depth,
                     angle, tapped, lift);
             return;
         }
-        draw(poseStack, buffers, packedLight, PLAIN_SLEEVE, x, z, width, depth,
+        draw(poseStack, onto, packedLight, PLAIN_SLEEVE, x, z, width, depth,
                 angle, tapped, lift, 0xFF000000 | drawn.tint());
         if (!drawn.hasEmblem()) {
             return;
         }
         float span = width * EMBLEM_SPAN;
-        draw(poseStack, buffers, packedLight, CardSleeves.emblem(drawn),
+        draw(poseStack, onto, packedLight, CardSleeves.emblem(drawn),
                 x + (width - span) / 2f, z + (depth - span) / 2f, span, span,
                 angle, tapped, lift + layer(1));
     }
 
     private void draw(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
-            ResourceLocation texture, float x, float z, float width, float depth,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
+            Identifier texture, float x, float z, float width, float depth,
             int angle, boolean tapped, float lift) {
-        draw(poseStack, buffers, packedLight, texture, x, z, width, depth, angle, tapped, lift,
+        draw(poseStack, onto, packedLight, texture, x, z, width, depth, angle, tapped, lift,
                 0xFFFFFFFF);
     }
 
     private void draw(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
-            ResourceLocation texture, float x, float z, float width, float depth,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
+            Identifier texture, float x, float z, float width, float depth,
             int angle, boolean tapped, float lift, int tint) {
-        draw(poseStack, buffers, packedLight, texture, x, z, width, depth, angle, tapped, lift, tint, 0f, 0f, 1f, 1f);
+        draw(poseStack, onto, packedLight, texture, x, z, width, depth, angle, tapped, lift, tint, 0f, 0f, 1f, 1f);
     }
 
     /**
@@ -2123,12 +1983,12 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * the room, at a size a card is read at.
      */
     private void drawPaper(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, dev.gathering.core.card.PaperStock stock,
+            PoseStack poseStack, TableDrawing onto, int packedLight, dev.gathering.core.card.PaperStock stock,
             String text, float x, float z, float width, float depth, int angle, boolean tapped, float lift) {
         net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
         net.minecraft.client.renderer.texture.TextureAtlasSprite sprite =
-                client.getGuiSprites().getSprite(GatheringSprites.of(PaperFace.elementOf(stock)));
-        draw(poseStack, buffers, packedLight, sprite.atlasLocation(), x, z, width, depth, angle, tapped, lift,
+                GatheringSprites.atlas(client).getSprite(GatheringSprites.of(PaperFace.elementOf(stock)));
+        draw(poseStack, onto, packedLight, sprite.atlasLocation(), x, z, width, depth, angle, tapped, lift,
                 0xFFFFFFFF, sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
         // Rounded up: on a card this small, one pixel is a word cut to its first two letters or to its first.
         int across = Math.max(PAPER_SMALLEST_PIXELS, Math.min(PAPER_LARGEST_PIXELS, drawingAtTheCamera
@@ -2141,14 +2001,14 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         int turned = angle + (tapped ? TablePosition.QUARTER_TURN : 0);
         float above = lift + layer(1);
         if (face.titled()) {
-            writeOnTheCard(poseStack, buffers, packedLight, PaperFace.title(), x, z, width, depth, perPixel,
+            writeOnTheCard(poseStack, onto, packedLight, PaperFace.title(), x, z, width, depth, perPixel,
                     across / 2f, face.titleTop() + font.lineHeight / 2f, font.lineHeight, face.room(), turned, above,
                     PaperFace.titleColor());
         }
         float top = face.firstLine();
         for (String row : face.lines()) {
             float tall = font.lineHeight * face.scale();
-            writeOnTheCard(poseStack, buffers, packedLight, Component.literal(row), x, z, width, depth, perPixel,
+            writeOnTheCard(poseStack, onto, packedLight, Component.literal(row), x, z, width, depth, perPixel,
                     face.left() + face.room() / 2f, top + tall / 2f, tall, face.room() + 1, turned, above,
                     PaperFace.inkOf(stock));
             top += face.lineHeight();
@@ -2164,7 +2024,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * many pixels across, and turned with the card.
      */
     private void writeOnTheCard(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, Component text,
+            PoseStack poseStack, TableDrawing onto, int packedLight, Component text,
             float x, float z, float width, float depth, float perPixel, float middleX, float middleY, float tall,
             float room, int turned, float lift, int color) {
         float across = middleX * perPixel - width / 2f;
@@ -2172,7 +2032,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
         double radians = Math.toRadians(turned);
         float worldX = (float) (across * Math.cos(radians) - down * Math.sin(radians));
         float worldZ = (float) (across * Math.sin(radians) + down * Math.cos(radians));
-        writing(poseStack, buffers, packedLight, text, x + width / 2f + worldX, z + depth / 2f + worldZ,
+        writing(poseStack, onto, packedLight, text, x + width / 2f + worldX, z + depth / 2f + worldZ,
                 tall * perPixel, room * perPixel, turned, 0, lift, color);
     }
 
@@ -2190,20 +2050,20 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
     private Drawn drawingNow;
 
     private void draw(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight,
-            ResourceLocation texture, float x, float z, float width, float depth,
+            PoseStack poseStack, TableDrawing onto, int packedLight,
+            Identifier texture, float x, float z, float width, float depth,
             int angle, boolean tapped, float lift, int tint, float u0, float v0, float u1, float v1) {
         poseStack.pushPose();
         poseStack.translate(x + width / 2f, lift, z + depth / 2f);
         int turned = angle + (tapped ? TablePosition.QUARTER_TURN : 0);
         if (Math.floorMod(turned, 360) != 0) {
-            poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-turned));
+            poseStack.rotateDegrees(Axis.YP, -turned);
         }
 
         float halfWidth = width / 2f;
         float halfDepth = depth / 2f;
         Matrix4f pose = poseStack.last().pose();
-        VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutout(texture));
+        VertexConsumer consumer = onto.cutFrom(texture);
 
         // Wound counterclockwise seen from above, so the face points at the sky.
         vertex(consumer, pose, -halfWidth, -halfDepth, u0, v0, packedLight, tint);
@@ -2292,7 +2152,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
      * A card whose art has not arrived, and every anonymous one, is a card back - which for
      * the anonymous ones is not a fallback but the correct picture.
      */
-    private static ResourceLocation textureFor(CardView card) {
+    private static Identifier textureFor(CardView card) {
         if (!(card instanceof CardView.Visible visible)) {
             return CardFaceRenderer.CARD_BACK;
         }
@@ -2302,7 +2162,7 @@ public class TableMiniatureRenderer implements BlockEntityRenderer<TableBlockEnt
     }
 
     /** The same for a card known only as a printing, such as one in the pot: this side of it, or a card back. */
-    private static ResourceLocation textureFor(CardComponent card, boolean turnedOver) {
+    private static Identifier textureFor(CardComponent card, boolean turnedOver) {
         Optional<dev.gathering.network.CardSummary> summary = ClientCardCache.get().summary(card);
         return summary
                 .map(found -> found.sideShown(turnedOver).smallImage())

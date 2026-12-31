@@ -6,7 +6,7 @@ import dev.gathering.core.match.MatchRules;
 import dev.gathering.core.ui.Rect;
 import dev.gathering.network.StartTablePayload;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -158,7 +158,7 @@ public final class TableSetupScreen extends Screen {
                 sharedLearnRow ? panel.right() - MARGIN - half : panel.x() + MARGIN, eventTop,
                 sharedLearnRow ? half : whole, ROW_HEIGHT,
                 Component.translatable("screen.gathering.setup.event"),
-                () -> this.minecraft.setScreen(new PodCreateScreen(table, this))));
+                () -> this.minecraft.gui.setScreen(new PodCreateScreen(table, this))));
 
         // A long table can be one surface or several tables side by side. Offered only where
         // there is more than one table to split, and said as what pressing it does.
@@ -193,7 +193,7 @@ public final class TableSetupScreen extends Screen {
         // the server, so there is nothing that can be refused, nothing to wait for and no
         // table to take over - which is what makes this work at a table somebody else is
         // already playing at, and on a fresh install with no cards downloaded at all.
-        this.minecraft.setScreen(TableScreen.learning(table));
+        this.minecraft.gui.setScreen(TableScreen.learning(table));
     }
 
     /**
@@ -264,16 +264,16 @@ public final class TableSetupScreen extends Screen {
         this.onClose();
     }
 
-    /** Behind the widgets. Drawn in render(), the panel covers every button on the screen. */
+    /** Behind the widgets. Drawn after them, the panel covers every button on the screen. */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         GuiText.drawCentered(graphics, this.font, this.title,
                 panel.x() + panel.width() / 2, panel.y() + 4, panel.width() - MARGIN * 2, LABEL);
@@ -310,7 +310,7 @@ public final class TableSetupScreen extends Screen {
     private String chosenSaid = "";
 
     @Override
-    protected void renderBlurredBackground(float partialTick) {
+    protected void extractBlurredBackground(GuiGraphicsExtractor graphics) {
         // The table is behind this and worth seeing; a blur makes it look like a pause menu.
     }
 

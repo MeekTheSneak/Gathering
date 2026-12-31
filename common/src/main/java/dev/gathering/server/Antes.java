@@ -138,7 +138,7 @@ public final class Antes {
         if (player == null || tableOrigin == null || answer == null) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         if (!TableReach.within(player, tableOrigin)) {
             return;
         }

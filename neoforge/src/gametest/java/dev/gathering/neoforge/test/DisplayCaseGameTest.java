@@ -1,15 +1,14 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.BreakRules;
 import dev.gathering.block.DisplayCaseBlockEntity;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
 import dev.gathering.item.GatheringContent;
+import dev.gathering.server.SavedTags;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -17,8 +16,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * One card, under glass, and who may touch it.
@@ -28,8 +25,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * what goes in is face up. A case is drawn on every client that can see the block, so a face-down card
  * in one would be a hidden identity handed to the room.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DisplayCaseGameTest {
 
     private static final UUID BOLT = UUID.fromString("11111111-1111-4111-8111-111111111111");
@@ -162,7 +157,7 @@ public final class DisplayCaseGameTest {
 
         CompoundTag saved = display.saveWithFullMetadata(helper.getLevel().registryAccess());
         DisplayCaseBlockEntity again = place(helper, new BlockPos(3, 1, 1));
-        again.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(again, saved, helper.getLevel().registryAccess());
 
         if (again.card().flatMap(CardComponent::scryfallId).filter(BOLT::equals).isEmpty()) {
             helper.fail("a case read back off the disk is showing " + again.card());
@@ -276,7 +271,7 @@ public final class DisplayCaseGameTest {
 
         CompoundTag written = display.saveWithoutMetadata(helper.getLevel().registryAccess());
         DisplayCaseBlockEntity read = place(helper, new BlockPos(1, 1, 3));
-        read.loadWithComponents(written, helper.getLevel().registryAccess());
+        Fixtures.load(read, written, helper.getLevel().registryAccess());
         if (!read.isLocked()) {
             helper.fail("a locked case was saved and came back unlocked");
             return;
@@ -299,12 +294,12 @@ public final class DisplayCaseGameTest {
         display.show(new CardComponent(java.util.Optional.of(printing), false, java.util.Optional.empty(), false));
         owner.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
         BlockPos where = helper.absolutePos(at);
-        owner.moveTo(where.getX() + 0.5, where.getY(), where.getZ() + 1.5);
+        owner.snapTo(where.getX() + 0.5, where.getY(), where.getZ() + 1.5);
         // Every slot the card could go in full of something else, so the hand holds stone, not a card.
-        for (int slot = 0; slot < owner.getInventory().items.size(); slot++) {
-            owner.getInventory().items.set(slot, new ItemStack(net.minecraft.world.item.Items.STONE, 64));
+        for (int slot = 0; slot < owner.getInventory().getNonEquipmentItems().size(); slot++) {
+            owner.getInventory().getNonEquipmentItems().set(slot, new ItemStack(net.minecraft.world.item.Items.STONE, 64));
         }
-        owner.getInventory().offhand.set(0, new ItemStack(net.minecraft.world.item.Items.STONE, 64));
+        owner.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(net.minecraft.world.item.Items.STONE, 64));
         clearDropped(helper, owner);
 
         owner.gameMode.useItemOn(owner, helper.getLevel(), owner.getMainHandItem(), InteractionHand.MAIN_HAND,
@@ -424,7 +419,7 @@ public final class DisplayCaseGameTest {
         CompoundTag saved = display.saveWithFullMetadata(registries);
         BlockPos readAt = new BlockPos(3, 1, 1);
         DisplayCaseBlockEntity read = place(helper, readAt);
-        read.loadWithComponents(saved, registries);
+        Fixtures.load(read, saved, registries);
         click(helper, owner, readAt, ItemStack.EMPTY);
         ItemStack out = null;
         for (int slot = 0; slot < owner.getInventory().getContainerSize(); slot++) {
@@ -497,13 +492,13 @@ public final class DisplayCaseGameTest {
         CardComponent listed = new CardComponent(java.util.Optional.of(BOLT), true, java.util.Optional.empty(), false);
         CardComponent single = new CardComponent(java.util.Optional.of(UUID.randomUUID()), false, java.util.Optional.empty(), false);
         CompoundTag old = new CompoundTag();
-        old.putUUID("Owner", owner.getUUID());
+        SavedTags.putUuid(old, "Owner", owner.getUUID());
         old.put("Card", CardComponent.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, single).result().orElseThrow());
         net.minecraft.nbt.ListTag cards = new net.minecraft.nbt.ListTag();
         cards.add(CardComponent.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, listed).result().orElseThrow());
         old.put("Cards", cards);
 
-        display.loadWithComponents(old, registries);
+        Fixtures.load(display, old, registries);
 
         if (!display.cards().equals(java.util.List.of(single, listed))) {
             helper.fail("a case saved before it kept histories came back showing " + display.cards());
@@ -586,7 +581,7 @@ public final class DisplayCaseGameTest {
     private static void click(GameTestHelper helper, ServerPlayer player, BlockPos at, ItemStack holding) {
         player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
         BlockPos where = helper.absolutePos(at);
-        player.moveTo(where.getX() + 0.5, where.getY(), where.getZ() + 1.5);
+        player.snapTo(where.getX() + 0.5, where.getY(), where.getZ() + 1.5);
         player.setItemInHand(InteractionHand.MAIN_HAND, holding);
         player.gameMode.useItemOn(player, helper.getLevel(), player.getMainHandItem(),
                 InteractionHand.MAIN_HAND,

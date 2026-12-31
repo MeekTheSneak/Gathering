@@ -22,7 +22,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -69,7 +69,7 @@ public final class ClientSetSymbols {
      * session that wanders through hundreds of sets rather than a working eviction policy -
      * and redrawing one costs nothing, because the outline it is drawn from is still here.
      */
-    private final Map<String, ResourceLocation> drawn = new java.util.LinkedHashMap<>(16, 0.75f, true);
+    private final Map<String, Identifier> drawn = new java.util.LinkedHashMap<>(16, 0.75f, true);
 
     /** As many drawn symbols as are kept before the lot are released and drawn again. */
     private static final int MOST_DRAWN = 64;
@@ -123,7 +123,7 @@ public final class ClientSetSymbols {
      *
      * @param color packed ARGB; the symbol is a silhouette and this is what it is printed in
      */
-    public Optional<ResourceLocation> symbol(String setCode, int color, int size) {
+    public Optional<Identifier> symbol(String setCode, int color, int size) {
         // The ready answer first, on the key the caller can hand in unchanged. This is asked every
         // frame for every pack in view, and it was spending a trim, a lowercase, an Optional and a
         // three-part string concatenation to build a key, before looking anything up with it - five
@@ -133,7 +133,7 @@ public final class ClientSetSymbols {
         if (readyKey != null) {
             // Through the drawn map rather than around it, so asking for a symbol counts as using it
             // and the one given up when the cache is full is the one used longest ago.
-            ResourceLocation alreadyDrawn = drawn.get(readyKey);
+            Identifier alreadyDrawn = drawn.get(readyKey);
             if (alreadyDrawn != null) {
                 return Optional.of(alreadyDrawn);
             }
@@ -147,7 +147,7 @@ public final class ClientSetSymbols {
         if (undrawable.contains(key)) {
             return Optional.empty();
         }
-        ResourceLocation alreadyThere = drawn.get(key);
+        Identifier alreadyThere = drawn.get(key);
         if (alreadyThere != null) {
             ready.put(asking, key);
             return Optional.of(alreadyThere);
@@ -247,7 +247,7 @@ public final class ClientSetSymbols {
     // ------------------------------------------------------------------ draw
 
     /** Client thread only: registering a texture touches GL. */
-    private Optional<ResourceLocation> draw(String key, SetSymbol outline, int color, int size) {
+    private Optional<Identifier> draw(String key, SetSymbol outline, int color, int size) {
         int across = Math.max(1, size);
         NativeImage image = null;
         try {
@@ -260,8 +260,7 @@ public final class ClientSetSymbols {
             for (int y = 0; y < across; y++) {
                 for (int x = 0; x < across; x++) {
                     int alpha = (mask[y * across + x] & 0xFF) * tint / 255;
-                    // NativeImage packs ABGR, not ARGB.
-                    image.setPixelRGBA(x, y, (alpha << 24) | (blue << 16) | (green << 8) | red);
+                    image.setPixel(x, y, (alpha << 24) | (red << 16) | (green << 8) | blue);
                 }
             }
             if (drawn.size() >= MOST_DRAWN) {
@@ -274,8 +273,8 @@ public final class ClientSetSymbols {
                 drawn.remove(gone);
                 ready.values().removeIf(gone::equals);
             }
-            ResourceLocation id = Gathering.id("set_symbol/" + textureCounter.incrementAndGet());
-            DynamicTexture texture = new DynamicTexture(image);
+            Identifier id = Gathering.id("set_symbol/" + textureCounter.incrementAndGet());
+            DynamicTexture texture = new DynamicTexture(id::toString, image);
             image = null;
             Minecraft.getInstance().getTextureManager().register(id, texture);
             drawn.put(key, id);

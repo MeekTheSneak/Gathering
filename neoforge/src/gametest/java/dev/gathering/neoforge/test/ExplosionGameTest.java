@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.BreakRules;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableClusters;
@@ -10,13 +9,10 @@ import dev.gathering.block.TableSessions;
 import dev.gathering.core.table.SeatAnchor;
 import dev.gathering.item.GatheringContent;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What is in use is not blown up.
@@ -28,8 +24,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * "this table, which has a game on it" cannot be answered by the block. Both loaders take entries
  * out of the explosion's own list instead, and both ask the same method.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ExplosionGameTest {
 
     /** A whole table with a game on it, and TNT going off in the middle of it. */

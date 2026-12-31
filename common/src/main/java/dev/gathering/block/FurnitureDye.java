@@ -1,10 +1,9 @@
 package dev.gathering.block;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
-import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -17,24 +16,30 @@ public final class FurnitureDye {
 
     private FurnitureDye() {}
 
-    public static ItemInteractionResult use(ItemStack stack, BlockState state, Level level,
+    /** The color this dyes things, or null for something that is not a dye. */
+    public static DyeColor dyeOf(ItemStack stack) {
+        return stack.get(net.minecraft.core.component.DataComponents.DYE);
+    }
+
+    public static InteractionResult use(ItemStack stack, BlockState state, Level level,
             BlockPos pos, Player player) {
-        if (!(stack.getItem() instanceof DyeItem dye)) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        DyeColor dye = dyeOf(stack);
+        if (dye == null) {
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
-        if (level.isClientSide()) return ItemInteractionResult.SUCCESS;
-        if (!player.mayBuild() || !level.mayInteract(player, pos)) return ItemInteractionResult.FAIL;
+        if (level.isClientSide()) return InteractionResult.SUCCESS;
+        if (!player.mayBuild() || !level.mayInteract(player, pos)) return InteractionResult.FAIL;
         // Browsing a public collection does not grant the right to recolor its cabinet.
         if (level.getBlockEntity(pos) instanceof CollectionBlockEntity collection
                 && !collection.rights().isOwner(player.getUUID())) {
-            return ItemInteractionResult.FAIL;
+            return InteractionResult.FAIL;
         }
-        if (state.getValue(FELT) != dye.getDyeColor()
-                && level.setBlock(pos, state.setValue(FELT, dye.getDyeColor()), Block.UPDATE_ALL)
+        if (state.getValue(FELT) != dye
+                && level.setBlock(pos, state.setValue(FELT, dye), Block.UPDATE_ALL)
                 && !player.getAbilities().instabuild) {
             stack.shrink(1);
         }
-        return ItemInteractionResult.SUCCESS;
+        return InteractionResult.SUCCESS;
     }
 
     public static int tint(BlockState state, int tintIndex) {

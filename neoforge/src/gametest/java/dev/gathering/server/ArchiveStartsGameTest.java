@@ -1,6 +1,5 @@
 package dev.gathering.server;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.booster.ArchiveAudit;
 import dev.gathering.core.card.SetRelease;
 import dev.gathering.platform.Platform;
@@ -15,17 +14,13 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Which start of the archive an answer belongs to, checked where only this package can reach: the answer
  * {@link Archive#remainderOf} keeps for a family, and the point between reading its start and keeping it.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ArchiveStartsGameTest {
 
     /**

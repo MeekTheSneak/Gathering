@@ -4,15 +4,12 @@ import dev.gathering.Gathering;
 import dev.gathering.item.GatheringContent;
 import java.util.List;
 import net.minecraft.core.NonNullList;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Everything this mod adds can be got hold of without creative mode.
@@ -23,8 +20,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * where every card a player owns lives, and the only way to a first one was the creative
  * menu.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CraftingGameTest {
 
     @GameTest(template = "empty")
@@ -40,8 +35,8 @@ public final class CraftingGameTest {
     @GameTest(template = "empty")
     public static void aTableCanBeCrafted(GameTestHelper helper) {
         crafts(helper, GatheringContent.TABLE_ITEM.get(), List.of(
-                new ItemStack(Items.WHITE_WOOL), new ItemStack(Items.WHITE_WOOL),
-                new ItemStack(Items.WHITE_WOOL),
+                new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)), new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)),
+                new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)),
                 new ItemStack(Items.DARK_OAK_PLANKS), new ItemStack(Items.DARK_OAK_PLANKS),
                 new ItemStack(Items.DARK_OAK_PLANKS),
                 new ItemStack(Items.DARK_OAK_PLANKS), ItemStack.EMPTY, new ItemStack(Items.DARK_OAK_PLANKS)));
@@ -50,8 +45,8 @@ public final class CraftingGameTest {
     @GameTest(template = "empty")
     public static void aStoneTableCanBeCrafted(GameTestHelper helper) {
         crafts(helper, GatheringContent.COBBLESTONE_TABLE_ITEM.get(), List.of(
-                new ItemStack(Items.WHITE_WOOL), new ItemStack(Items.WHITE_WOOL),
-                new ItemStack(Items.WHITE_WOOL),
+                new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)), new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)),
+                new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)),
                 new ItemStack(Items.COBBLESTONE), new ItemStack(Items.COBBLESTONE),
                 new ItemStack(Items.COBBLESTONE),
                 new ItemStack(Items.COBBLESTONE), ItemStack.EMPTY, new ItemStack(Items.COBBLESTONE)));
@@ -65,7 +60,7 @@ public final class CraftingGameTest {
     @GameTest(template = "empty")
     public static void aShopCounterCanBeCrafted(GameTestHelper helper) {
         crafts(helper, GatheringContent.SHOP_COUNTER_ITEM.get(), List.of(
-                new ItemStack(Items.WHITE_WOOL), new ItemStack(Items.GOLD_INGOT), new ItemStack(Items.WHITE_WOOL),
+                new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)), new ItemStack(Items.GOLD_INGOT), new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)),
                 new ItemStack(Items.DARK_OAK_PLANKS), new ItemStack(Items.PAPER),
                 new ItemStack(Items.DARK_OAK_PLANKS),
                 new ItemStack(Items.DARK_OAK_PLANKS), new ItemStack(Items.DARK_OAK_PLANKS),
@@ -97,7 +92,7 @@ public final class CraftingGameTest {
     @GameTest(template = "empty")
     public static void theWoodYouLayOutIsTheWoodYouGet(GameTestHelper helper) {
         crafts(helper, item("spruce_table"), List.of(
-                new ItemStack(Items.WHITE_WOOL), new ItemStack(Items.WHITE_WOOL), new ItemStack(Items.WHITE_WOOL),
+                new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)), new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)), new ItemStack(Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE)),
                 new ItemStack(Items.SPRUCE_PLANKS), new ItemStack(Items.SPRUCE_PLANKS), new ItemStack(Items.SPRUCE_PLANKS),
                 new ItemStack(Items.SPRUCE_PLANKS), ItemStack.EMPTY, new ItemStack(Items.SPRUCE_PLANKS)));
         crafts(helper, item("cherry_chair"), List.of(
@@ -116,7 +111,7 @@ public final class CraftingGameTest {
 
     /** One wood's furniture, by id. */
     private static Item item(String id) {
-        return net.minecraft.core.registries.BuiltInRegistries.ITEM.get(Gathering.id(id));
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(Gathering.id(id));
     }
 
     /** Lays the nine stacks out on a bench and checks what comes off it. */
@@ -128,7 +123,7 @@ public final class CraftingGameTest {
         CraftingInput input = CraftingInput.of(3, 3, slots);
         ItemStack made = helper.getLevel().getServer().getRecipeManager()
                 .getRecipeFor(RecipeType.CRAFTING, input, helper.getLevel())
-                .map(found -> found.value().assemble(input, helper.getLevel().registryAccess()))
+                .map(found -> found.value().assemble(input))
                 .orElse(ItemStack.EMPTY);
 
         if (!made.is(wanted)) {

@@ -22,7 +22,7 @@ public final class EventPointers {
                 .map(pairing -> pairing.table()).orElse(0);
         // The coordinates a player can walk to, which for a table on a moving structure are not its
         // block's. The pointer is sent the block, and follows the structure as it moves.
-        BlockPos there = BlockPos.containing(dev.gathering.platform.WorldSpace.get().centerInWorld(player.serverLevel(), seat));
+        BlockPos there = BlockPos.containing(dev.gathering.platform.WorldSpace.get().centerInWorld(player.level(), seat));
         player.sendSystemMessage(Component.translatable("message.gathering.event.go_to_table", table,
                 there.getX(), there.getY(), there.getZ()));
         Sending.to(player, new EventPointerPayload(seat, Math.max(1, table)));

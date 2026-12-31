@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.DeckComponent;
@@ -8,14 +7,11 @@ import dev.gathering.item.DeckItem;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A creative player moving a deck keeps its cards.
@@ -23,8 +19,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * client is sent it - cards hidden - and handed back through the creative slot packet, which is
  * exactly what the creative inventory does when a deck is picked up and put down.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CreativeDeckGameTest {
 
     @GameTest(template = "empty")
@@ -128,7 +122,7 @@ public final class CreativeDeckGameTest {
             player.getInventory().setItem(1, dev.gathering.item.CardItem.of(putIn));
             // A tick first, the way a deck in somebody's hand is ticked: that is where a deck is given
             // its handle and where the vault first hears about it.
-            real.inventoryTick(helper.getLevel(), player, 0, true);
+            real.inventoryTick(helper.getLevel(), player, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
 
             ItemStack held = asAClientSeesIt(helper, player.getInventory().getItem(0));
             DeckComponent hidden = DeckItem.deckOf(held).orElseThrow();
@@ -148,7 +142,7 @@ public final class CreativeDeckGameTest {
             // And the ticks that follow, which is where a deck is put back together.
             ItemStack landed = player.getInventory().getItem(0);
             for (int tick = 0; tick < 3; tick++) {
-                landed.inventoryTick(helper.getLevel(), player, 0, true);
+                landed.inventoryTick(helper.getLevel(), player, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
             }
 
             DeckComponent after = DeckItem.deckOf(landed).orElse(null);

@@ -6,7 +6,7 @@ import dev.gathering.network.DeckNotLegalPayload;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -37,7 +37,7 @@ public final class DeckNotLegalScreen extends Screen {
     }
 
     public static void accept(DeckNotLegalPayload asked) {
-        Minecraft.getInstance().setScreen(new DeckNotLegalScreen(asked));
+        Minecraft.getInstance().gui.setScreen(new DeckNotLegalScreen(asked));
     }
 
     @Override
@@ -66,25 +66,25 @@ public final class DeckNotLegalScreen extends Screen {
         addRenderableWidget(GatheringButtons.of(panel.right() - MARGIN - half, decideTop, half, ROW,
                 Component.translatable("screen.gathering.not_legal.anyway"), () -> {
                     ClientNetworking.send(new ChooseDeckPayload(asked.table(), asked.slot(), true, java.util.Optional.empty()));
-                    this.minecraft.setScreen(null);
+                    this.minecraft.gui.setScreen(null);
                 }));
     }
 
     /** Back to the list of decks, to choose another. */
     @Override
     public void onClose() {
-        this.minecraft.setScreen(new DeckPickerScreen(asked.table(), DeckPickerScreen.lastLoaners()));
+        this.minecraft.gui.setScreen(new DeckPickerScreen(asked.table(), DeckPickerScreen.lastLoaners()));
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Prompts.panel(graphics, panel);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         int inner = panel.width() - MARGIN * 2;
         GuiText.drawCentered(graphics, this.font, this.title, panel.x() + panel.width() / 2, panel.y() + MARGIN, inner, WARN);
         int y = panel.y() + MARGIN + this.font.lineHeight + GAP;

@@ -6,7 +6,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -42,7 +42,7 @@ public final class ReplayListScreen extends Screen {
 
     public static void accept(ReplayListPayload listed) {
         Minecraft client = Minecraft.getInstance();
-        client.setScreen(new ReplayListScreen(listed.games()));
+        client.gui.setScreen(new ReplayListScreen(listed.games()));
     }
 
     private int panelWidth() {
@@ -148,18 +148,18 @@ public final class ReplayListScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Prompts.panel(graphics, new dev.gathering.core.ui.Rect(
                 panelLeft(), panelTop(), panelWidth(), panelHeight()));
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         int inner = panelWidth() - PADDING * 2;
         GuiText.drawCentered(graphics, this.font, getTitle(),
-                panelLeft() + panelWidth() / 2, panelTop() + PADDING, inner, 0xFFFFFF);
+                panelLeft() + panelWidth() / 2, panelTop() + PADDING, inner, 0xFFFFFFFF);
         GuiText.drawCentered(graphics, this.font,
                 Component.translatable(games.isEmpty()
                         ? "screen.gathering.replays.none"

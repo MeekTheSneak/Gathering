@@ -1,0 +1,11 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "gathering:item/trophy",
+    "tints": [
+      {
+        "type": "gathering:trophy"
+      }
+    ]
+  }
+}

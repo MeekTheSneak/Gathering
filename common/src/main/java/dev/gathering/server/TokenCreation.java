@@ -39,7 +39,7 @@ public final class TokenCreation {
     }
 
     public static void handle(ServerPlayer player, CardDataService service, CreateTokenPayload payload) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = originFor(player, payload.table(), level).orElse(null);
         if (origin == null) {
             return;
@@ -127,7 +127,7 @@ public final class TokenCreation {
      */
     public static void handleChosen(
             ServerPlayer player, CardDataService service, dev.gathering.network.MakeTokenPayload payload) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = originFor(player, payload.table(), level).orElse(null);
         if (origin == null) {
             return;

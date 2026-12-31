@@ -40,7 +40,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:spruce_collection"
+        "recipes": "gathering:spruce_collection"
       }
     }
   },

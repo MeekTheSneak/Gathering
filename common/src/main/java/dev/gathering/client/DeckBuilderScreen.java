@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.collection.BuildCard;
 import dev.gathering.core.collection.CardKind;
@@ -20,10 +21,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -121,7 +124,7 @@ public final class DeckBuilderScreen extends ChildScreen {
     /**
      * The deck grouped for drawing, worked out when the deck changes rather than every frame.
      * <p>Grouping a hundred-card deck builds two maps, a list per kind, a row per copy, and then
-     * sorts each pile - and it was being done inside {@code render}, three times over with the
+     * sorts each pile - and it was being done on every frame, three times over with the
      * colors outside the commander's identity and the mana curve beside it. That is several hundred
      * allocations and a sort, sixty times a second, to draw a list that only moves when somebody
      * clicks. The sideboard screen made exactly this fix and wrote down why; the builder never got
@@ -289,14 +292,14 @@ public final class DeckBuilderScreen extends ChildScreen {
             // has been handed over.
             net.minecraft.client.gui.components.Button fromList = GatheringButtons.of(footer.fromList(),
                     Component.translatable("screen.gathering.builder.from_list"),
-                    () -> this.minecraft.setScreen(new DecklistImportScreen(where, this)));
+                    () -> this.minecraft.gui.setScreen(new DecklistImportScreen(where, this)));
             fromList.active = !waiting;
             addRenderableWidget(fromList);
             // Chosen while the deck is being built rather than after it exists, because a deck
             // handed over in somebody else's sleeves is a deck they have to go and fix.
             net.minecraft.client.gui.components.Button sleeves = GatheringButtons.of(footer.sleeves(),
                     Component.translatable("screen.gathering.deck.sleeves"),
-                    () -> this.minecraft.setScreen(
+                    () -> this.minecraft.gui.setScreen(
                             new SleeveScreen(sleeve, picked -> sleeve = picked, this)));
             sleeves.active = !waiting;
             addRenderableWidget(sleeves);
@@ -542,7 +545,7 @@ public final class DeckBuilderScreen extends ChildScreen {
         // One row per distinct card, counted, so four copies read as one entry saying four
         // rather than as four entries - which is how the collection shows them.
         java.util.Map<CardComponent, Integer> counted = new java.util.LinkedHashMap<>();
-        for (net.minecraft.world.item.ItemStack stack : player.getInventory().items) {
+        for (net.minecraft.world.item.ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (stack.isEmpty() || !(stack.getItem() instanceof dev.gathering.item.CardItem)) {
                 continue;
             }
@@ -776,8 +779,8 @@ public final class DeckBuilderScreen extends ChildScreen {
     // --------------------------------------------------------------- drawing
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Rect box = boxPane();
         Rect deck = deckPane();
         GatheringSprites.inset(graphics, box.x() - BOX_WALL, box.y() - BOX_WALL,
@@ -787,8 +790,8 @@ public final class DeckBuilderScreen extends ChildScreen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         drawHeading(graphics);
 
         drawBox(graphics, mouseX, mouseY);
@@ -803,7 +806,7 @@ public final class DeckBuilderScreen extends ChildScreen {
         // where the columns ended up this frame.
         List<Component> tip = tipForCurve(mouseX, mouseY);
         if (!tip.isEmpty()) {
-            graphics.renderTooltip(this.font, tip, java.util.Optional.empty(), mouseX, mouseY);
+            graphics.setTooltipForNextFrame(this.font, tip, java.util.Optional.empty(), mouseX, mouseY);
         }
     }
 
@@ -814,7 +817,7 @@ public final class DeckBuilderScreen extends ChildScreen {
      * on when a press does nothing - and it was drawn on the line under it, which is the top of the name
      * box, so the two were written through each other.
      */
-    private void drawHeading(GuiGraphics graphics) {
+    private void drawHeading(GuiGraphicsExtractor graphics) {
         if (saidBack != null) {
             GuiText.draw(graphics, this.font, saidBack, MARGIN, MARGIN, this.width - MARGIN * 2, WARN);
             return;
@@ -834,7 +837,7 @@ public final class DeckBuilderScreen extends ChildScreen {
                 MARGIN, MARGIN, room, TEXT);
     }
 
-    private void drawBox(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void drawBox(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         Grid grid = grid();
         CollectionPagePayload.Row over = null;
         int shown = Math.min(rows.size(), grid.cells());
@@ -846,7 +849,7 @@ public final class DeckBuilderScreen extends ChildScreen {
 
             CardSummary about = row.about().orElse(null);
             if (about == null) {
-                graphics.blit(CardFaceRenderer.CARD_BACK, cell.x(), cell.y(), 0f, 0f,
+                graphics.blit(RenderPipelines.GUI_TEXTURED, CardFaceRenderer.CARD_BACK, cell.x(), cell.y(), 0f, 0f,
                         cell.width(), cell.height(), cell.width(), cell.height());
             } else {
                 CardInspectPanel.renderArt(graphics, about, row.card().flipped(),
@@ -897,7 +900,7 @@ public final class DeckBuilderScreen extends ChildScreen {
      * <p>Scrolled rather than paged: a decklist is one thing somebody reads top to bottom, and
      * a hundred-card deck in pages of twenty is four page turns to answer "how many lands".
      */
-    private void drawDeck(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void drawDeck(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         Rect pane = deckPane();
         int curveHeight = CURVE_HEIGHT;
         regroupIfChanged();
@@ -905,7 +908,7 @@ public final class DeckBuilderScreen extends ChildScreen {
         // and what is drawn are one answer.
         dev.gathering.core.ui.BuilderList layout = listLayout();
 
-        graphics.drawString(this.font,
+        graphics.text(this.font,
                 fromPockets()
                         ? Component.translatable("screen.gathering.builder.picked",
                                 build.total(), alreadyInTheDeck())
@@ -941,7 +944,7 @@ public final class DeckBuilderScreen extends ChildScreen {
                             dev.gathering.core.card.CardIdentity.ofPrinting(
                                     row.card().printing(), row.card().foil()))));
                 }
-                graphics.drawString(this.font, Component.literal(row.count() + ""),
+                graphics.text(this.font, Component.literal(row.count() + ""),
                         pane.x() + 3, y, DIM, false);
                 GuiText.draw(graphics, this.font, Component.literal(row.card().name()),
                         pane.x() + 16, y, pane.width() - 20, TEXT);
@@ -962,7 +965,7 @@ public final class DeckBuilderScreen extends ChildScreen {
      * away rather than printed, because eight numbers over eight columns this size is a
      * thicket.
      */
-    private void drawCurve(GuiGraphics graphics, Rect area) {
+    private void drawCurve(GuiGraphicsExtractor graphics, Rect area) {
         if (area.height() <= CURVE_TITLE + CURVE_FOOT || area.width() <= 0) {
             return;
         }
@@ -1024,7 +1027,7 @@ public final class DeckBuilderScreen extends ChildScreen {
     /** Where the columns were last drawn, so the cursor can be asked which one it is over. */
     private Rect curveArea;
 
-    private void drawFooter(GuiGraphics graphics) {
+    private void drawFooter(GuiGraphicsExtractor graphics) {
         GuiText.drawWrappedCentered(graphics, this.font, hint(), this.width / 2,
                 this.height - bottomBar() + GAP, this.width - MARGIN * 2, DIM);
     }
@@ -1073,7 +1076,10 @@ public final class DeckBuilderScreen extends ChildScreen {
      * screens that move cards between piles move them the same way.
      */
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         // An open menu gets first refusal on every click, including the ones that miss it.
         // Clicking away is how a menu is dismissed, and that click must not also do whatever
         // it landed on - which on this screen would be taking a card out of the deck.
@@ -1083,10 +1089,10 @@ public final class DeckBuilderScreen extends ChildScreen {
             open.mouseClicked((int) mouseX, (int) mouseY);
             return true;
         }
-        if (super.mouseClicked(mouseX, mouseY, button)) {
+        if (super.mouseClicked(event, doubled)) {
             return true;
         }
-        return clickAt(mouseX, mouseY, button, hasShiftDown());
+        return clickAt(mouseX, mouseY, button, event.hasShiftDown());
     }
 
     /**
@@ -1105,7 +1111,7 @@ public final class DeckBuilderScreen extends ChildScreen {
                 continue;
             }
             CollectionPagePayload.Row row = rows.get(index);
-            if (button == 1) {
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
                 menu = menuForBox(row, x, y);
             } else if (leftInTheBox(row) > 0) {
                 if (shift) {
@@ -1128,7 +1134,7 @@ public final class DeckBuilderScreen extends ChildScreen {
                 if (!row.at().contains(x, y)) {
                     continue;
                 }
-                if (button == 1) {
+                if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
                     menu = menuForRow(row, x, y);
                     return true;
                 }

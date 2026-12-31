@@ -43,7 +43,7 @@ public final class Dungeons {
                         return;
                     }
                     TokenCreation.put(
-                            player, player.serverLevel(), at.origin(), at.seat(),
+                            player, player.level(), at.origin(), at.seat(),
                             found.map(List::of).orElse(List.of()), 1, dungeon.cardName(),
                             "message.gathering.dungeon_entered",
                             "message.gathering.dungeon_not_found");

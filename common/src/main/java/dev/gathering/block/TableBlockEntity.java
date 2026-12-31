@@ -1,5 +1,6 @@
 package dev.gathering.block;
 
+import dev.gathering.server.SavedTags;
 import dev.gathering.core.game.GameSession;
 import dev.gathering.core.game.SeatId;
 import dev.gathering.core.game.persistence.SessionCipher;
@@ -24,11 +25,12 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * What a table remembers.
@@ -624,7 +626,7 @@ public class TableBlockEntity extends BlockEntity {
      * game has a command zone. A blockstate never changes for either, so nothing else would.
      */
     private void tellClients() {
-        if (level != null && !level.isClientSide) {
+        if (level != null && !level.isClientSide()) {
             level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_ALL);
         }
     }
@@ -1090,7 +1092,7 @@ public class TableBlockEntity extends BlockEntity {
      * block entity update, so it catches the update either way.
      */
     private void redrawTheFelt() {
-        if (level == null || !level.isClientSide) {
+        if (level == null || !level.isClientSide()) {
             return;
         }
         BlockState state = getBlockState();
@@ -1168,38 +1170,40 @@ public class TableBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        loadedFromSave = tag.contains(SAVE_KEY) ? tag.getLong(SAVE_KEY) : -1;
-        loadedFromTick = tag.contains(SAVE_TICK_KEY) ? tag.getLong(SAVE_TICK_KEY) : -1;
-        if (tag.hasUUID(CUSTODY_KEY)) {
-            custody = tag.getUUID(CUSTODY_KEY);
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        CompoundTag tag = SavedTags.read(input);
+        HolderLookup.Provider registries = input.lookup();
+        loadedFromSave = tag.contains(SAVE_KEY) ? tag.getLongOr(SAVE_KEY, 0L) : -1;
+        loadedFromTick = tag.contains(SAVE_TICK_KEY) ? tag.getLongOr(SAVE_TICK_KEY, 0L) : -1;
+        if (SavedTags.hasUuid(tag, CUSTODY_KEY)) {
+            custody = SavedTags.uuid(tag, CUSTODY_KEY);
             if (level != null && !level.isClientSide()) {
                 dev.gathering.server.TableCustody.loaded(this);
             }
         }
         DyeColor was = felt;
-        felt = tag.contains(FELT_KEY) ? DyeColor.byName(tag.getString(FELT_KEY), null) : null;
+        felt = tag.contains(FELT_KEY) ? DyeColor.byName(tag.getStringOr(FELT_KEY, ""), null) : null;
         if (was != felt) {
             redrawTheFelt();
         }
-        commandZone = tag.getBoolean(COMMAND_ZONE_KEY);
-        commanderDamage = tag.getBoolean(COMMANDER_DAMAGE_KEY);
-        formatChosen = tag.getBoolean(FORMAT_CHOSEN_KEY);
-        playsApart = tag.getBoolean(APART_KEY);
-        turned = tag.getBoolean(TURNED_KEY);
+        commandZone = tag.getBooleanOr(COMMAND_ZONE_KEY, false);
+        commanderDamage = tag.getBooleanOr(COMMANDER_DAMAGE_KEY, false);
+        formatChosen = tag.getBooleanOr(FORMAT_CHOSEN_KEY, false);
+        playsApart = tag.getBooleanOr(APART_KEY, false);
+        turned = tag.getBooleanOr(TURNED_KEY, false);
         if (tag.contains(LABEL_NUMBER_KEY)) {
-            eventTable = tag.getInt(LABEL_NUMBER_KEY);
-            eventLine = tag.getString(LABEL_LINE_KEY);
-            eventEnds = tag.getLong(LABEL_ENDS_KEY);
+            eventTable = tag.getIntOr(LABEL_NUMBER_KEY, 0);
+            eventLine = tag.getStringOr(LABEL_LINE_KEY, "");
+            eventEnds = tag.getLongOr(LABEL_ENDS_KEY, 0L);
         }
 
         session = null;
         forgetWhatTheRoomWasTold();
         restoreFailed = false;
-        startingLife = tag.getInt(STARTING_LIFE_KEY);
+        startingLife = tag.getIntOr(STARTING_LIFE_KEY, 0);
         stored = tag.contains(SESSION_OPEN_KEY)
-                ? new StoredSession(tag.getByteArray(SESSION_OPEN_KEY), tag.getByteArray(SESSION_SEALED_KEY))
+                ? new StoredSession(tag.getByteArray(SESSION_OPEN_KEY).orElse(new byte[0]), tag.getByteArray(SESSION_SEALED_KEY).orElse(new byte[0]))
                 : null;
         match = readMatch(tag);
 
@@ -1210,7 +1214,7 @@ public class TableBlockEntity extends BlockEntity {
         podRecord = null;
         if (tag.contains(POD_RECORD_KEY)) {
             try {
-                podRecord = dev.gathering.core.draft.PodRecord.read(tag.getByteArray(POD_RECORD_KEY));
+                podRecord = dev.gathering.core.draft.PodRecord.read(tag.getByteArray(POD_RECORD_KEY).orElse(new byte[0]));
             } catch (IOException broken) {
                 LOGGER.error("The record of an event's packs at {} will not load: {}",
                         worldPosition, broken.getMessage());
@@ -1219,7 +1223,7 @@ public class TableBlockEntity extends BlockEntity {
         pod = null;
         if (tag.contains(POD_KEY)) {
             try {
-                pod = DraftPodCodec.read(tag.getByteArray(POD_KEY));
+                pod = DraftPodCodec.read(tag.getByteArray(POD_KEY).orElse(new byte[0]));
             } catch (IOException broken) {
                 LOGGER.error("The draft at {} will not load: {}", worldPosition, broken.getMessage());
             }
@@ -1231,7 +1235,7 @@ public class TableBlockEntity extends BlockEntity {
         signupToHandBack = false;
         if (tag.contains(SIGNUP_KEY)) {
             try {
-                PodSignup.Loaded loaded = PodSignup.read(tag.getCompound(SIGNUP_KEY), registries,
+                PodSignup.Loaded loaded = PodSignup.read(tag.getCompoundOrEmpty(SIGNUP_KEY), registries,
                         contributor -> LOGGER.error("A pack held at {} for {} will not load",
                                 worldPosition, contributor));
                 signup = loaded.signup();
@@ -1243,10 +1247,10 @@ public class TableBlockEntity extends BlockEntity {
 
         held.clear();
         notLegal.clear();
-        ListTag heldDecks = tag.getList(DECKS_KEY, Tag.TAG_COMPOUND);
+        ListTag heldDecks = tag.getListOrEmpty(DECKS_KEY);
         for (int index = 0; index < heldDecks.size(); index++) {
-            CompoundTag entry = heldDecks.getCompound(index);
-            SeatId seat = new SeatId(entry.getInt(DECK_SEAT_KEY));
+            CompoundTag entry = heldDecks.getCompoundOrEmpty(index);
+            SeatId seat = new SeatId(entry.getIntOr(DECK_SEAT_KEY, 0));
             // The deck is the record. A deck that will not read is logged and skipped, and
             // its pool and owner with it: they describe a deck this table does not have.
             // Not written back at the next save, which is how it was before this was one
@@ -1261,7 +1265,7 @@ public class TableBlockEntity extends BlockEntity {
             }
             // Absent in a world saved before decks remembered whose they were. Such a deck
             // goes back to the chair - see TableSessions#returnDecks.
-            UUID owner = entry.hasUUID(DECK_OWNER_KEY) ? entry.getUUID(DECK_OWNER_KEY) : null;
+            UUID owner = SavedTags.hasUuid(entry, DECK_OWNER_KEY) ? SavedTags.uuid(entry, DECK_OWNER_KEY) : null;
             // A pool that will not read leaves the deck held without one, as it always has:
             // the deck is somebody's cards, and losing the limited check is the lesser loss.
             DraftedPool pool = !entry.contains(POOL_KEY) ? null : DraftedPool.CODEC
@@ -1272,33 +1276,33 @@ public class TableBlockEntity extends BlockEntity {
             held.put(seat, new HeldDeck(deck, pool, owner));
             if (entry.contains(NOT_LEGAL_IN_KEY)) {
                 java.util.List<String> problems = new java.util.ArrayList<>();
-                ListTag lines = entry.getList(NOT_LEGAL_PROBLEMS_KEY, Tag.TAG_STRING);
+                ListTag lines = entry.getListOrEmpty(NOT_LEGAL_PROBLEMS_KEY);
                 for (int line = 0; line < lines.size(); line++) {
-                    problems.add(lines.getString(line));
+                    problems.add(lines.getStringOr(line, ""));
                 }
-                notLegal.put(seat, new NotLegal(entry.getString(NOT_LEGAL_IN_KEY), problems, entry.getInt(NOT_LEGAL_MORE_KEY)));
+                notLegal.put(seat, new NotLegal(entry.getStringOr(NOT_LEGAL_IN_KEY, ""), problems, entry.getIntOr(NOT_LEGAL_MORE_KEY, 0)));
             }
         }
 
-        forKeeps = tag.getBoolean(FOR_KEEPS_KEY);
+        forKeeps = tag.getBooleanOr(FOR_KEEPS_KEY, false);
         // Absent in a table saved before a yes was written down by whose it was, which reads as
         // nobody having said it: a deck put down there now is not staked, rather than staked on the
         // strength of a question its player may never have seen.
         agreedToKeeps.clear();
         if (forKeeps) {
-            ListTag agreed = tag.getList(AGREED_KEY, Tag.TAG_INT_ARRAY);
+            ListTag agreed = tag.getListOrEmpty(AGREED_KEY);
             for (int index = 0; index < agreed.size(); index++) {
-                agreedToKeeps.add(net.minecraft.nbt.NbtUtils.loadUUID(agreed.get(index)));
+                agreedToKeeps.add(SavedTags.uuid(agreed.get(index)));
             }
         }
-        practice = tag.getBoolean(PRACTICE_KEY);
+        practice = tag.getBooleanOr(PRACTICE_KEY, false);
         pot = dev.gathering.core.ante.AntePot.EMPTY;
         stakers.clear();
-        ListTag staked = tag.getList(ANTE_KEY, Tag.TAG_COMPOUND);
+        ListTag staked = tag.getListOrEmpty(ANTE_KEY);
         for (int index = 0; index < staked.size(); index++) {
-            CompoundTag entry = staked.getCompound(index);
-            SeatId seat = new SeatId(entry.getInt(ANTE_SEAT_KEY));
-            ListTag cards = entry.getList(ANTE_CARDS_KEY, Tag.TAG_COMPOUND);
+            CompoundTag entry = staked.getCompoundOrEmpty(index);
+            SeatId seat = new SeatId(entry.getIntOr(ANTE_SEAT_KEY, 0));
+            ListTag cards = entry.getListOrEmpty(ANTE_CARDS_KEY);
             java.util.List<dev.gathering.core.card.CardIdentity> read =
                     new java.util.ArrayList<>(cards.size());
             for (int card = 0; card < cards.size(); card++) {
@@ -1309,20 +1313,20 @@ public class TableBlockEntity extends BlockEntity {
                         .ifPresent(component -> read.add(component.toIdentity()));
             }
             pot = pot.with(seat, read);
-            if (entry.hasUUID(ANTE_STAKER_KEY)) {
-                stakers.put(seat, entry.getUUID(ANTE_STAKER_KEY));
+            if (SavedTags.hasUuid(entry, ANTE_STAKER_KEY)) {
+                stakers.put(seat, SavedTags.uuid(entry, ANTE_STAKER_KEY));
             }
         }
 
         claims.clear();
-        ListTag seats = tag.getList(SEATS_KEY, Tag.TAG_COMPOUND);
+        ListTag seats = tag.getListOrEmpty(SEATS_KEY);
         for (int index = 0; index < seats.size(); index++) {
-            CompoundTag seat = seats.getCompound(index);
+            CompoundTag seat = seats.getCompoundOrEmpty(index);
             // Written by name rather than by ordinal: an ordinal is a number that means
             // something different the moment the enum gains a value, and this is a save file.
-            Side side = sideNamed(seat.getString(SIDE_KEY));
-            if (side != null && seat.hasUUID(PLAYER_KEY)) {
-                claims.put(side, seat.getUUID(PLAYER_KEY));
+            Side side = sideNamed(seat.getStringOr(SIDE_KEY, ""));
+            if (side != null && SavedTags.hasUuid(seat, PLAYER_KEY)) {
+                claims.put(side, SavedTags.uuid(seat, PLAYER_KEY));
             }
         }
     }
@@ -1385,10 +1389,22 @@ public class TableBlockEntity extends BlockEntity {
         super.setRemoved();
     }
 
+    /** The table is going, and what is on it goes back to whose it is while there is still a table to ask. */
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
-        tag.putUUID(CUSTODY_KEY, custody());
+    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
+        super.preRemoveSideEffects(pos, state);
+        if (level != null) {
+            TableBlock.quarterGone(state, level, pos);
+        }
+    }
+
+    @Override
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        CompoundTag tag = new CompoundTag();
+        HolderLookup.Provider registries = level == null
+                ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
+        SavedTags.putUuid(tag, CUSTODY_KEY, custody());
         lastSave = SAVES.incrementAndGet();
         lastSaveTick = level == null ? -1 : level.getGameTime();
         tag.putLong(SAVE_KEY, lastSave);
@@ -1405,7 +1421,7 @@ public class TableBlockEntity extends BlockEntity {
             tag.putBoolean(FOR_KEEPS_KEY, true);
             ListTag agreed = new ListTag();
             for (UUID who : agreedToKeeps) {
-                agreed.add(net.minecraft.nbt.NbtUtils.createUUID(who));
+                agreed.add(SavedTags.uuidTag(who));
             }
             tag.put(AGREED_KEY, agreed);
         }
@@ -1437,10 +1453,11 @@ public class TableBlockEntity extends BlockEntity {
         claims.forEach((side, player) -> {
             CompoundTag seat = new CompoundTag();
             seat.putString(SIDE_KEY, side.name());
-            seat.putUUID(PLAYER_KEY, player);
+            SavedTags.putUuid(seat, PLAYER_KEY, player);
             seats.add(seat);
         });
         tag.put(SEATS_KEY, seats);
+        SavedTags.write(output, tag);
     }
 
     /**
@@ -1471,7 +1488,7 @@ public class TableBlockEntity extends BlockEntity {
             entry.put(ANTE_CARDS_KEY, written);
             UUID who = stakers.get(seat);
             if (who != null) {
-                entry.putUUID(ANTE_STAKER_KEY, who);
+                SavedTags.putUuid(entry, ANTE_STAKER_KEY, who);
             }
             staked.add(entry);
         });
@@ -1490,7 +1507,7 @@ public class TableBlockEntity extends BlockEntity {
                     entry.putInt(DECK_SEAT_KEY, seat.index());
                     UUID owner = holding.owner();
                     if (owner != null) {
-                        entry.putUUID(DECK_OWNER_KEY, owner);
+                        SavedTags.putUuid(entry, DECK_OWNER_KEY, owner);
                     }
                     entry.put(DECK_KEY, encoded);
                     NotLegal why = notLegal.get(seat);
@@ -1589,24 +1606,24 @@ public class TableBlockEntity extends BlockEntity {
         if (!tag.contains(FORMAT_KEY)) {
             return null;
         }
-        var format = dev.gathering.core.format.FormatPresets.byId(tag.getString(FORMAT_KEY));
+        var format = dev.gathering.core.format.FormatPresets.byId(tag.getStringOr(FORMAT_KEY, ""));
         if (format.isEmpty()) {
             // A format this build does not know about. The game itself is untouched; it
             // simply stops being a match, which beats refusing to load the table.
-            LOGGER.warn("Table at {} plays an unknown format {}", "?", tag.getString(FORMAT_KEY));
+            LOGGER.warn("Table at {} plays an unknown format {}", "?", tag.getStringOr(FORMAT_KEY, ""));
             return null;
         }
         try {
-            MatchRules rules = new MatchRules(format.get(), tag.getInt(BEST_OF_KEY), tag.getBoolean(NEEDS_A_WINNER_KEY));
+            MatchRules rules = new MatchRules(format.get(), tag.getIntOr(BEST_OF_KEY, 0), tag.getBooleanOr(NEEDS_A_WINNER_KEY, false));
             java.util.Map<dev.gathering.core.game.SeatId, Integer> wins = new java.util.LinkedHashMap<>();
-            ListTag stored = tag.getList(WINS_KEY, Tag.TAG_COMPOUND);
+            ListTag stored = tag.getListOrEmpty(WINS_KEY);
             for (int index = 0; index < stored.size(); index++) {
-                CompoundTag entry = stored.getCompound(index);
-                wins.put(new dev.gathering.core.game.SeatId(entry.getInt("seat")), entry.getInt("won"));
+                CompoundTag entry = stored.getCompoundOrEmpty(index);
+                wins.put(new dev.gathering.core.game.SeatId(entry.getIntOr("seat", 0)), entry.getIntOr("won", 0));
             }
-            return new MatchState(rules, wins, Math.max(1, tag.getInt(GAME_NUMBER_KEY)),
-                    tag.contains(LAST_WINNER_KEY) ? new dev.gathering.core.game.SeatId(tag.getInt(LAST_WINNER_KEY)) : null,
-                    tag.contains(DRAWN_GAME_CHOOSER_KEY) ? new dev.gathering.core.game.SeatId(tag.getInt(DRAWN_GAME_CHOOSER_KEY)) : null);
+            return new MatchState(rules, wins, Math.max(1, tag.getIntOr(GAME_NUMBER_KEY, 0)),
+                    tag.contains(LAST_WINNER_KEY) ? new dev.gathering.core.game.SeatId(tag.getIntOr(LAST_WINNER_KEY, 0)) : null,
+                    tag.contains(DRAWN_GAME_CHOOSER_KEY) ? new dev.gathering.core.game.SeatId(tag.getIntOr(DRAWN_GAME_CHOOSER_KEY, 0)) : null);
         } catch (IllegalArgumentException e) {
             LOGGER.warn("Table has an unreadable match: {}", e.getMessage());
             return null;

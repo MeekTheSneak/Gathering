@@ -8,22 +8,19 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.HolderGetter;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtUtils;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The card shop, as a building a village can put up.
@@ -34,8 +31,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>So every block state in every one of the five buildings is read here the way the game reads
  * it, and anything that came back as air or lost a property fails the run.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CardShopBuildingGameTest {
 
     private static final List<String> VILLAGES =
@@ -51,27 +46,27 @@ public final class CardShopBuildingGameTest {
                 wrong.add(village + ": no building shipped");
                 continue;
             }
-            var palette = file.getList("palette", Tag.TAG_COMPOUND);
+            var palette = file.getListOrEmpty("palette");
             if (palette.isEmpty()) {
                 wrong.add(village + ": a building made of nothing");
                 continue;
             }
             for (int entry = 0; entry < palette.size(); entry++) {
-                CompoundTag written = palette.getCompound(entry);
-                String name = written.getString("Name");
+                CompoundTag written = palette.getCompoundOrEmpty(entry);
+                String name = written.getStringOr("id", "");
                 BlockState state = NbtUtils.readBlockState(blocks, written);
                 if (state.is(Blocks.AIR) && !name.equals("minecraft:air")) {
                     wrong.add(village + ": '" + name + "' is not a block");
                     continue;
                 }
-                CompoundTag properties = written.getCompound("Properties");
-                for (String held : properties.getAllKeys()) {
+                CompoundTag properties = written.getCompoundOrEmpty("properties");
+                for (String held : properties.keySet()) {
                     Property<?> property = state.getBlock().getStateDefinition().getProperty(held);
                     if (property == null) {
                         wrong.add(village + ": " + name + " has no '" + held + "'");
-                    } else if (!value(state, property).equals(properties.getString(held))) {
+                    } else if (!value(state, property).equals(properties.getStringOr(held, ""))) {
                         wrong.add(village + ": " + name + " cannot be '" + held + "="
-                                + properties.getString(held) + "'");
+                                + properties.getStringOr(held, "") + "'");
                     }
                 }
             }
@@ -99,11 +94,11 @@ public final class CardShopBuildingGameTest {
             int counters = 0;
             int chests = 0;
             int tableCorners = 0;
-            var palette = file.getList("palette", Tag.TAG_COMPOUND);
-            var placed = file.getList("blocks", Tag.TAG_COMPOUND);
+            var palette = file.getListOrEmpty("palette");
+            var placed = file.getListOrEmpty("blocks");
             for (int block = 0; block < placed.size(); block++) {
-                String name = palette.getCompound(placed.getCompound(block).getInt("state"))
-                        .getString("Name");
+                String name = palette.getCompoundOrEmpty(placed.getCompoundOrEmpty(block).getIntOr("state", 0))
+                        .getStringOr("id", "");
                 if (name.equals("gathering:shop_counter")) {
                     counters++;
                 } else if (name.equals("minecraft:chest")) {
@@ -233,12 +228,12 @@ public final class CardShopBuildingGameTest {
     @GameTest(template = "empty")
     public static void aVillageUsuallyHasOne(GameTestHelper helper) {
         var pools = helper.getLevel().getServer().registryAccess()
-                .registry(net.minecraft.core.registries.Registries.TEMPLATE_POOL).orElse(null);
+                .lookup(net.minecraft.core.registries.Registries.TEMPLATE_POOL).orElse(null);
         if (pools == null) {
             helper.fail("fixture: no template pools on this server");
             return;
         }
-        var houses = pools.get(ResourceLocation.fromNamespaceAndPath(
+        var houses = pools.getValue(Identifier.fromNamespaceAndPath(
                 "minecraft", "village/plains/houses"));
         if (houses == null) {
             helper.fail("fixture: the plains village has no house pool");
@@ -286,7 +281,7 @@ public final class CardShopBuildingGameTest {
     }
 
     private static CompoundTag read(GameTestHelper helper, String village) {
-        ResourceLocation where = Gathering.id(
+        Identifier where = Gathering.id(
                 "structure/village/" + village + "_card_shop.nbt");
         Resource found = helper.getLevel().getServer().getResourceManager()
                 .getResource(where).orElse(null);
@@ -294,7 +289,11 @@ public final class CardShopBuildingGameTest {
             return null;
         }
         try (InputStream open = found.open()) {
-            return NbtIo.readCompressed(open, NbtAccounter.unlimitedHeap());
+            // Brought up to date first, as the game does with every structure it loads: these were saved
+            // before a block's name moved to another key.
+            CompoundTag saved = NbtIo.readCompressed(open, NbtAccounter.unlimitedHeap());
+            return DataFixTypes.STRUCTURE.updateToCurrentVersion(
+                    helper.getLevel().getServer().getFixerUpper(), saved, NbtUtils.getDataVersion(saved, 500));
         } catch (Exception couldNotRead) {
             return null;
         }

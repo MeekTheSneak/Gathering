@@ -143,7 +143,7 @@ public final class PracticeTable {
         if (!TableReach.within(player, asked.table())) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         switch (asked.what()) {
             case START -> {
                 // Retired. The guided first game is a local demonstration now - it never asks

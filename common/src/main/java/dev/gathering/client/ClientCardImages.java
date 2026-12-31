@@ -28,7 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -88,7 +88,7 @@ public final class ClientCardImages {
      * megabytes, against a documented ceiling of three hundred and twenty-five. Reading a page
      * of cards with the key held filled it with the large ones.
      */
-    private record Held(ResourceLocation id, long bytes, boolean crisp) {
+    private record Held(Identifier id, long bytes, boolean crisp) {
     }
 
     /** Access-ordered, so iteration order is least-recently-used first. Client thread only. */
@@ -155,7 +155,7 @@ public final class ClientCardImages {
      * <p>Returns empty and starts fetching otherwise, so callers render a placeholder this
      * frame and the real art a few frames later. Never blocks.
      */
-    public Optional<ResourceLocation> texture(String url) {
+    public Optional<Identifier> texture(String url) {
         if (url == null || url.isBlank() || failed.contains(url)) {
             return Optional.empty();
         }
@@ -289,8 +289,8 @@ public final class ClientCardImages {
 
     private void upload(String url, NativeImage image, long size, boolean crisp) {
         try {
-            ResourceLocation id = Gathering.id("card_art/" + textureCounter.incrementAndGet());
-            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
+            Identifier id = Gathering.id("card_art/" + textureCounter.incrementAndGet());
+            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, image));
             resident.put(url, new Held(id, size, crisp));
             residentBytes += size;
             if (crisp) {
@@ -339,7 +339,7 @@ public final class ClientCardImages {
         NativeImage image = new NativeImage(NativeImage.Format.RGBA, decoded.width(), decoded.height(), false);
         for (int y = 0; y < decoded.height(); y++) {
             for (int x = 0; x < decoded.width(); x++) {
-                image.setPixelRGBA(x, y, decoded.pixelAt(x, y));
+                image.setPixelABGR(x, y, decoded.pixelAt(x, y));
             }
         }
         return image;

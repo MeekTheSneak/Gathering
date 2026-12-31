@@ -134,19 +134,19 @@ public final class Lending {
 
     /** Whether this borrower is seated at a live game here that has no deck down yet. */
     private static boolean putsItStraightDown(ServerPlayer player, BlockPos table) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         return TableSessions.hasSession(level, table)
                 && TableSeats.seatOf(level, table, player.getUUID()).isPresent();
     }
 
     /** Whether this player is carrying a deck already, anywhere they could reach it. */
     private static boolean hasADeck(ServerPlayer player) {
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (DeckItem.deckOf(stack).isPresent()) {
                 return true;
             }
         }
-        for (ItemStack stack : player.getInventory().offhand) {
+        for (ItemStack stack : List.of(player.getOffhandItem())) {
             if (DeckItem.deckOf(stack).isPresent()) {
                 return true;
             }

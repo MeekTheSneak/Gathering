@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.*;
 import dev.gathering.client.ClientSettings;
 import dev.gathering.client.Tutorial;
@@ -17,15 +16,12 @@ import dev.gathering.server.PracticeTable;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Review-only acceptance probes against 8aea9323. No production logic is changed. */
 /*
@@ -41,8 +37,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * project would not have written for itself, because each crosses two features that were
  * built separately and tested separately.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class QualityReviewGameTest {
     private static BlockPos table(GameTestHelper helper) {
         BlockPos origin = helper.absolutePos(new BlockPos(1, 1, 1));
@@ -82,7 +76,7 @@ public final class QualityReviewGameTest {
             TableBlock.putDown(helper.getLevel(), origin, player, stack);
             LegacyPracticeTables.stop(helper.getLevel(), origin);
             int remaining = 0;
-            for (ItemStack item : player.getInventory().items) {
+            for (ItemStack item : player.getInventory().getNonEquipmentItems()) {
                 if (DeckItem.deckOf(item).map(owned::equals).orElse(false)) remaining += item.getCount();
             }
             for (ItemEntity item : helper.getLevel().getEntitiesOfClass(ItemEntity.class,
@@ -139,7 +133,7 @@ public final class QualityReviewGameTest {
                 throw new AssertionError("Opening receipt was not saved");
             }
             Owed.deliver(player);
-            PackComponent recovered = player.getInventory().items.stream()
+            PackComponent recovered = player.getInventory().getNonEquipmentItems().stream()
                     .map(PackItem::packOf).flatMap(Optional::stream).findFirst().orElseThrow();
             // What the receipt has to carry back: which set, which product, and the color the
             // player chose. Not the whole record - a pack also carries the set's name for its own

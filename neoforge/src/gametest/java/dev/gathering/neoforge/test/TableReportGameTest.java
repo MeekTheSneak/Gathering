@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableClusters;
 import dev.gathering.block.TablePart;
@@ -26,12 +25,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The two commands that answer "it does not work".
@@ -42,8 +38,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * is sent to whoever asked, which on a shared server is not necessarily a player entitled to
  * know what is in anybody's library.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TableReportGameTest {
 
     @GameTest(template = "empty")
@@ -207,7 +201,7 @@ public final class TableReportGameTest {
         GameSession session = TableSessions.sessionAt(level, origin).orElseThrow();
         SeatId seat = new SeatId(0);
         session.submit(new GameEvent.SeatTaken(seat,
-                new PlayerRef(player.getUUID(), player.getGameProfile().getName())));
+                new PlayerRef(player.getUUID(), player.getGameProfile().name())));
         List<CardIdentity> library = new ArrayList<>(librarySize);
         for (int index = 0; index < librarySize; index++) {
             library.add(CardIdentity.ofPrinting(new UUID(7L, index), false));

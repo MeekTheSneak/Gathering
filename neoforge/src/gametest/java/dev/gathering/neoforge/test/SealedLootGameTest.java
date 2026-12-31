@@ -13,10 +13,9 @@ import java.io.IOException;
 import java.io.Reader;
 import java.util.List;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.world.item.ItemStack;
@@ -24,10 +23,8 @@ import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootPool;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Sealed product turning up in the world.
@@ -38,16 +35,14 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * they are generated, and a modifier whose files are missing is not an error anywhere, it is
  * simply a feature that never happens.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class SealedLootGameTest {
 
     /** What these tests are about: a server that is not collecting. */
     private static final String COLLECTING_OFF =
             "[modes]\ncollection_enabled = false\n";
 
-    private static final ResourceLocation DUNGEON =
-            ResourceLocation.withDefaultNamespace("chests/simple_dungeon");
+    private static final Identifier DUNGEON =
+            Identifier.withDefaultNamespace("chests/simple_dungeon");
 
     /**
      * A vanilla chest still rolls, and does not quietly gain a pack.
@@ -94,14 +89,14 @@ public final class SealedLootGameTest {
     public static void theTreasureFishingReachesHasAPackPool(GameTestHelper helper) {
         LootTable treasure = helper.getLevel().getServer().reloadableRegistries().getLootTable(
                 ResourceKey.create(net.minecraft.core.registries.Registries.LOOT_TABLE,
-                        ResourceLocation.withDefaultNamespace("gameplay/fishing/treasure")));
+                        Identifier.withDefaultNamespace("gameplay/fishing/treasure")));
         if (treasure.getPool("gathering_sealed_product") == null) {
             helper.fail("the fishing treasure table has no pack pool, so fishing never brings up a pack");
             return;
         }
         // And the premise: the table fishing rolls is not the treasure table. If vanilla ever
         // rolled treasure directly, the modifier would see it and this pool would double it.
-        String rolled = net.minecraft.world.level.storage.loot.BuiltInLootTables.FISHING.location().toString();
+        String rolled = net.minecraft.world.level.storage.loot.BuiltInLootTables.FISHING.identifier().toString();
         if (rolled.equals("minecraft:gameplay/fishing/treasure")) {
             helper.fail("fishing now rolls the treasure table directly; the pack pool would roll twice");
             return;
@@ -109,22 +104,16 @@ public final class SealedLootGameTest {
         helper.succeed();
     }
 
-    /** The modifier's own two files, which nothing complains about the absence of. */
+    /** The modifier's own file, which nothing complains about the absence of: the game reads every one it finds. */
     @GameTest(template = "empty")
     public static void theLootModifierIsActuallyInstalled(GameTestHelper helper) {
-        String list = read(helper, ResourceLocation.fromNamespaceAndPath(
-                "neoforge", "loot_modifiers/global_loot_modifiers.json"));
-        String modifier = read(helper, ResourceLocation.fromNamespaceAndPath(
+        String modifier = read(helper, Identifier.fromNamespaceAndPath(
                 Gathering.MOD_ID, "loot_modifiers/" + GatheringLoot.SEALED_PRODUCT_ID + ".json"));
-        if (list == null || modifier == null) {
-            helper.fail("The generated loot modifier files are not in the jar; run runData");
+        if (modifier == null) {
+            helper.fail("The generated loot modifier file is not in the jar; run runData");
             return;
         }
         String id = Gathering.id(GatheringLoot.SEALED_PRODUCT_ID).toString();
-        if (!list.contains(id)) {
-            helper.fail("global_loot_modifiers.json does not list " + id);
-            return;
-        }
         if (!modifier.contains(id)) {
             helper.fail(GatheringLoot.SEALED_PRODUCT_ID + ".json does not name " + id);
             return;
@@ -279,7 +268,7 @@ public final class SealedLootGameTest {
             ServerLevel level = helper.getLevel();
             LootTable table = LootTable.lootTable()
                     .withPool(LootPool.lootPool()
-                            .setRolls(ConstantValue.exactly(1.0f))
+                            .setRolls(ContextIntProviders.exactly(1))
                             .add(PackLootEntry.forTable(
                                     LootSource.STRUCTURES, dev.gathering.core.sealed.LootRichness.RICH)))
                     .build();
@@ -299,7 +288,7 @@ public final class SealedLootGameTest {
         });
     }
 
-    private static String read(GameTestHelper helper, ResourceLocation where) {
+    private static String read(GameTestHelper helper, Identifier where) {
         List<Resource> stack = helper.getLevel().getServer().getResourceManager()
                 .getResourceStack(where);
         StringBuilder all = new StringBuilder();

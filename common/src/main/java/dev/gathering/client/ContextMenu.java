@@ -4,7 +4,7 @@ import dev.gathering.client.GatheringSprites.Element;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -159,7 +159,7 @@ public final class ContextMenu {
                 width, height, perColumn, columnWidth, rows, fit.scale());
     }
 
-    public void render(GuiGraphics graphics, Font font, int mouseX, int mouseY) {
+    public void render(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
         GatheringSprites.panel(graphics, x, y, width, height);
 
         for (int index = 0; index < entries.size(); index++) {

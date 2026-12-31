@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.card.Rarity;
@@ -10,7 +11,8 @@ import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
 import dev.gathering.network.SetMissingPayload;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -70,12 +72,12 @@ public final class MissingCardsScreen extends ChildScreen {
     /** Opens it on the answer that was asked for, and ignores any other. */
     public static void accept(SetMissingPayload payload) {
         Minecraft client = Minecraft.getInstance();
-        if (!(client.screen instanceof SetProgressScreen sets)
+        if (!(client.gui.screen() instanceof SetProgressScreen sets)
                 || !payload.code().equals(waitingFor)) {
             return;
         }
         waitingFor = null;
-        client.setScreen(new MissingCardsScreen(sets, payload.asMissing(), payload.missing()));
+        client.gui.setScreen(new MissingCardsScreen(sets, payload.asMissing(), payload.missing()));
     }
 
     @Override
@@ -107,16 +109,16 @@ public final class MissingCardsScreen extends ChildScreen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.draw(graphics, Element.SETS_BACKDROP, 0, 0, this.width, this.height);
         GatheringSprites.panel(graphics, MARGIN - 8, MARGIN - 8,
                 this.width - (MARGIN - 8) * 2, this.height - (MARGIN - 8) * 2);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         GuiText.draw(graphics, this.font,
                 Component.translatable("screen.gathering.missing.heading", missing.name(), total),
@@ -169,7 +171,7 @@ public final class MissingCardsScreen extends ChildScreen {
      * than a word, because it is a column of three hundred and a word would be a column of
      * three hundred words nobody reads.
      */
-    private void drawRow(GuiGraphics graphics, MissingCards.Card card, Rect row) {
+    private void drawRow(GuiGraphicsExtractor graphics, MissingCards.Card card, Rect row) {
         int numberRoom = 34;
         GuiText.drawFlushRight(graphics, this.font,
                 Component.literal(Integer.toString(card.number())),
@@ -203,13 +205,14 @@ public final class MissingCardsScreen extends ChildScreen {
      * looking at the names.
      */
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && hovered >= 0 && hovered < missing.count()) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        int button = event.button();
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && hovered >= 0 && hovered < missing.count()) {
             GatheringButtons.clickSound();
             ClientWants.toggle(missing.cards().get(hovered).printing());
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubled);
     }
 
     private static int colorOf(Rarity rarity) {

@@ -5,13 +5,10 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Nothing this mod puts down hides the block next to it.
@@ -21,8 +18,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * invisible" (2026-09-16) - so it is asked here of every block the mod registers rather than of the one
  * that was noticed.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class BlockOcclusionGameTest {
 
     @GameTest(template = "empty")
@@ -31,7 +26,7 @@ public final class BlockOcclusionGameTest {
         List<String> lying = new ArrayList<>();
         int looked = 0;
         for (var entry : BuiltInRegistries.BLOCK.entrySet()) {
-            ResourceLocation id = entry.getKey().location();
+            Identifier id = entry.getKey().identifier();
             if (!Gathering.MOD_ID.equals(id.getNamespace())) {
                 continue;
             }

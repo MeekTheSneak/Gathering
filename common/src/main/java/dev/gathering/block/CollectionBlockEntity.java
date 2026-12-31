@@ -5,18 +5,19 @@ import dev.gathering.core.collection.CardTally;
 import dev.gathering.core.collection.CollectionRights;
 import dev.gathering.core.story.CardStory;
 import dev.gathering.item.GatheringContent;
+import dev.gathering.server.SavedTags;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * Where a collection lives.
@@ -351,35 +352,37 @@ public class CollectionBlockEntity extends BlockEntity {
     // ------------------------------------------------------------ on the disk
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        CompoundTag tag = SavedTags.read(input);
         counts.clear();
         counts.putAll(readCards(tag).counts());
         cards = null;
         revision++;
         storied = readStoried(tag);
-        label = tag.getString(LABEL_KEY);
-        UUID owner = tag.hasUUID(OWNER_KEY) ? tag.getUUID(OWNER_KEY) : null;
+        label = tag.getStringOr(LABEL_KEY, "");
+        UUID owner = SavedTags.hasUuid(tag, OWNER_KEY) ? SavedTags.uuid(tag, OWNER_KEY) : null;
         // Written as "closed" rather than "open" so a collection saved before there was a lock - and one
         // whose tag has lost the key - loads open, which is what it was.
         // Written as "closed" rather than "open" so a collection saved before there was a lock - and one
         // whose tag has lost the key - loads open, which is what it was.
         CollectionRights.Everyone everyone = new CollectionRights.Everyone(
-                !tag.getBoolean(CLOSED_KEY), tag.getBoolean(EVERYONE_TAKES_KEY), tag.getBoolean(EVERYONE_ADDS_KEY));
+                !tag.getBooleanOr(CLOSED_KEY, false), tag.getBooleanOr(EVERYONE_TAKES_KEY, false), tag.getBooleanOr(EVERYONE_ADDS_KEY, false));
         rights = new CollectionRights(owner, everyone, readPlayers(tag, MAY_LOOK_KEY),
                 readPlayers(tag, MAY_TAKE_KEY), readPlayers(tag, MAY_ADD_KEY));
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        CompoundTag tag = new CompoundTag();
         writeCards(tag);
         writeStoried(tag);
         if (!label.isEmpty()) {
             tag.putString(LABEL_KEY, label);
         }
         if (rights.owner() != null) {
-            tag.putUUID(OWNER_KEY, rights.owner());
+            SavedTags.putUuid(tag, OWNER_KEY, rights.owner());
         }
         if (!rights.everyone().looks()) {
             tag.putBoolean(CLOSED_KEY, true);
@@ -393,6 +396,7 @@ public class CollectionBlockEntity extends BlockEntity {
         writePlayers(tag, MAY_LOOK_KEY, rights.mayLook());
         writePlayers(tag, MAY_TAKE_KEY, rights.mayTake());
         writePlayers(tag, MAY_ADD_KEY, rights.mayAdd());
+        SavedTags.write(output, tag);
     }
 
     /**
@@ -402,18 +406,18 @@ public class CollectionBlockEntity extends BlockEntity {
      * come to disagree about what a story is.
      */
     private static List<StoriedCard> readStoried(CompoundTag tag) {
-        if (!tag.contains(STORIED_KEY, Tag.TAG_LIST)) {
+        if (!(tag.get(STORIED_KEY) instanceof ListTag)) {
             return List.of();
         }
-        ListTag stored = tag.getList(STORIED_KEY, Tag.TAG_COMPOUND);
+        ListTag stored = tag.getListOrEmpty(STORIED_KEY);
         List<StoriedCard> found = new java.util.ArrayList<>(stored.size());
         for (int index = 0; index < stored.size(); index++) {
-            CompoundTag entry = stored.getCompound(index);
-            boolean foil = entry.getBoolean(FOIL_KEY);
-            CardIdentity card = entry.hasUUID(PRINTING_KEY)
-                    ? CardIdentity.ofPrinting(entry.getUUID(PRINTING_KEY), foil)
+            CompoundTag entry = stored.getCompoundOrEmpty(index);
+            boolean foil = entry.getBooleanOr(FOIL_KEY, false);
+            CardIdentity card = SavedTags.hasUuid(entry, PRINTING_KEY)
+                    ? CardIdentity.ofPrinting(SavedTags.uuid(entry, PRINTING_KEY), foil)
                     : entry.contains(CUSTOM_KEY)
-                            ? CardIdentity.ofCustom(entry.getString(CUSTOM_KEY), foil)
+                            ? CardIdentity.ofCustom(entry.getStringOr(CUSTOM_KEY, ""), foil)
                             : null;
             if (card == null) {
                 continue;
@@ -437,7 +441,7 @@ public class CollectionBlockEntity extends BlockEntity {
         for (StoriedCard one : storied) {
             CompoundTag written = new CompoundTag();
             one.card().printing().ifPresentOrElse(
-                    printing -> written.putUUID(PRINTING_KEY, printing),
+                    printing -> SavedTags.putUuid(written, PRINTING_KEY, printing),
                     () -> one.card().custom().ifPresent(
                             custom -> written.putString(CUSTOM_KEY, custom)));
             if (one.card().foil()) {
@@ -460,19 +464,19 @@ public class CollectionBlockEntity extends BlockEntity {
      * end of somebody's server.
      */
     private static CardTally readCards(CompoundTag tag) {
-        ListTag stored = tag.getList(CARDS_KEY, Tag.TAG_COMPOUND);
+        ListTag stored = tag.getListOrEmpty(CARDS_KEY);
         CardTally.Builder building = CardTally.builder();
         for (int index = 0; index < stored.size(); index++) {
-            CompoundTag entry = stored.getCompound(index);
-            int count = entry.getInt(COUNT_KEY);
+            CompoundTag entry = stored.getCompoundOrEmpty(index);
+            int count = entry.getIntOr(COUNT_KEY, 0);
             if (count <= 0) {
                 continue;
             }
-            boolean foil = entry.getBoolean(FOIL_KEY);
-            if (entry.hasUUID(PRINTING_KEY)) {
-                building.add(CardIdentity.ofPrinting(entry.getUUID(PRINTING_KEY), foil), count);
-            } else if (!entry.getString(CUSTOM_KEY).isBlank()) {
-                building.add(CardIdentity.ofCustom(entry.getString(CUSTOM_KEY), foil), count);
+            boolean foil = entry.getBooleanOr(FOIL_KEY, false);
+            if (SavedTags.hasUuid(entry, PRINTING_KEY)) {
+                building.add(CardIdentity.ofPrinting(SavedTags.uuid(entry, PRINTING_KEY), foil), count);
+            } else if (!entry.getStringOr(CUSTOM_KEY, "").isBlank()) {
+                building.add(CardIdentity.ofCustom(entry.getStringOr(CUSTOM_KEY, ""), foil), count);
             }
         }
         return building.build();
@@ -483,7 +487,7 @@ public class CollectionBlockEntity extends BlockEntity {
         for (Map.Entry<CardIdentity, Integer> entry : counts.entrySet()) {
             CardIdentity card = entry.getKey();
             CompoundTag written = new CompoundTag();
-            card.printing().ifPresent(printing -> written.putUUID(PRINTING_KEY, printing));
+            card.printing().ifPresent(printing -> SavedTags.putUuid(written, PRINTING_KEY, printing));
             card.custom().ifPresent(custom -> written.putString(CUSTOM_KEY, custom));
             if (card.foil()) {
                 written.putBoolean(FOIL_KEY, true);
@@ -495,10 +499,10 @@ public class CollectionBlockEntity extends BlockEntity {
     }
 
     private static Set<UUID> readPlayers(CompoundTag tag, String key) {
-        ListTag stored = tag.getList(key, Tag.TAG_INT_ARRAY);
+        ListTag stored = tag.getListOrEmpty(key);
         Set<UUID> players = new LinkedHashSet<>();
         for (int index = 0; index < stored.size(); index++) {
-            players.add(net.minecraft.nbt.NbtUtils.loadUUID(stored.get(index)));
+            players.add(SavedTags.uuid(stored.get(index)));
         }
         return players;
     }
@@ -509,7 +513,7 @@ public class CollectionBlockEntity extends BlockEntity {
         }
         ListTag stored = new ListTag();
         for (UUID player : players) {
-            stored.add(net.minecraft.nbt.NbtUtils.createUUID(player));
+            stored.add(SavedTags.uuidTag(player));
         }
         tag.put(key, stored);
     }

@@ -2,8 +2,8 @@ package dev.gathering.fabric.mixin;
 
 import dev.gathering.block.BreakRules;
 import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.Explosion;
-import net.minecraft.world.level.Level;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ServerExplosion;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
@@ -25,20 +25,17 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * being destroyed, not start shielding everything behind it from a blast that would have gone
  * through an ordinary one.
  */
-@Mixin(Explosion.class)
+@Mixin(ServerExplosion.class)
 public abstract class ExplosionMixin {
 
     @Shadow
-    public abstract java.util.List<BlockPos> getToBlow();
-
-    @Shadow
     @org.spongepowered.asm.mixin.Final
-    private Level level;
+    private ServerLevel level;
 
     // Optional (require = 0): if another mod has changed this vanilla method so the hook cannot
     // find its place, the game still starts and only this one behavior is lost.
-    @Inject(method = "finalizeExplosion", at = @At("HEAD"), require = 0)
-    private void gathering$leaveWhatIsInUse(boolean spawnParticles, CallbackInfo callback) {
-        getToBlow().removeIf(pos -> BreakRules.survivesExplosions(level, pos));
+    @Inject(method = "interactWithBlocks", at = @At("HEAD"), require = 0)
+    private void gathering$leaveWhatIsInUse(java.util.List<BlockPos> targetBlocks, CallbackInfo callback) {
+        targetBlocks.removeIf(pos -> BreakRules.survivesExplosions(level, pos));
     }
 }

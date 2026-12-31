@@ -131,7 +131,7 @@ public final class StarterBoosters {
             Handing.give(player, pack);
         }
         LOGGER.info("Gave {} two starter boosters: {} and {}",
-                player.getGameProfile().getName(), picked.get(0), picked.get(1));
+                player.getGameProfile().name(), picked.get(0), picked.get(1));
         return Outcome.GIVEN;
     }
 

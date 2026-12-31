@@ -1,7 +1,6 @@
 package dev.gathering.item;
 
 import dev.gathering.registry.GatheringComponents;
-import java.util.List;
 import java.util.Optional;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -9,6 +8,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 
 /**
  * What a tournament leaves behind.
@@ -73,18 +73,18 @@ public final class TrophyItem extends BlockItem {
      * and nothing else, which is why {@code super} is not called.
      */
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context,
-            List<Component> lines, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+            java.util.function.Consumer<Component> lines, TooltipFlag flag) {
         trophyOf(stack).filter(TrophyComponent::isEngraved).ifPresent(won -> {
             if (!won.event().isEmpty()) {
-                lines.add(Component.literal(won.event()).withStyle(ChatFormatting.GOLD));
+                lines.accept(Component.literal(won.event()).withStyle(ChatFormatting.GOLD));
             }
             if (!won.winner().isEmpty()) {
-                lines.add(Component.translatable("tooltip.gathering.trophy_won_by", won.winner())
+                lines.accept(Component.translatable("tooltip.gathering.trophy_won_by", won.winner())
                         .withStyle(ChatFormatting.GRAY));
             }
             if (!won.day().isEmpty()) {
-                lines.add(Component.literal(won.day()).withStyle(ChatFormatting.DARK_GRAY));
+                lines.accept(Component.literal(won.day()).withStyle(ChatFormatting.DARK_GRAY));
             }
         });
     }

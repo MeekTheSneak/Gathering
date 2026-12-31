@@ -28,7 +28,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:mangrove_chair"
+        "recipes": "gathering:mangrove_chair"
       }
     }
   },

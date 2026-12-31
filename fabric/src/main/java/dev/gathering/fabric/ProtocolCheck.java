@@ -12,7 +12,7 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.network.ConfigurationTask;
 
 /**
@@ -32,7 +32,7 @@ import net.minecraft.server.network.ConfigurationTask;
  */
 public record ProtocolCheck(int version) implements CustomPacketPayload {
 
-    public static final Type<ProtocolCheck> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(Gathering.MOD_ID, "protocol"));
+    public static final Type<ProtocolCheck> TYPE = new Type<>(Identifier.fromNamespaceAndPath(Gathering.MOD_ID, "protocol"));
     public static final StreamCodec<FriendlyByteBuf, ProtocolCheck> CODEC =
             ByteBufCodecs.VAR_INT.map(ProtocolCheck::new, ProtocolCheck::version).cast();
 
@@ -51,8 +51,8 @@ public record ProtocolCheck(int version) implements CustomPacketPayload {
 
     /** The server's half, and the payload's registration both sides need. Called once, from the common entry point. */
     static void bootstrap() {
-        PayloadTypeRegistry.configurationS2C().register(TYPE, CODEC);
-        PayloadTypeRegistry.configurationC2S().register(TYPE, CODEC);
+        PayloadTypeRegistry.clientboundConfiguration().register(TYPE, CODEC);
+        PayloadTypeRegistry.serverboundConfiguration().register(TYPE, CODEC);
         ServerConfigurationConnectionEvents.CONFIGURE.register((handler, server) -> {
             if (ServerConfigurationNetworking.canSend(handler, TYPE)) {
                 handler.addTask(new Ask());
@@ -60,9 +60,9 @@ public record ProtocolCheck(int version) implements CustomPacketPayload {
         });
         ServerConfigurationNetworking.registerGlobalReceiver(TYPE, (answer, context) -> {
             if (accepts(answer.version())) {
-                context.networkHandler().completeTask(TASK);
+                context.packetListener().completeTask(TASK);
             } else {
-                context.networkHandler().disconnect(Component.translatableWithFallback("disconnect.gathering.protocol",
+                context.packetListener().disconnect(Component.translatableWithFallback("disconnect.gathering.protocol",
                         "This server runs Gathering's protocol %s and your game has %s. Install the version of Gathering the server has.",
                         GatheringProtocol.VERSION, answer.version()));
             }
@@ -73,7 +73,7 @@ public record ProtocolCheck(int version) implements CustomPacketPayload {
 
         @Override
         public void start(Consumer<Packet<?>> send) {
-            send.accept(ServerConfigurationNetworking.createS2CPacket(new ProtocolCheck(GatheringProtocol.VERSION)));
+            send.accept(ServerConfigurationNetworking.createClientboundPacket(new ProtocolCheck(GatheringProtocol.VERSION)));
         }
 
         @Override

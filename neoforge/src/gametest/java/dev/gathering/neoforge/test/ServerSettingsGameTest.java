@@ -1,15 +1,11 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.platform.Platform;
 import dev.gathering.server.DecklistImport;
 import dev.gathering.service.ServerSettings;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The server config file, from the disk it lives on to the answer a player gets.
@@ -17,8 +13,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * would actually break is the path between somebody editing a file and the server behaving
  * differently, and half of that path is the file.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ServerSettingsGameTest {
 
     @GameTest(template = "empty")

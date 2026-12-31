@@ -1,6 +1,6 @@
 {
   "_comment": [
-    "builtin/entity hands rendering to CardItemRenderer, which draws the real card art.",
+    "How it is held, and no shape: items/card.json hands the drawing to CardItemRenderer, which draws the real card art.",
     "The display transforms below are ordinary model data - edit them and press F3+T in game",
     "to see the change without restarting.",
     "",
@@ -13,8 +13,10 @@
     "floor landed with its face in the dirt and its sleeve up. -90 sends +Z to +Y and it",
     "lands face up, which is what dropping a card on a table does."
   ],
-  "parent": "builtin/entity",
   "gui_light": "front",
+  "textures": {
+    "particle": "minecraft:item/paper"
+  },
   "display": {
     "gui": {
       "rotation": [

@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardFace;
 import dev.gathering.core.card.CardMetadata;
 import dev.gathering.core.card.ImageUris;
@@ -10,10 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * How many pictures a card is.
@@ -25,8 +21,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * on each face for the second - so that is what this checks, rather than a layout string
  * that would need a new case for every set.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CardSummaryGameTest {
 
     private static final UUID FIRE_ICE = UUID.fromString("cf16f6ab-31c9-4beb-b6c5-e63e0e5b3b91");

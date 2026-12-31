@@ -22,9 +22,8 @@ import dev.gathering.core.tournament.EventSettings;
 import dev.gathering.core.tournament.Pairing;
 import dev.gathering.core.tournament.Tournament;
 import java.util.UUID;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -35,9 +34,9 @@ import net.minecraft.world.level.GameType;
  * same world behavior holds under Fabric's own block entity and player handling: three games at
  * once on a long table played apart, and a pack held by a sign-up coming back to its owner.
  */
-public class FabricEventsGameTest implements FabricGameTest {
+public class FabricEventsGameTest {
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void alongTablePlayedApartRunsThreeGames(GameTestHelper helper) {
         BlockPos[] tables = {place(helper, 0), place(helper, 3), place(helper, 6)};
         if (TablesApart.set(helper.getLevel(), tables[1], true) != TablesApart.Result.DONE) {
@@ -58,7 +57,7 @@ public class FabricEventsGameTest implements FabricGameTest {
     }
 
     /** A tournament round seats each pair at its numbered table and starts its match. */
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void atournamentRoundSeatsEachPairAtItsTable(GameTestHelper helper) {
         java.util.List<BlockPos> tables = java.util.List.of(place(helper, 0), place(helper, 4));
         java.util.List<net.minecraft.server.level.ServerPlayer> players = new java.util.ArrayList<>();
@@ -92,7 +91,7 @@ public class FabricEventsGameTest implements FabricGameTest {
         helper.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void apackHeldForAnEventComesBack(GameTestHelper helper) {
         BlockPos table = place(helper, 0);
         var player = helper.makeMockServerPlayerInLevel();

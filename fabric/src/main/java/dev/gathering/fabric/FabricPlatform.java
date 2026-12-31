@@ -33,7 +33,7 @@ public final class FabricPlatform implements Platform {
 
     @Override
     public boolean canReceive(net.minecraft.server.level.ServerPlayer player,
-            net.minecraft.resources.ResourceLocation payload) {
+            net.minecraft.resources.Identifier payload) {
         // The same question NeoForge answers with hasChannel. See
         // dev.gathering.network.Sending.
         return player != null && payload != null

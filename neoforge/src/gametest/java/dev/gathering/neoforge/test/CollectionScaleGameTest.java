@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.collection.CardTally;
@@ -12,10 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A collection the size of somebody's actual collection.
@@ -35,8 +31,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * and nothing tighter. A search that takes a second here is broken; one that takes ten
  * milliseconds and one that takes forty are the same answer.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CollectionScaleGameTest {
 
     /** Distinct cards in the box. Past a serious paper collection, and under a cube-shop's. */
@@ -139,7 +133,7 @@ public final class CollectionScaleGameTest {
 
         CollectionBlockEntity reopened =
                 new CollectionBlockEntity(where, GatheringContent.COLLECTION.get().defaultBlockState());
-        reopened.loadWithComponents(written, registries);
+        Fixtures.load(reopened, written, registries);
 
         if (reopened.cards().distinct() != DISTINCT) {
             helper.fail("a saved collection came back with " + reopened.cards().distinct()

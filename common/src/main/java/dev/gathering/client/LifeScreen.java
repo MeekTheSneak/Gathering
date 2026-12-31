@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.core.game.CardInstanceId;
 import dev.gathering.core.game.SeatId;
 import dev.gathering.core.game.event.GameEvent;
@@ -10,11 +11,11 @@ import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.Rect;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * One seat's life, and the commander damage that comes off it.
@@ -133,12 +134,13 @@ public final class LifeScreen extends ChildScreen {
 
     /** And the page keys, for a hand that is on the keyboard rather than the mouse. */
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
-        int way = key == GLFW.GLFW_KEY_PAGE_DOWN ? 1 : key == GLFW.GLFW_KEY_PAGE_UP ? -1 : 0;
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        int way = key == InputConstants.KEY_PAGEDOWN ? 1 : key == InputConstants.KEY_PAGEUP ? -1 : 0;
         if (way != 0 && layout != null && scrollTo(scroll + way * layout.damageRows())) {
             return true;
         }
-        return super.keyPressed(key, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     /** The minus and plus at the right-hand end of a row, which every grid here has. */
@@ -243,16 +245,16 @@ public final class LifeScreen extends ChildScreen {
         }
     }
 
-    /** Behind the widgets. Drawn in render(), the panel covers every button on the screen. */
+    /** Behind the widgets. Drawn after them, the panel covers every button on the screen. */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         SeatView view = mine();
         if (layout == null || view == null) {
             return;

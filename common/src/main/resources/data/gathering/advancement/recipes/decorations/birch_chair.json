@@ -28,7 +28,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:birch_chair"
+        "recipes": "gathering:birch_chair"
       }
     }
   },

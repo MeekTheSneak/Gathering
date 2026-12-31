@@ -38,7 +38,7 @@ public final class DiceRolls {
         if (at == null) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         int sides = payload.sides();
         // nextInt(sides) is zero-based and a die is not: a d20 reads one to twenty.
         int result = level.getRandom().nextInt(sides) + 1;
@@ -50,7 +50,7 @@ public final class DiceRolls {
         if (at == null) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         tell(level, at, new GameEvent.CoinFlipped(at.seat(), level.getRandom().nextBoolean()));
     }
 
@@ -64,7 +64,7 @@ public final class DiceRolls {
         if (at == null) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         tell(level, at, new GameEvent.PlanarRolled(
                 at.seat(), PlanarFace.of(level.getRandom().nextInt(PlanarFace.FACES))));
     }

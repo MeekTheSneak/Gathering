@@ -190,7 +190,7 @@ public final class TableBroadcast {
     private static void sendBoard(ServerPlayer player, BlockPos tableOrigin, byte[] board, boolean open) {
         if (board.length > TableViewPayload.MAX_BYTES) {
             LOGGER.error("The board at {} is {} bytes, more than can be sent, so {} is not shown it",
-                    tableOrigin, board.length, player.getGameProfile().getName());
+                    tableOrigin, board.length, player.getGameProfile().name());
             return;
         }
         Sending.to(player, new TableViewPayload(tableOrigin, board, open));
@@ -246,9 +246,9 @@ public final class TableBroadcast {
             // What the table is playing, beside it. Nothing about it is hidden, so it is the same for
             // everybody who can see the board.
             Sending.to(player, new dev.gathering.network.TableTermsPayload(tableOrigin,
-                    termsAt(player.serverLevel(), tableOrigin)));
+                    termsAt(player.level(), tableOrigin)));
             // And whose seats are kept for them while they are away from the board, and the votes to free them.
-            Sending.to(player, AwayFromBoard.viewFor(player.serverLevel(), tableOrigin, player.getUUID()));
+            Sending.to(player, AwayFromBoard.viewFor(player.level(), tableOrigin, player.getUUID()));
             // And the pictures for what is in it. A client only ever asked about cards in its
             // own inventory, so a rival's graveyard opened onto empty recesses under a count
             // that said there was something there. Sent from the view rather than asked for,
@@ -256,7 +256,7 @@ public final class TableBroadcast {
             CardArtPush.sendFor(player, seen);
         } catch (IOException e) {
             LOGGER.error("Could not send the board at {} to {}: {}",
-                    tableOrigin, player.getGameProfile().getName(), e.getMessage());
+                    tableOrigin, player.getGameProfile().name(), e.getMessage());
         }
     }
 

@@ -36,7 +36,7 @@ public final class DraftActions {
      * played when a finished pod still waited for every drafter to be online at once.
      */
     public static void openFor(ServerPlayer player, BlockPos tableOrigin) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         DraftPod pod = DraftPods.podAt(level, tableOrigin).orElse(null);
         if (pod == null) {
             return;
@@ -62,7 +62,7 @@ public final class DraftActions {
      *             they are shown the pack in front of them now
      */
     public static void handle(ServerPlayer player, BlockPos tableOrigin, long turn, List<Integer> positions) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         // Said rather than dropped without a word. The screen offers Take again a few seconds after a pick
         // nothing answered, and a pick that went nowhere and said nothing reads as a button that does not work.
         if (!within(player, tableOrigin)) {

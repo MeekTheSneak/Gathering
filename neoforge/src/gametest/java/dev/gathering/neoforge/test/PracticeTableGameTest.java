@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TablePart;
 import dev.gathering.block.TableSeats;
@@ -21,13 +20,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The retired practice game's one hard rule: nothing in it can become property.
@@ -40,8 +36,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>The old start path's refusals - a table with a game on it, a table somebody else is at -
  * went with it. They described what a feature nobody can reach would have declined to do.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PracticeTableGameTest {
 
     /** Builds a two-by-two table at the helper's origin and hands back the cluster origin. */
@@ -58,12 +52,12 @@ public final class PracticeTableGameTest {
     /** How many deck items this player is carrying, anywhere they could reach. */
     private static int decksCarriedBy(ServerPlayer player) {
         int found = 0;
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (DeckItem.deckOf(stack).isPresent()) {
                 found += stack.getCount();
             }
         }
-        for (ItemStack stack : player.getInventory().offhand) {
+        for (ItemStack stack : List.of(player.getOffhandItem())) {
             if (DeckItem.deckOf(stack).isPresent()) {
                 found += stack.getCount();
             }

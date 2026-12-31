@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.client.ClientCardFlights;
 import dev.gathering.client.ClientSettings;
 import dev.gathering.core.card.PaperStock;
@@ -19,10 +18,7 @@ import dev.gathering.core.game.visibility.Viewer;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Asking for less motion actually stops the motion.
@@ -35,8 +31,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * whatever changed places goes in the air. So "reduced motion means nothing goes in the air"
  * is a statement about a list, and a list can be counted.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ReducedMotionGameTest {
 
     private static final SeatId SEAT = SeatId.of(0);

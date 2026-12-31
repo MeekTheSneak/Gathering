@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.booster.ArchiveAudit;
 import dev.gathering.core.card.SetRelease;
 import dev.gathering.item.GatheringContent;
@@ -22,11 +21,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The Archive Pack, on a server that has none to give.
@@ -37,8 +33,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>What is in one, and which chests it comes out of, is decided in the pure layer where it
  * can be checked properly - see {@code ArchiveDropsTest} and {@code CoverageAuditTest}.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ArchivePackGameTest {
 
     private ArchivePackGameTest() {

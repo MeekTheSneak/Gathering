@@ -35,7 +35,7 @@ public final class Sideboarding {
      * right-click a table mid-game is worse than nothing happening.
      */
     public static void offerTo(ServerPlayer player, BlockPos tableOrigin) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         if (!TableMatch.isSideboarding(level, tableOrigin)) {
             return;
         }
@@ -46,7 +46,7 @@ public final class Sideboarding {
     }
 
     public static void handle(ServerPlayer player, SideboardEditPayload payload) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = originFor(player, payload.table(), level).orElse(null);
         if (origin == null || !TableMatch.isSideboarding(level, origin)) {
             return;

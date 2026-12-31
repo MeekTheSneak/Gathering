@@ -36,7 +36,7 @@ public final class Chairs {
         if (player.isPassenger() || player.isShiftKeyDown()) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         if (!level.getEntitiesOfClass(ChairSeat.class, new AABB(chair)).isEmpty()) {
             player.sendSystemMessage(Component.translatable("message.gathering.chair_taken"));
             return;
@@ -95,7 +95,7 @@ public final class Chairs {
         if (!level.addFreshEntity(seat)) {
             return;
         }
-        if (!player.startRiding(seat, true)) {
+        if (!player.startRiding(seat, true, true)) {
             seat.discard();
             return;
         }
@@ -133,7 +133,7 @@ public final class Chairs {
      * and they choose a deck. Refused as sitting down is refused, and they go on watching.
      */
     public static void join(ServerPlayer player, ChairSeat seat) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockState state = level.getBlockState(seat.chair());
         if (seat.watchingAt() == null || !(state.getBlock() instanceof ChairBlock)) {
             return;
@@ -236,7 +236,7 @@ public final class Chairs {
             return;
         }
         BlockPos origin = seat.tableOrigin();
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         if (TableSeats.seatOf(level, origin, player.getUUID()).isEmpty()) {
             return;
         }

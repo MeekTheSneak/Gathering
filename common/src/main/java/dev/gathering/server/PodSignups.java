@@ -17,6 +17,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -84,7 +85,7 @@ public final class PodSignups {
      */
     public static int putIn(ServerPlayer player, BlockPos tableOrigin, ItemStack stack) {
         int in = putIn(player, tableOrigin, stack, false);
-        PodLobbies.changed(player.serverLevel(), tableOrigin, null);
+        PodLobbies.changed(player.level(), tableOrigin, null);
         return in;
     }
 
@@ -93,7 +94,7 @@ public final class PodSignups {
      * which says what happened once, at the end.
      */
     static int putIn(ServerPlayer player, BlockPos tableOrigin, ItemStack stack, boolean quietly) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         TableBlockEntity table = anchorTable(level, tableOrigin).orElse(null);
         PodSignup signup = table == null ? null : table.signup().orElse(null);
         if (signup == null) {
@@ -179,7 +180,7 @@ public final class PodSignups {
             asking.sendSystemMessage(Component.translatable("message.gathering.pod.opening"));
             return false;
         }
-        boolean operator = asking.hasPermissions(2);
+        boolean operator = asking.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
         if (!signup.host().equals(asking.getUUID()) && !operator) {
             asking.sendSystemMessage(Component.translatable("message.gathering.pod.only_the_host"));
             return false;

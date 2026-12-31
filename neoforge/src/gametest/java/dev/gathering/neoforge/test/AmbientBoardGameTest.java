@@ -6,7 +6,6 @@ import dev.gathering.block.TableClusters;
 import dev.gathering.block.TablePart;
 import dev.gathering.block.TableSeats;
 import dev.gathering.block.TableSessions;
-import dev.gathering.Gathering;
 import dev.gathering.core.card.PaperStock;
 import dev.gathering.core.format.FormatPresets;
 import dev.gathering.core.game.GameSession;
@@ -16,11 +15,8 @@ import dev.gathering.core.match.MatchRules;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.server.TableBroadcast;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A table nobody is playing stops talking, and starts again the moment it has something to say.
@@ -32,8 +28,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>Silence is the easy half. The half worth testing is that it is not silent when it matters:
  * a board that changes, and a player who has just walked up to one that has not.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class AmbientBoardGameTest {
 
     /** Long enough that the two-second timer fires several times over. */

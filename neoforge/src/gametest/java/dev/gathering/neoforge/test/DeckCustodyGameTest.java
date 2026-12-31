@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.block.TablePart;
@@ -18,7 +17,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -26,8 +24,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What happens to a deck once it has been put down on a table.
@@ -39,8 +35,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>This is the kind of loss that is invisible until it has already happened to somebody's
  * hundred-card deck, which is why it is tested in a world rather than reasoned about.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DeckCustodyGameTest {
 
     private static final UUID SOL_RING = UUID.fromString("5805f64c-dd88-4e94-8f0a-a01dae67e3ba");
@@ -125,7 +119,7 @@ public final class DeckCustodyGameTest {
         net.minecraft.nbt.CompoundTag carried = tableAt(helper, origin).saveWithFullMetadata(helper.getLevel().registryAccess());
 
         BlockPos there = place(helper, 7, 2, 7);
-        tableAt(helper, there).loadWithComponents(carried, helper.getLevel().registryAccess());
+        Fixtures.load(tableAt(helper, there), carried, helper.getLevel().registryAccess());
         for (TablePart part : TablePart.values()) {
             helper.getLevel().setBlock(part.offsetFrom(origin), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
         }
@@ -157,7 +151,7 @@ public final class DeckCustodyGameTest {
         tableAt(helper, origin).holdDeck(new SeatId(0), deck(), null, null);
         net.minecraft.nbt.CompoundTag copied = tableAt(helper, origin).saveWithFullMetadata(helper.getLevel().registryAccess());
         BlockPos there = place(helper, 7, 2, 7);
-        tableAt(helper, there).loadWithComponents(copied, helper.getLevel().registryAccess());
+        Fixtures.load(tableAt(helper, there), copied, helper.getLevel().registryAccess());
         helper.runAfterDelay(5, () -> {
             helper.getLevel().destroyBlock(TablePart.SOUTH_EAST.offsetFrom(origin), false);
             if (deckOnTheFloor(helper, origin).isEmpty()) {
@@ -180,7 +174,7 @@ public final class DeckCustodyGameTest {
 
         TableBlockEntity reloaded = new TableBlockEntity(
                 origin, helper.getLevel().getBlockState(origin));
-        reloaded.loadWithComponents(saved, registries);
+        Fixtures.load(reloaded, saved, registries);
 
         DeckComponent back = reloaded.deckOf(new SeatId(2)).orElse(null);
         if (back == null) {
@@ -228,7 +222,7 @@ public final class DeckCustodyGameTest {
                 table.saveWithFullMetadata(helper.getLevel().registryAccess());
         TableBlockEntity reloaded =
                 new TableBlockEntity(origin, helper.getLevel().getBlockState(origin));
-        reloaded.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(reloaded, saved, helper.getLevel().registryAccess());
         if (!reloaded.poolOf(new SeatId(0)).equals(java.util.Optional.of(pool))) {
             helper.fail("a pool did not survive a save and load: " + reloaded.poolOf(new SeatId(0)));
             return;
@@ -542,7 +536,7 @@ public final class DeckCustodyGameTest {
         dev.gathering.server.Owed.forget(owner.getUUID());
         try {
             owner.teleportTo(helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER),
-                    0.5, 100.0, 0.5, 0.0F, 0.0F);
+                    0.5, 100.0, 0.5, java.util.Set.of(), 0.0F, 0.0F, true);
             if (owner.level() == helper.getLevel()) {
                 helper.fail("the owner never left the table's dimension, so this checked nothing");
                 return;
@@ -581,11 +575,11 @@ public final class DeckCustodyGameTest {
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         dev.gathering.server.Owed.forget(owner.getUUID());
         try {
-            owner.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(14.5, 2.0, 11.5)));
-            for (int slot = 0; slot < owner.getInventory().items.size(); slot++) {
-                owner.getInventory().items.set(slot, new ItemStack(net.minecraft.world.item.Items.STONE, 64));
+            owner.snapTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(14.5, 2.0, 11.5)));
+            for (int slot = 0; slot < owner.getInventory().getNonEquipmentItems().size(); slot++) {
+                owner.getInventory().getNonEquipmentItems().set(slot, new ItemStack(net.minecraft.world.item.Items.STONE, 64));
             }
-            owner.getInventory().offhand.set(0, new ItemStack(net.minecraft.world.item.Items.STONE, 64));
+            owner.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(net.minecraft.world.item.Items.STONE, 64));
             helper.getLevel().getEntitiesOfClass(ItemEntity.class, owner.getBoundingBox().inflate(2.5))
                     .forEach(ItemEntity::discard);
             TableBlockEntity table = tableAt(helper, origin);
@@ -625,12 +619,12 @@ public final class DeckCustodyGameTest {
         table.holdDeck(new SeatId(0), deck(), null, null);
         var registries = helper.getLevel().registryAccess();
         net.minecraft.nbt.CompoundTag saved = table.saveWithoutMetadata(registries);
-        net.minecraft.nbt.CompoundTag entry = saved.getList("decks", 10).getCompound(0);
+        net.minecraft.nbt.CompoundTag entry = saved.getListOrEmpty("decks").getCompoundOrEmpty(0);
         if (entry.contains("owner")) {
             helper.fail("an ownerless deck was written with an owner: " + entry);
             return;
         }
-        table.loadWithComponents(saved, registries);
+        Fixtures.load(table, saved, registries);
         TableSessions.returnDecks(helper.getLevel(), origin, table);
 
         if (deckInInventory(sitting).isEmpty()) {
@@ -658,7 +652,7 @@ public final class DeckCustodyGameTest {
         var registries = helper.getLevel().registryAccess();
         TableBlockEntity reloaded = new TableBlockEntity(
                 origin, helper.getLevel().getBlockState(origin));
-        reloaded.loadWithComponents(table.saveWithoutMetadata(registries), registries);
+        Fixtures.load(reloaded, table.saveWithoutMetadata(registries), registries);
 
         List<SeatId> order = List.copyOf(reloaded.heldDecks().keySet());
         if (!order.equals(List.of(new SeatId(3), new SeatId(0)))) {
@@ -702,13 +696,13 @@ public final class DeckCustodyGameTest {
 
         var registries = helper.getLevel().registryAccess();
         net.minecraft.nbt.CompoundTag saved = table.saveWithoutMetadata(registries);
-        net.minecraft.nbt.ListTag held = saved.getList("decks", 10);
-        held.getCompound(1).put("deck", net.minecraft.nbt.StringTag.valueOf("not a deck"));
+        net.minecraft.nbt.ListTag held = saved.getListOrEmpty("decks");
+        held.getCompoundOrEmpty(1).put("deck", net.minecraft.nbt.StringTag.valueOf("not a deck"));
         saved.put("decks", held);
 
         TableBlockEntity reloaded = new TableBlockEntity(
                 origin, helper.getLevel().getBlockState(origin));
-        reloaded.loadWithComponents(saved, registries);
+        Fixtures.load(reloaded, saved, registries);
 
         if (reloaded.deckOf(new SeatId(0)).isEmpty()) {
             helper.fail("one malformed held deck stopped a good one loading");
@@ -819,7 +813,7 @@ public final class DeckCustodyGameTest {
     public static void undoAfterPuttingADeckDownTakesNothingBack(GameTestHelper helper) {
         BlockPos origin = place(helper, 1, 2, 1);
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(origin.getCenter());
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         SeatAnchor chair = TableClusters.at(helper.getLevel(), origin).seats().get(0);
         TableSeats.take(helper.getLevel(), origin, chair.cell(), chair.side(), player.getUUID());
         if (TableSessions.start(helper.getLevel(), origin,

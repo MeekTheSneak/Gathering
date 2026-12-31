@@ -5,20 +5,15 @@ import dev.gathering.core.sealed.MtgjsonProducts;
 import dev.gathering.core.sealed.SealedProduct;
 import dev.gathering.core.sealed.SealedShelf;
 import dev.gathering.item.GatheringContent;
-import dev.gathering.village.GatheringVillagers;
 import dev.gathering.village.ShopTrades;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.npc.VillagerData;
-import net.minecraft.world.entity.npc.VillagerType;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -26,8 +21,6 @@ import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The Mana Coin: what a card shop takes, and where it comes from.
@@ -37,15 +30,13 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * never drops is a shop nobody can afford, and a price item that fell back to emeralds is the
  * farmable economy this replaced, running again with nothing to say so.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ManaCoinGameTest {
 
     private static final String COLLECTING_ON = "[modes]\ncollection_enabled = true\n";
     private static final String COLLECTING_OFF = "[modes]\ncollection_enabled = false\n";
 
-    private static final ResourceLocation DUNGEON =
-            ResourceLocation.withDefaultNamespace("chests/simple_dungeon");
+    private static final Identifier DUNGEON =
+            Identifier.withDefaultNamespace("chests/simple_dungeon");
 
     /** The item itself, which everything else here depends on existing. */
     @GameTest(template = "empty")
@@ -143,18 +134,15 @@ public final class ManaCoinGameTest {
             Object was = dev.gathering.server.CardShop.stockForTesting(shelf);
             Villager villager = null;
             try {
-                villager = EntityType.VILLAGER.create(helper.getLevel());
+                villager = Fixtures.shopkeeper(helper, 1);
                 if (villager == null) {
                     helper.fail("fixture: could not make a shopkeeper");
                     return;
                 }
-                villager.setPos(helper.absoluteVec(new BlockPos(1, 1, 1).getCenter()));
-                villager.setVillagerData(new VillagerData(
-                        VillagerType.PLAINS, GatheringVillagers.SHOPKEEPER.get(), 1));
+                villager.setPos(helper.absoluteVec(net.minecraft.world.phys.Vec3.atCenterOf(new BlockPos(1, 1, 1))));
                 helper.getLevel().addFreshEntity(villager);
 
-                MerchantOffer offer = ShopTrades.at(1, 0).get(0)
-                        .getOffer(villager, helper.getLevel().getRandom());
+                MerchantOffer offer = ShopTrades.at(1, 0).get(0).offer();
                 if (offer == null) {
                     helper.fail("fixture: a full shelf offered nothing at novice");
                     return;
@@ -176,7 +164,7 @@ public final class ManaCoinGameTest {
     }
 
     /** How many Mana Coins this many rolls of one table produced, counted by stack size. */
-    private static int coinsOutOf(GameTestHelper helper, ResourceLocation where, int rolls) {
+    private static int coinsOutOf(GameTestHelper helper, Identifier where, int rolls) {
         LootTable table = helper.getLevel().getServer().reloadableRegistries()
                 .getLootTable(ResourceKey.create(Registries.LOOT_TABLE, where));
         LootParams params = new LootParams.Builder(helper.getLevel())

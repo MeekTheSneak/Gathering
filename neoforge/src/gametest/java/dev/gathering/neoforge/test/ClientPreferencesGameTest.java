@@ -5,10 +5,7 @@ import dev.gathering.client.ClientSettings;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The player's own settings file: read, grown from an older shape, and survived when broken.
@@ -19,8 +16,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>Each of these writes the file, forgets what was read, and puts back what was there, so
  * running them does not change the settings of whoever is running the tests.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ClientPreferencesGameTest {
 
     /**

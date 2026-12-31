@@ -4,12 +4,14 @@ import com.google.common.collect.ImmutableSet;
 import dev.gathering.Gathering;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.registry.Registered;
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.ai.village.poi.PoiType;
-import net.minecraft.world.entity.npc.VillagerProfession;
+import net.minecraft.world.entity.npc.villager.VillagerProfession;
 
 /**
  * The card shop's keeper, as a village job.
@@ -30,7 +32,7 @@ public final class GatheringVillagers {
     /** Named here so the profession can ask for it before either exists. */
     public static final ResourceKey<PoiType> COUNTER_KEY = ResourceKey.create(
             Registries.POINT_OF_INTEREST_TYPE,
-            ResourceLocation.fromNamespaceAndPath(
+            Identifier.fromNamespaceAndPath(
                     Gathering.MOD_ID, GatheringContent.SHOP_COUNTER_ID));
 
     public static final Registered<PoiType> COUNTER_POI =
@@ -75,16 +77,20 @@ public final class GatheringVillagers {
      * The job itself.
      * <p>Held and acquirable are the same predicate, which is what every vanilla profession
      * does: the counter you can take is the counter you keep.
+     * <p>No trades of its own. A villager's trades are a data pack's now, fixed when the world is
+     * loaded, and a card shop's are not known until this server has read what its sets were sold
+     * as - so {@link Shopkeepers} puts the stock on the counter as somebody walks up to it.
      */
     public static VillagerProfession createShopkeeper() {
         return new VillagerProfession(
-                SHOPKEEPER_ID,
+                Component.translatable("entity." + Gathering.MOD_ID + ".villager." + SHOPKEEPER_ID),
                 holder -> holder.is(COUNTER_KEY),
                 holder -> holder.is(COUNTER_KEY),
                 ImmutableSet.of(),
                 ImmutableSet.of(),
                 // Paper, near enough. There is no card-shuffling sound in vanilla and a
                 // librarian's is the one that already means somebody handling stock.
-                SoundEvents.VILLAGER_WORK_LIBRARIAN);
+                SoundEvents.VILLAGER_WORK_LIBRARIAN,
+                Int2ObjectMaps.emptyMap());
     }
 }

@@ -38,7 +38,7 @@ public final class PodLobbies {
 
     /** Creating a signup from the create screen. Only somebody seated here may host. */
     public static void create(ServerPlayer player, CreatePodPayload payload) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = TableReach.originFor(player, payload.table()).orElse(null);
         if (origin == null) {
             return;
@@ -65,7 +65,7 @@ public final class PodLobbies {
     }
 
     public static void act(ServerPlayer player, PodActionPayload payload) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = TableReach.originFor(player, payload.table()).orElse(null);
         if (origin == null || signupAt(level, origin).isEmpty()) {
             return;
@@ -111,8 +111,8 @@ public final class PodLobbies {
                 total += PodSignups.putIn(player, origin, stack, true);
             }
         }
-        List<UUID> seated = PodSignups.seatedAt(player.serverLevel(), origin);
-        int owed = signupAt(player.serverLevel(), origin)
+        List<UUID> seated = PodSignups.seatedAt(player.level(), origin);
+        int owed = signupAt(player.level(), origin)
                 .map(signup -> signup.lobby().stillOwedBy(player.getUUID(), seated)).orElse(0);
         if (total > 0) {
             player.sendSystemMessage(Component.translatable("message.gathering.pod.packs_in", total, owed));
@@ -172,7 +172,7 @@ public final class PodLobbies {
     }
 
     private static Optional<PodLobbyPayload> viewFor(ServerPlayer player, BlockPos origin, boolean show) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         TableBlockEntity table = anchorTable(level, origin).orElse(null);
         PodSignup signup = table == null ? null : table.signup().orElse(null);
         if (signup == null) {
@@ -187,7 +187,7 @@ public final class PodLobbies {
                     lobby.stillOwedBy(ref.id(), ids)));
         }
         ServerPlayer host = level.getServer().getPlayerList().getPlayer(signup.host());
-        String hostName = host != null ? host.getGameProfile().getName()
+        String hostName = host != null ? host.getGameProfile().name()
                 : seated.stream().filter(ref -> ref.id().equals(signup.host())).map(PlayerRef::name)
                         .findFirst().orElse("?");
         String status = lobby.notReady(ids).orElse("message.gathering.pod.ready");

@@ -1,16 +1,12 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.Sleeve;
 import dev.gathering.item.DeckComponent;
 import java.util.List;
 import java.util.Optional;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A deck's sleeves, from the button that picks them to the deck that carries them.
@@ -18,8 +14,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * and in the board view every viewer is sent - and the deck item's codec is written by hand
  * past the point {@code composite} reaches, so the round trip is checked byte for byte.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class SleeveGameTest {
 
     @GameTest(template = "empty")

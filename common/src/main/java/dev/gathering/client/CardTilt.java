@@ -131,6 +131,6 @@ public final class CardTilt {
      * by both at once.
      */
     public static boolean thereIsACursor() {
-        return Minecraft.getInstance().screen != null;
+        return Minecraft.getInstance().gui.screen() != null;
     }
 }

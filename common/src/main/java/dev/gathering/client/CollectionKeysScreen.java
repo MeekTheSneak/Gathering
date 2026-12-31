@@ -9,7 +9,7 @@ import dev.gathering.network.CollectionLockPayload;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
@@ -74,13 +74,13 @@ public final class CollectionKeysScreen extends ChildScreen {
      * @param back the collection it was opened from, which Done goes back to
      */
     public static void show(BlockPos where, Screen back) {
-        Minecraft.getInstance().setScreen(new CollectionKeysScreen(where, back));
+        Minecraft.getInstance().gui.setScreen(new CollectionKeysScreen(where, back));
         ClientNetworking.send(new CollectionKeysAskPayload(where));
     }
 
     /** The server's answer, which is the only thing that ever fills this list. */
     public static void accept(CollectionKeysPayload keys) {
-        if (Minecraft.getInstance().screen instanceof CollectionKeysScreen screen
+        if (Minecraft.getInstance().gui.screen() instanceof CollectionKeysScreen screen
                 && screen.where.equals(keys.where())) {
             screen.everyone = keys.everyone();
             screen.keys.clear();
@@ -243,14 +243,14 @@ public final class CollectionKeysScreen extends ChildScreen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Prompts.panel(graphics, panel);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         int inner = panel.width() - PADDING * 2;
         GuiText.drawCentered(graphics, this.font, this.title, panel.x() + panel.width() / 2, panel.y() + PADDING,
                 inner, TEXT);

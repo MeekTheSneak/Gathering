@@ -1,0 +1,11 @@
+{
+  "model": {
+    "type": "minecraft:model",
+    "model": "gathering:item/deck_box",
+    "tints": [
+      {
+        "type": "gathering:deck"
+      }
+    ]
+  }
+}

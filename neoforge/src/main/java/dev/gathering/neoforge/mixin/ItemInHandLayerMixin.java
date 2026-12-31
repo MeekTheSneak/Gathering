@@ -2,9 +2,10 @@ package dev.gathering.neoforge.mixin;
 
 import dev.gathering.client.TableBodyPose;
 import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,13 +27,15 @@ public abstract class ItemInHandLayerMixin {
 
     // Optional (require = 0): if another mod has changed this vanilla method so the hook cannot find
     // its place, the game still starts and only this one behavior is lost.
-    @Inject(method = "render", at = @At("HEAD"), cancellable = true, require = 0)
+    // Named down to its types, because the compiler leaves a second method of the name beside it.
+    @Inject(method = "submit(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/"
+            + "SubmitNodeCollector;ILnet/minecraft/client/renderer/entity/state/ArmedEntityRenderState;FF)V",
+            at = @At("HEAD"), cancellable = true, require = 0)
     private void gathering$handsFull(
-            PoseStack poseStack, MultiBufferSource buffers, int packedLight, LivingEntity entity,
-            float limbSwing, float limbSwingAmount, float partialTick, float ageInTicks,
-            float netHeadYaw, float headPitch, CallbackInfo callback) {
-        if (entity instanceof net.minecraft.world.entity.player.Player player
-                && TableBodyPose.hidesHeldItems(player)) {
+            PoseStack poseStack, SubmitNodeCollector nodes, int packedLight, ArmedEntityRenderState drawn,
+            float yRot, float xRot, CallbackInfo callback) {
+        if (drawn instanceof AvatarRenderState avatar
+                && TableBodyPose.hidesHeldItems(TableBodyPose.playerOf(avatar))) {
             callback.cancel();
         }
     }

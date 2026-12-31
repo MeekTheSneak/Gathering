@@ -1,6 +1,5 @@
 package dev.gathering.server.events;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.*;
 import dev.gathering.core.tournament.*;
 import dev.gathering.core.game.SeatId;
@@ -12,14 +11,12 @@ import dev.gathering.server.*;
 import java.util.*;
 import java.nio.file.*;
 import net.minecraft.core.BlockPos;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.*;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.*;
 
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TournamentAuditGameTest {
     record Fixture(EventState state, ServerPlayer host, ServerPlayer other, BlockPos table) { }
     static Fixture fixture(GameTestHelper h, EventSettings.Kind kind, boolean playing) {
@@ -100,7 +97,7 @@ public final class TournamentAuditGameTest {
             List<CardComponent> cards=Collections.nCopies(40,card);
             ItemStack stack=DeckItem.of(new DeckComponent("Old pool","",Optional.of(f.host.getUUID()),cards,List.of(),List.of()));
             stack.set(GatheringComponents.POOL.get(),new DraftedPool(cards,f.table.toShortString()));
-            f.host.getInventory().setItem(f.host.getInventory().selected,stack);
+            f.host.getInventory().setItem(f.host.getInventory().getSelectedSlot(),stack);
             EventViews.act(f.host,EventActionPayload.of(f.state.tournament.id(),EventActionPayload.Action.READY));
             if(f.state.tournament.ready().contains(f.host.getUUID()))
                 h.fail("A coordinate-matching old pool was accepted although this event never opened packs");
@@ -132,7 +129,7 @@ public final class TournamentAuditGameTest {
         Files.createDirectory(target);
         Files.writeString(target.resolve("blocker"),"audit");
         try {
-            f.host.getInventory().setItem(f.host.getInventory().selected,new ItemStack(Items.DIAMOND,3));
+            f.host.getInventory().setItem(f.host.getInventory().getSelectedSlot(),new ItemStack(Items.DIAMOND,3));
             EventViews.act(f.host,new EventActionPayload(f.state.tournament.id(),EventActionPayload.Action.ADD_PRIZE,
                     1,0,0,0,EventActionPayload.NONE,BlockPos.ZERO));
             if(f.host.getMainHandItem().isEmpty()) h.fail("Prize deposit consumed diamonds despite a failed durable save");

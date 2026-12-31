@@ -1,6 +1,6 @@
 package dev.gathering;
 
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /** Mod-wide constants. The one place the namespace is spelled out. */
 public final class Gathering {
@@ -23,8 +23,7 @@ public final class Gathering {
     private Gathering() {
     }
 
-    public static ResourceLocation id(String path) {
-        // 1.21.1: the class is ResourceLocation and the constructor is not public.
-        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
     }
 }

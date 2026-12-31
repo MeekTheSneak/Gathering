@@ -1,13 +1,11 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TrophyBlockEntity;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.item.TrophyComponent;
 import dev.gathering.item.TrophyItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -15,8 +13,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A trophy standing on a shelf, and what it says while it stands there.
@@ -25,8 +21,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * block, back onto the stack. Everything here is that round trip, because a trophy that comes back
  * up blank is a tournament nobody can prove happened.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TrophyBlockGameTest {
 
     private static final TrophyComponent WON =
@@ -82,7 +76,7 @@ public final class TrophyBlockGameTest {
             helper.fail("a trophy block was placed without its block entity");
             return;
         }
-        read.loadWithComponents(written, helper.getLevel().registryAccess());
+        Fixtures.load(read, written, helper.getLevel().registryAccess());
         if (!WON.equals(read.engraved())) {
             helper.fail("a trophy read back off the disk says " + read.engraved());
             return;
@@ -194,7 +188,7 @@ public final class TrophyBlockGameTest {
         helper.setBlock(under, net.minecraft.world.level.block.Blocks.STONE);
         BlockPos floor = helper.absolutePos(under);
         player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
-        player.moveTo(floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 1.5);
+        player.snapTo(floor.getX() + 0.5, floor.getY() + 1, floor.getZ() + 1.5);
         player.setItemInHand(InteractionHand.MAIN_HAND, holding);
         player.gameMode.useItemOn(player, helper.getLevel(), player.getMainHandItem(),
                 InteractionHand.MAIN_HAND,

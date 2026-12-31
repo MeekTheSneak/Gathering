@@ -38,7 +38,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:birch_display_case"
+        "recipes": "gathering:birch_display_case"
       }
     }
   },

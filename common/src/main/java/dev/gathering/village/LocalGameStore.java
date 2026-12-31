@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.levelgen.structure.pools.StructurePoolElement;
@@ -92,7 +92,7 @@ public final class LocalGameStore {
      */
     public static List<Shop> found(MinecraftServer server) {
         Registry<StructureTemplatePool> pools = server == null ? null
-                : server.registryAccess().registry(Registries.TEMPLATE_POOL).orElse(null);
+                : server.registryAccess().lookup(Registries.TEMPLATE_POOL).orElse(null);
         if (pools == null) {
             LOGGER.warn("No template pools on this server, so no village has a card shop");
             return List.of();
@@ -102,9 +102,9 @@ public final class LocalGameStore {
         RandomSource reading = RandomSource.create(0L);
         List<Shop> shops = new ArrayList<>();
         for (String style : STYLES) {
-            StructureTemplatePool houses = pools.get(ResourceLocation.fromNamespaceAndPath(
+            StructureTemplatePool houses = pools.getValue(Identifier.fromNamespaceAndPath(
                     "minecraft", "village/" + style + "/houses"));
-            StructureTemplatePool ours = pools.get(
+            StructureTemplatePool ours = pools.getValue(
                     Gathering.id("village/" + style + "_card_shop"));
             if (houses == null || ours == null) {
                 LOGGER.info("No {} village card shop: {}", style,

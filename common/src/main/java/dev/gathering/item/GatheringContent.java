@@ -1,10 +1,13 @@
 package dev.gathering.item;
 
+import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.block.TableBlockItem;
 import dev.gathering.registry.Registered;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
@@ -126,23 +129,23 @@ public final class GatheringContent {
 
         public Block createBlock() {
             return switch (kind) {
-                case TABLE -> createTable();
-                case CHAIR -> createChair();
-                case SHOP_COUNTER -> createShopCounter();
-                case COLLECTION -> createCollection();
-                case SCOREKEEPERS_DESK -> createScorekeepersDesk();
-                case DISPLAY_CASE -> createDisplayCase();
+                case TABLE -> createTable(id);
+                case CHAIR -> createChair(id);
+                case SHOP_COUNTER -> createShopCounter(id);
+                case COLLECTION -> createCollection(id);
+                case SCOREKEEPERS_DESK -> createScorekeepersDesk(id);
+                case DISPLAY_CASE -> createDisplayCase(id);
             };
         }
 
         public Item createItem() {
             return switch (kind) {
-                case TABLE -> new TableBlockItem(block.get(), new Item.Properties());
-                case CHAIR -> new BlockItem(block.get(), new Item.Properties());
-                case SHOP_COUNTER -> new BlockItem(block.get(), new Item.Properties());
-                case COLLECTION -> new BlockItem(block.get(), new Item.Properties().stacksTo(1));
-                case SCOREKEEPERS_DESK -> new BlockItem(block.get(), new Item.Properties());
-                case DISPLAY_CASE -> new BlockItem(block.get(), new Item.Properties());
+                case TABLE -> new TableBlockItem(block.get(), blockItem(id));
+                case CHAIR -> new BlockItem(block.get(), blockItem(id));
+                case SHOP_COUNTER -> new BlockItem(block.get(), blockItem(id));
+                case COLLECTION -> new BlockItem(block.get(), blockItem(id).stacksTo(1));
+                case SCOREKEEPERS_DESK -> new BlockItem(block.get(), blockItem(id));
+                case DISPLAY_CASE -> new BlockItem(block.get(), blockItem(id));
             };
         }
     }
@@ -282,13 +285,6 @@ public final class GatheringContent {
         return java.util.List.copyOf(all);
     }
 
-    /** Every table's item, in the same order. */
-    public static java.util.List<Registered<Item>> tableItems() {
-        java.util.List<Registered<Item>> all = new java.util.ArrayList<>(java.util.List.of(
-                TABLE_ITEM, COBBLESTONE_TABLE_ITEM, BLACKSTONE_TABLE_ITEM, CRYING_OBSIDIAN_TABLE_ITEM));
-        woodVariants(Woodwork.TABLE).forEach(variant -> all.add(variant.item()));
-        return java.util.List.copyOf(all);
-    }
     public static final Registered<BlockEntityType<TableBlockEntity>> TABLE_ENTITY =
             new Registered<>(TableBlockEntity.ID);
     public static final Registered<Item> SEALED = new Registered<>(SEALED_ID);
@@ -322,17 +318,27 @@ public final class GatheringContent {
     private GatheringContent() {
     }
 
-    /** Cards never stack: two cards are two objects, even when they are the same printing. */
-    public static Item.Properties cardProperties() {
-        return new Item.Properties().stacksTo(1);
+    /** What an item is made from, told its own id, which the game asks for before it will make one. */
+    private static Item.Properties item(String id) {
+        return new Item.Properties().setId(ResourceKey.create(Registries.ITEM, Gathering.id(id)));
     }
 
+    /** The same, for the item that puts a block down, which goes by the block's name. */
+    private static Item.Properties blockItem(String id) {
+        return item(id).useBlockDescriptionPrefix();
+    }
+
+    private static BlockBehaviour.Properties block(String id) {
+        return BlockBehaviour.Properties.of().setId(ResourceKey.create(Registries.BLOCK, Gathering.id(id)));
+    }
+
+    /** Cards never stack: two cards are two objects, even when they are the same printing. */
     public static Item createCard() {
-        return new CardItem(cardProperties());
+        return new CardItem(item(CARD_ID).stacksTo(1));
     }
 
     public static Item createDeck() {
-        return new DeckItem(new Item.Properties().stacksTo(1));
+        return new DeckItem(item(DECK_ID).stacksTo(1));
     }
 
     /**
@@ -343,7 +349,7 @@ public final class GatheringContent {
      * thing you cannot.
      */
     public static Item createPack() {
-        return new PackItem(new Item.Properties().stacksTo(16));
+        return new PackItem(item(PACK_ID).stacksTo(16));
     }
 
     /**
@@ -353,7 +359,7 @@ public final class GatheringContent {
      * would put a ceiling on the shop that has nothing to do with what things cost.
      */
     public static Item createManaCoin() {
-        return new ManaCoinItem(new Item.Properties());
+        return new ManaCoinItem(item(MANA_COIN_ID));
     }
 
     /**
@@ -362,7 +368,7 @@ public final class GatheringContent {
      * breaking one has to hand back the engraved cup rather than cost an afternoon.
      */
     public static Block createTrophyBlock() {
-        return new dev.gathering.block.TrophyBlock(BlockBehaviour.Properties.of()
+        return new dev.gathering.block.TrophyBlock(block(TROPHY_ID)
                 .mapColor(MapColor.METAL)
                 .strength(1.0f)
                 .sound(SoundType.METAL)
@@ -370,13 +376,13 @@ public final class GatheringContent {
                 .noOcclusion()
                 // Pistons would take the block and leave the block entity, which is an engraving
                 // deleted by a redstone accident.
-                .pushReaction(PushReaction.BLOCK));
+                .pushReaction(PushReaction.IMMOVEABLE));
     }
 
     /** One to a tournament, so a stack of them is never a thing anybody has. */
     public static Item createTrophy() {
         return new TrophyItem(TROPHY_BLOCK.get(),
-                new Item.Properties().stacksTo(1).rarity(net.minecraft.world.item.Rarity.RARE));
+                blockItem(TROPHY_ID).stacksTo(1).rarity(net.minecraft.world.item.Rarity.RARE));
     }
 
     public static dev.gathering.block.TrophyBlockEntity createTrophyEntity(
@@ -390,7 +396,7 @@ public final class GatheringContent {
      * sixteen cases in it is not a collection, it is a warehouse.
      */
     public static Item createSealed() {
-        return new SealedItem(new Item.Properties().stacksTo(8));
+        return new SealedItem(item(SEALED_ID).stacksTo(8));
     }
 
     /**
@@ -400,7 +406,11 @@ public final class GatheringContent {
      * explaining to somebody who has played Minecraft.
      */
     public static Block createShopCounter() {
-        return new dev.gathering.block.ShopCounterBlock(BlockBehaviour.Properties.of()
+        return createShopCounter(SHOP_COUNTER_ID);
+    }
+
+    private static Block createShopCounter(String id) {
+        return new dev.gathering.block.ShopCounterBlock(block(id)
                 .mapColor(MapColor.WOOD)
                 .strength(2.5f)
                 .sound(SoundType.WOOD)
@@ -411,11 +421,15 @@ public final class GatheringContent {
     }
 
     public static Item createShopCounterItem() {
-        return new BlockItem(SHOP_COUNTER.get(), new Item.Properties());
+        return new BlockItem(SHOP_COUNTER.get(), blockItem(SHOP_COUNTER_ID));
     }
 
     public static Block createTable() {
-        return new TableBlock(BlockBehaviour.Properties.of()
+        return createTable(TABLE_ID);
+    }
+
+    private static Block createTable(String id) {
+        return new TableBlock(block(id)
                 .mapColor(MapColor.WOOD)
                 .strength(2.0f)
                 .sound(SoundType.WOOD)
@@ -424,11 +438,11 @@ public final class GatheringContent {
                 .noOcclusion()
                 // A piston would push one quarter of a table and leave the other three, which
                 // is a table broken in a way nothing else in the mod can produce.
-                .pushReaction(PushReaction.BLOCK));
+                .pushReaction(PushReaction.IMMOVEABLE), TableBlock.Stand.WOOD);
     }
 
     public static Item createTableItem() {
-        return new TableBlockItem(TABLE.get(), new Item.Properties());
+        return new TableBlockItem(TABLE.get(), blockItem(TABLE_ID));
     }
 
     /**
@@ -438,24 +452,25 @@ public final class GatheringContent {
      * map. The rest - clustering, seats, the session, the dyeable felt - a stone table gets
      * by being a {@code TableBlock}, which is how every rule in the mod already asks.
      */
-    private static Block createStoneTable(MapColor color, float strength, int light) {
-        return new TableBlock(BlockBehaviour.Properties.of()
+    private static Block createStoneTable(
+            String id, TableBlock.Stand stand, MapColor color, float strength, int light) {
+        return new TableBlock(block(id)
                 .mapColor(color)
                 .strength(strength)
                 .sound(SoundType.STONE)
                 .lightLevel(state -> light)
                 .noOcclusion()
-                .pushReaction(PushReaction.BLOCK));
+                .pushReaction(PushReaction.IMMOVEABLE), stand);
     }
 
     /** Rough and heavy: the table in a tavern, a dungeon, or anywhere built out of rubble. */
     public static Block createCobblestoneTable() {
-        return createStoneTable(MapColor.STONE, 2.5f, 0);
+        return createStoneTable(COBBLESTONE_TABLE_ID, TableBlock.Stand.COBBLESTONE, MapColor.STONE, 2.5f, 0);
     }
 
     /** Cut and polished, with a chiseled course under the top. For somewhere formal. */
     public static Block createBlackstoneTable() {
-        return createStoneTable(MapColor.COLOR_BLACK, 3.0f, 0);
+        return createStoneTable(BLACKSTONE_TABLE_ID, TableBlock.Stand.BLACKSTONE, MapColor.COLOR_BLACK, 3.0f, 0);
     }
 
     /**
@@ -465,19 +480,19 @@ public final class GatheringContent {
      * reads as a glow at the table without lighting the building it is in.
      */
     public static Block createCryingObsidianTable() {
-        return createStoneTable(MapColor.COLOR_BLACK, 5.0f, 7);
+        return createStoneTable(CRYING_OBSIDIAN_TABLE_ID, TableBlock.Stand.PLINTH, MapColor.COLOR_BLACK, 5.0f, 7);
     }
 
     public static Item createCobblestoneTableItem() {
-        return new TableBlockItem(COBBLESTONE_TABLE.get(), new Item.Properties());
+        return new TableBlockItem(COBBLESTONE_TABLE.get(), blockItem(COBBLESTONE_TABLE_ID));
     }
 
     public static Item createBlackstoneTableItem() {
-        return new TableBlockItem(BLACKSTONE_TABLE.get(), new Item.Properties());
+        return new TableBlockItem(BLACKSTONE_TABLE.get(), blockItem(BLACKSTONE_TABLE_ID));
     }
 
     public static Item createCryingObsidianTableItem() {
-        return new TableBlockItem(CRYING_OBSIDIAN_TABLE.get(), new Item.Properties());
+        return new TableBlockItem(CRYING_OBSIDIAN_TABLE.get(), blockItem(CRYING_OBSIDIAN_TABLE_ID));
     }
 
     /**
@@ -499,7 +514,11 @@ public final class GatheringContent {
      * a block nobody breaks by accident while clearing a wall.
      */
     public static Block createCollection() {
-        return new dev.gathering.block.CollectionBlock(BlockBehaviour.Properties.of()
+        return createCollection(COLLECTION_ID);
+    }
+
+    private static Block createCollection(String id) {
+        return new dev.gathering.block.CollectionBlock(block(id)
                 .mapColor(MapColor.COLOR_BROWN)
                 .strength(3.0f)
                 .sound(SoundType.WOOD)
@@ -509,7 +528,7 @@ public final class GatheringContent {
                 .noOcclusion()
                 // Pistons would take the block and leave the block entity, which is a
                 // collection deleted by a redstone accident.
-                .pushReaction(PushReaction.BLOCK));
+                .pushReaction(PushReaction.IMMOVEABLE));
     }
 
     /**
@@ -517,7 +536,11 @@ public final class GatheringContent {
      * somebody else's card and has no art of its own to need.
      */
     public static Block createDisplayCase() {
-        return new dev.gathering.block.DisplayCaseBlock(BlockBehaviour.Properties.of()
+        return createDisplayCase(DISPLAY_CASE_ID);
+    }
+
+    private static Block createDisplayCase(String id) {
+        return new dev.gathering.block.DisplayCaseBlock(block(id)
                 .mapColor(MapColor.WOOD)
                 .strength(2.0f)
                 .sound(SoundType.WOOD)
@@ -526,11 +549,11 @@ public final class GatheringContent {
     }
 
     public static Item createDisplayCaseItem() {
-        return new BlockItem(DISPLAY_CASE.get(), new Item.Properties());
+        return new BlockItem(DISPLAY_CASE.get(), blockItem(DISPLAY_CASE_ID));
     }
 
     public static Item createCollectionItem() {
-        return new BlockItem(COLLECTION.get(), new Item.Properties().stacksTo(1));
+        return new BlockItem(COLLECTION.get(), blockItem(COLLECTION_ID).stacksTo(1));
     }
 
     public static dev.gathering.block.CollectionBlockEntity createCollectionEntity(
@@ -540,7 +563,11 @@ public final class GatheringContent {
 
     /** Wood, like the lectern it borrows its look from, and as easy to move. */
     public static Block createScorekeepersDesk() {
-        return new dev.gathering.block.ScorekeepersDeskBlock(BlockBehaviour.Properties.of()
+        return createScorekeepersDesk(SCOREKEEPERS_DESK_ID);
+    }
+
+    private static Block createScorekeepersDesk(String id) {
+        return new dev.gathering.block.ScorekeepersDeskBlock(block(id)
                 .mapColor(MapColor.WOOD)
                 .strength(2.5f)
                 .sound(SoundType.WOOD)
@@ -550,7 +577,11 @@ public final class GatheringContent {
 
     /** Wood, and as light to move as any chair. */
     public static Block createChair() {
-        return new dev.gathering.block.ChairBlock(BlockBehaviour.Properties.of()
+        return createChair(CHAIR_ID);
+    }
+
+    private static Block createChair(String id) {
+        return new dev.gathering.block.ChairBlock(block(id)
                 .mapColor(MapColor.WOOD)
                 .strength(2.0f)
                 .sound(SoundType.WOOD)
@@ -558,33 +589,37 @@ public final class GatheringContent {
     }
 
     public static Item createChairItem() {
-        return new BlockItem(CHAIR.get(), new Item.Properties());
+        return new BlockItem(CHAIR.get(), blockItem(CHAIR_ID));
     }
 
     /** Stone seating uses the same seat entity and interactions as the original wooden chair. */
-    public static Block createStoneChair(net.minecraft.world.level.material.MapColor color, float hardness,
+    public static Block createStoneChair(String id, dev.gathering.block.MaterialChairBlock.Cut cut,
+            net.minecraft.world.level.material.MapColor color, float hardness,
             net.minecraft.world.level.block.SoundType sound) {
-        return new dev.gathering.block.MaterialChairBlock(BlockBehaviour.Properties.of()
-                .mapColor(color).strength(hardness).sound(sound).requiresCorrectToolForDrops().noOcclusion());
+        return new dev.gathering.block.MaterialChairBlock(block(id)
+                .mapColor(color).strength(hardness).sound(sound).requiresCorrectToolForDrops().noOcclusion(), cut);
     }
 
-    public static Item createStoneChairItem(Block block) {
-        return new BlockItem(block, new Item.Properties());
+    public static Item createStoneChairItem(String id, Block block) {
+        return new BlockItem(block, blockItem(id));
     }
 
-    /** The invisible thing a player sitting in a chair rides: tiny, unsaved, and never sent to be drawn as anything. */
+    /**
+     * The invisible thing a player sitting in a chair rides: tiny, and never sent to be drawn as anything.
+     * <p>It is never saved either, but that is the seat's own doing rather than the type's: the game will not
+     * let anybody ride a type that says it cannot be saved. See {@link dev.gathering.block.ChairSeat}.
+     */
     public static net.minecraft.world.entity.EntityType<dev.gathering.block.ChairSeat> createChairSeat() {
         return net.minecraft.world.entity.EntityType.Builder
                 .<dev.gathering.block.ChairSeat>of(dev.gathering.block.ChairSeat::new, net.minecraft.world.entity.MobCategory.MISC)
                 .sized(0.001f, 0.001f)
-                .noSave()
                 .noSummon()
                 .clientTrackingRange(10)
-                .build(dev.gathering.Gathering.MOD_ID + ":" + dev.gathering.block.ChairSeat.ID);
+                .build(ResourceKey.create(Registries.ENTITY_TYPE, Gathering.id(dev.gathering.block.ChairSeat.ID)));
     }
 
     public static Item createScorekeepersDeskItem() {
-        return new BlockItem(SCOREKEEPERS_DESK.get(), new Item.Properties());
+        return new BlockItem(SCOREKEEPERS_DESK.get(), blockItem(SCOREKEEPERS_DESK_ID));
     }
 
     public static dev.gathering.block.ScorekeepersDeskBlockEntity createScorekeepersDeskEntity(

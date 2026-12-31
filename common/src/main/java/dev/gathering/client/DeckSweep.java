@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.item.CardItem;
 import dev.gathering.item.DeckItem;
 import net.minecraft.client.Minecraft;
@@ -53,7 +54,7 @@ public final class DeckSweep {
     /** The right button going down: armed, if a single deck is on the cursor. */
     public static void pressed(AbstractContainerScreen<?> screen, int button) {
         sweep = null;
-        if (button != 1 || !(screen instanceof Sweepable sweepable) || !carryingADeck(screen)) {
+        if (button != InputConstants.MOUSE_BUTTON_RIGHT || !(screen instanceof Sweepable sweepable) || !carryingADeck(screen)) {
             return;
         }
         sweep = dev.gathering.core.ui.DragSweep.armedOn(indexOf(screen, sweepable.gathering$hovered()));
@@ -66,7 +67,7 @@ public final class DeckSweep {
      */
     public static boolean dragged(AbstractContainerScreen<?> screen, int button) {
         dev.gathering.core.ui.DragSweep armed = sweep;
-        if (button != 1 || armed == null || !(screen instanceof Sweepable sweepable)) {
+        if (button != InputConstants.MOUSE_BUTTON_RIGHT || armed == null || !(screen instanceof Sweepable sweepable)) {
             return false;
         }
         if (!carryingADeck(screen)) {
@@ -93,6 +94,9 @@ public final class DeckSweep {
         return step.ours();
     }
 
+    /** The right button as a click on a slot counts it, which is not how the mouse does. */
+    private static final int A_SLOTS_RIGHT = 1;
+
     /**
      * One right-click of a deck onto a card, in the creative inventory only.
      * <p>Everywhere else the click reaches the server as an ordinary container click and the server does
@@ -104,7 +108,7 @@ public final class DeckSweep {
      * @return whether the click was sent, and so must not also be done here
      */
     public static boolean clickedInCreative(AbstractContainerScreen<?> screen, Slot slot, int button) {
-        if (button != 1 || !(screen instanceof Sweepable sweepable) || !sweepable.gathering$isTheCreativeInventory()
+        if (button != A_SLOTS_RIGHT || !(screen instanceof Sweepable sweepable) || !sweepable.gathering$isTheCreativeInventory()
                 || slot == null || !carryingADeck(screen) || !takes(screen, slot)) {
             return false;
         }
@@ -117,7 +121,7 @@ public final class DeckSweep {
 
     /** The button coming up, which ends any sweep. */
     public static void released(int button) {
-        if (button == 1) {
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
             sweep = null;
         }
     }

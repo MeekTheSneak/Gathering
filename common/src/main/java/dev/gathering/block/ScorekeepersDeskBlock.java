@@ -1,6 +1,5 @@
 package dev.gathering.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -38,16 +37,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public class ScorekeepersDeskBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
-    public static final MapCodec<ScorekeepersDeskBlock> CODEC = simpleCodec(ScorekeepersDeskBlock::new);
-
     public ScorekeepersDeskBlock(Properties properties) {
         super(properties);
         registerDefaultState(stateDefinition.any().setValue(FurnitureDye.FELT, net.minecraft.world.item.DyeColor.WHITE).setValue(FACING, Direction.NORTH));
-    }
-
-    @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
     }
 
     @Override
@@ -122,7 +114,7 @@ public class ScorekeepersDeskBlock extends HorizontalDirectionalBlock implements
     }
 
     @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos, Direction direction) {
         return level.getBlockEntity(pos) instanceof ScorekeepersDeskBlockEntity desk && desk.timeCalled() ? 15 : 0;
     }
 
@@ -131,20 +123,11 @@ public class ScorekeepersDeskBlock extends HorizontalDirectionalBlock implements
         if (player instanceof ServerPlayer server) {
             dev.gathering.server.events.Events.useDesk(server, pos);
         }
-        return InteractionResult.sidedSuccess(level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
-        if (!state.is(replacement.getBlock()) && level instanceof net.minecraft.server.level.ServerLevel server) {
-            // Signing up moves with the desk: a registration point left where a desk used to be is a
-            // spot in the middle of the floor players are told to walk to.
-            dev.gathering.server.events.Events.deskRemoved(server, pos);
-        }
-        super.onRemove(state, level, pos, replacement, moving);
-    }
-    @Override
-    protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack stack,
+    protected net.minecraft.world.InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack,
             BlockState state, net.minecraft.world.level.Level level, BlockPos pos,
             net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand,
             net.minecraft.world.phys.BlockHitResult hit) {

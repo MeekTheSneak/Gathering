@@ -8,7 +8,7 @@ import dev.gathering.core.ui.Rect;
 import dev.gathering.network.CreateEventPayload;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
@@ -186,7 +186,7 @@ public final class EventCreateScreen extends ChildScreen {
         label(right, y, "screen.gathering.event.packs");
         var packs = GatheringButtons.of(right + LABEL_WIDTH, y, rightColumn - LABEL_WIDTH, ROW,
                 Component.translatable("screen.gathering.event.packs_button"),
-                () -> this.minecraft.setScreen(new PodCreateScreen(this, draft.pod(),
+                () -> this.minecraft.gui.setScreen(new PodCreateScreen(this, draft.pod(),
                         chosen -> choose(draft.withPod(chosen)))));
         packs.active = draft.kind().isLimited();
         addRenderableWidget(packs);
@@ -196,7 +196,7 @@ public final class EventCreateScreen extends ChildScreen {
         label(right, y, "screen.gathering.event.prizes");
         addRenderableWidget(GatheringButtons.of(right + LABEL_WIDTH, y, rightColumn - LABEL_WIDTH, ROW,
                 Component.translatable("screen.gathering.event.put_up"),
-                () -> this.minecraft.setScreen(new EventPrizeScreen(this, draft, this::choose))));
+                () -> this.minecraft.gui.setScreen(new EventPrizeScreen(this, draft, this::choose))));
 
         int decide = panel.bottom() - MARGIN - ROW;
         addRenderableWidget(GatheringButtons.of(left, decide, column, ROW, Component.translatable("gui.cancel"), this::onClose));
@@ -277,14 +277,14 @@ public final class EventCreateScreen extends ChildScreen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         GuiText.drawCentered(graphics, this.font, this.title, panel.x() + panel.width() / 2, panel.y() + 4,
                 panel.width() - MARGIN * 2, LABEL);
         for (int index = 0; index < labels.size(); index++) {

@@ -5,7 +5,7 @@ import dev.gathering.network.OpenLoanersPayload;
 import dev.gathering.network.TakeLoanerPayload;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
@@ -48,7 +48,7 @@ public final class LoanerScreen extends Screen {
         if (offer.names().isEmpty()) {
             return;
         }
-        Minecraft.getInstance().setScreen(new LoanerScreen(offer.table(), offer.names()));
+        Minecraft.getInstance().gui.setScreen(new LoanerScreen(offer.table(), offer.names()));
     }
 
     private int panelWidth() {
@@ -130,18 +130,18 @@ public final class LoanerScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Prompts.panel(graphics, new dev.gathering.core.ui.Rect(
                 panelLeft(), panelTop(), panelWidth(), panelHeight()));
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         int inner = panelWidth() - PADDING * 2;
         GuiText.drawCentered(graphics, this.font, getTitle(),
-                panelLeft() + panelWidth() / 2, panelTop() + PADDING, inner, 0xFFFFFF);
+                panelLeft() + panelWidth() / 2, panelTop() + PADDING, inner, 0xFFFFFFFF);
         GuiText.drawCentered(graphics, this.font,
                 Component.translatable("screen.gathering.loaners.note"),
                 panelLeft() + panelWidth() / 2,

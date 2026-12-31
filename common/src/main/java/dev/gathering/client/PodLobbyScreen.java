@@ -5,7 +5,7 @@ import dev.gathering.core.ui.Rect;
 import dev.gathering.network.PodActionPayload;
 import dev.gathering.network.PodLobbyPayload;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
@@ -55,7 +55,7 @@ public final class PodLobbyScreen extends Screen {
     @Override
     public void onClose() {
         if (openedFrom != null) {
-            this.minecraft.setScreen(openedFrom);
+            this.minecraft.gui.setScreen(openedFrom);
             return;
         }
         super.onClose();
@@ -64,7 +64,7 @@ public final class PodLobbyScreen extends Screen {
     /** What the server sent: open the screen, bring one already open up to date, or close it. */
     public static void accept(PodLobbyPayload payload) {
         Minecraft client = Minecraft.getInstance();
-        if (client.screen instanceof PodLobbyScreen open && open.view.table().equals(payload.table())) {
+        if (client.gui.screen() instanceof PodLobbyScreen open && open.view.table().equals(payload.table())) {
             if (!payload.open()) {
                 open.onClose();
                 return;
@@ -74,8 +74,8 @@ public final class PodLobbyScreen extends Screen {
             return;
         }
         if (payload.open() && payload.show()) {
-            Screen from = client.screen instanceof PodLobbyScreen was ? was.openedFrom : client.screen;
-            client.setScreen(new PodLobbyScreen(payload, from));
+            Screen from = client.gui.screen() instanceof PodLobbyScreen was ? was.openedFrom : client.gui.screen();
+            client.gui.setScreen(new PodLobbyScreen(payload, from));
         }
     }
 
@@ -133,14 +133,14 @@ public final class PodLobbyScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         int width = panel.width() - MARGIN * 2;
         int x = panel.x() + MARGIN;
         int y = panel.y() + 4;
@@ -196,7 +196,7 @@ public final class PodLobbyScreen extends Screen {
     }
 
     @Override
-    protected void renderBlurredBackground(float partialTick) {
+    protected void extractBlurredBackground(GuiGraphicsExtractor graphics) {
     }
 
     @Override

@@ -5,8 +5,7 @@ import dev.gathering.server.CardShop;
 import dev.gathering.service.ServerSettings;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.npc.VillagerTrades;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
@@ -35,7 +34,7 @@ public final class Shopkeepers {
     /** Whether this villager is one of ours. */
     public static boolean isShopkeeper(Villager villager) {
         return villager != null && GatheringVillagers.SHOPKEEPER.isBound()
-                && villager.getVillagerData().getProfession()
+                && villager.getVillagerData().profession().value()
                         == GatheringVillagers.SHOPKEEPER.get();
     }
 
@@ -94,7 +93,7 @@ public final class Shopkeepers {
         if (villager.isTrading()) {
             return;
         }
-        int level = villager.getVillagerData().getLevel();
+        int level = villager.getVillagerData().level();
         long rotation = rotation(villager.level());
         // Before the offers are asked for. Cheap when the shelf is already this turnover's,
         // and when it is not it starts the reading and leaves this villager on the old stock
@@ -103,8 +102,8 @@ public final class Shopkeepers {
 
         List<MerchantOffer> wanted = new ArrayList<>();
         for (int rung = 1; rung <= level; rung++) {
-            for (VillagerTrades.ItemListing listing : ShopTrades.at(rung, rotation)) {
-                MerchantOffer offer = listing.getOffer(villager, villager.getRandom());
+            for (ShopTrades.Listing listing : ShopTrades.at(rung, rotation)) {
+                MerchantOffer offer = listing.offer();
                 if (offer != null) {
                     wanted.add(offer);
                 }

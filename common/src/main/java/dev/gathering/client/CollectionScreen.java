@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.card.Rarity;
 import dev.gathering.core.collection.CollectionSearch;
@@ -16,10 +17,13 @@ import dev.gathering.network.CollectionSearchPayload;
 import dev.gathering.network.CollectionTakePayload;
 import dev.gathering.network.OpenCollectionPayload;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -172,7 +176,7 @@ public final class CollectionScreen extends Screen {
 
     /** Opens one, replacing whatever collection was open before. */
     public static void show(OpenCollectionPayload opened) {
-        net.minecraft.client.Minecraft.getInstance().setScreen(new CollectionScreen(opened));
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new CollectionScreen(opened));
     }
 
     /**
@@ -184,7 +188,7 @@ public final class CollectionScreen extends Screen {
      */
     public static void accept(CollectionPagePayload payload) {
         net.minecraft.client.gui.screens.Screen open =
-                net.minecraft.client.Minecraft.getInstance().screen;
+                net.minecraft.client.Minecraft.getInstance().gui.screen();
         if (open instanceof CollectionScreen screen && screen.where.equals(payload.where())) {
             screen.take(payload);
         } else if (open instanceof DeckBuilderScreen builder) {
@@ -278,7 +282,7 @@ public final class CollectionScreen extends Screen {
         addRenderableWidget(rarityButton);
         addRenderableWidget(GatheringButtons.of(row.build(),
                 Component.translatable("screen.gathering.collection.build_deck"),
-                () -> this.minecraft.setScreen(new DeckBuilderScreen(this, where, label))));
+                () -> this.minecraft.gui.setScreen(new DeckBuilderScreen(this, where, label))));
 
         // Laid out right to left from the corner, each one off the end of the last.
         int cornerTop = this.height - BOTTOM_BAR + 8;
@@ -531,18 +535,19 @@ public final class CollectionScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseY = event.y();
         if (thumbHeldAt < 0) {
-            return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+            return super.mouseDragged(event, dragX, dragY);
         }
         dragThumbTo((int) mouseY - thumbHeldAt);
         return true;
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         thumbHeldAt = -1;
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
     }
 
     private void dragThumbTo(int thumbTop) {
@@ -617,29 +622,29 @@ public final class CollectionScreen extends Screen {
     }
 
     @Override
-    public boolean keyPressed(int key, int scan, int modifiers) {
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER
-                || key == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) {
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if (key == InputConstants.KEY_RETURN
+                || key == InputConstants.KEY_NUMPADENTER) {
             searchAgain();
             return true;
         }
         // The search box has the keyboard from the moment this opens, and a text box has no use for these two.
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP || key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN) {
-            turnAPage(key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP ? -1 : 1);
+        if (key == InputConstants.KEY_PAGEUP || key == InputConstants.KEY_PAGEDOWN) {
+            turnAPage(key == InputConstants.KEY_PAGEUP ? -1 : 1);
             return true;
         }
-        return super.keyPressed(key, scan, modifiers);
+        return super.keyPressed(event);
     }
 
     /**
      * The felt and the panel, under the widgets.
-     * <p>Drawn here rather than in {@code render} because {@code super.render} paints the
-     * menu background and then the widgets: anything drawn before it is blurred over, and
-     * anything drawn after it sits on top of the buttons.
+     * <p>Drawn here because the game finishes everything drawn here before it starts on the
+     * widgets: drawn after {@code super.extractRenderState}, it would sit on top of the buttons.
      */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.draw(graphics, Element.SCREEN_BACKDROP,
                 0, 0, this.width, this.height);
         Rect box = boxOnScreen();
@@ -647,14 +652,14 @@ public final class CollectionScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         Component title = label.isEmpty()
                 ? Component.translatable("screen.gathering.collection")
                 : Component.literal(label);
-        graphics.drawString(this.font, title, MARGIN, MARGIN, TEXT, false);
-        graphics.drawString(this.font,
+        graphics.text(this.font, title, MARGIN, MARGIN, TEXT, false);
+        graphics.text(this.font,
                 Component.translatable("screen.gathering.collection.holding", total, distinct),
                 MARGIN + this.font.width(title) + 8, MARGIN, DIM, false);
 
@@ -665,14 +670,14 @@ public final class CollectionScreen extends Screen {
         }
     }
 
-    private void drawRows(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void drawRows(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         CardGridLayout grid = grid();
         Rect box = grid.box();
         if (cards.count() == 0) {
             // Nothing said until there is an answer: "nothing found" for the moment before the first page
             // lands is a collection telling its owner it is empty.
             if (cards.answered()) {
-                graphics.drawCenteredString(this.font,
+                graphics.centeredText(this.font,
                         Component.translatable(total == 0
                                 ? "screen.gathering.collection.empty"
                                 : "screen.gathering.collection.nothing_found"),
@@ -690,7 +695,7 @@ public final class CollectionScreen extends Screen {
             CollectionPagePayload.Row row = cards.at(index).orElse(null);
             if (row == null) {
                 // On its way. A card back is what a card nobody has seen yet looks like everywhere else.
-                graphics.blit(CardFaceRenderer.CARD_BACK, cell.x(), cell.y(), 0f, 0f,
+                graphics.blit(RenderPipelines.GUI_TEXTURED, CardFaceRenderer.CARD_BACK, cell.x(), cell.y(), 0f, 0f,
                         cell.width(), cell.height(), cell.width(), cell.height());
             } else {
                 drawCard(graphics, row, cell, index == pointed);
@@ -717,11 +722,11 @@ public final class CollectionScreen extends Screen {
      * than one, since "1" on every card in a collection is noise on every card.
      */
     private void drawCard(
-            GuiGraphics graphics, CollectionPagePayload.Row row, Rect cell, boolean hovered) {
+            GuiGraphicsExtractor graphics, CollectionPagePayload.Row row, Rect cell, boolean hovered) {
         int behind = Math.min(STACK_DEEPEST, Math.max(0, row.count() - 1));
         for (int depth = behind; depth >= 1; depth--) {
             int offset = depth * STACK_STEP;
-            graphics.blit(CardFaceRenderer.CARD_BACK,
+            graphics.blit(RenderPipelines.GUI_TEXTURED, CardFaceRenderer.CARD_BACK,
                     cell.x() + offset, cell.y() - offset, 0f, 0f,
                     cell.width(), cell.height(), cell.width(), cell.height());
         }
@@ -731,7 +736,7 @@ public final class CollectionScreen extends Screen {
             // The server has the card and this client has never looked it up. Its own sleeve
             // rather than an empty box, and the word for it, so a collection that is still
             // fetching reads as one that is still fetching.
-            graphics.blit(CardFaceRenderer.CARD_BACK, cell.x(), cell.y(), 0f, 0f,
+            graphics.blit(RenderPipelines.GUI_TEXTURED, CardFaceRenderer.CARD_BACK, cell.x(), cell.y(), 0f, 0f,
                     cell.width(), cell.height(), cell.width(), cell.height());
             GuiText.drawCentered(graphics, this.font,
                     Component.translatable("screen.gathering.collection.unnamed"),
@@ -766,7 +771,7 @@ public final class CollectionScreen extends Screen {
      * copying a line that looks like the question being asked and changing a word. The list is
      * short on purpose: these are the ones worth knowing, and the box takes more.
      */
-    private void drawSyntax(GuiGraphics graphics) {
+    private void drawSyntax(GuiGraphicsExtractor graphics) {
         int line = this.font.lineHeight + 2;
         int wide = 0;
         for (int at = 0; at < SYNTAX_LINES; at++) {
@@ -791,7 +796,7 @@ public final class CollectionScreen extends Screen {
     /** How many lines the syntax card has. Written out so the strings and the loop agree. */
     private static final int SYNTAX_LINES = 10;
 
-    private void drawFooter(GuiGraphics graphics) {
+    private void drawFooter(GuiGraphicsExtractor graphics) {
         // Below the grid's wall, which reaches WALL past the grid: at +6 the first line was drawn
         // over the frame's bottom edge. Two lines of text still end inside the bar.
         int y = this.height - BOTTOM_BAR + WALL + 2;
@@ -854,7 +859,7 @@ public final class CollectionScreen extends Screen {
         // state and two lines drawn at the same height would be one line on top of another.
         Component onTheBlock = blockGestureHint();
         if (onTheBlock != null) {
-            graphics.drawString(this.font, onTheBlock,
+            graphics.text(this.font, onTheBlock,
                     hintRight - this.font.width(onTheBlock), y + 11, DIM, false);
         }
     }
@@ -917,7 +922,7 @@ public final class CollectionScreen extends Screen {
         if (player == null) {
             return false;
         }
-        for (net.minecraft.world.item.ItemStack stack : player.getInventory().items) {
+        for (net.minecraft.world.item.ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (!stack.isEmpty() && stack.getItem() instanceof CardItem) {
                 return true;
             }
@@ -939,8 +944,11 @@ public final class CollectionScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (super.mouseClicked(mouseX, mouseY, button)) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
+        if (super.mouseClicked(event, doubled)) {
             return true;
         }
         // The syntax card is drawn over the grid, and the grid takes cards out of the box on
@@ -952,7 +960,7 @@ public final class CollectionScreen extends Screen {
             GatheringButtons.clickSound();
             return true;
         }
-        if (button == 0 && takeHoldOfTheBar(mouseX, mouseY)) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && takeHoldOfTheBar(mouseX, mouseY)) {
             return true;
         }
         // Only a card that is on the screen and has arrived: a click on one still on its way is a click on
@@ -965,14 +973,14 @@ public final class CollectionScreen extends Screen {
         CardComponent card = row.card();
         // Shift-click looks at the card - every copy, and where the ones with a history have been -
         // and so does any click where there is nothing to take.
-        if (hasShiftDown() || !mayTake) {
+        if (event.hasShiftDown() || !mayTake) {
             CardOverviewScreen.open(this, where, card, row.about().orElse(null), mayTake);
             GatheringButtons.clickSound();
             return true;
         }
         // Left takes one, right takes four - a playset, which is what anybody taking more
         // than one card out of a binder is taking.
-        int howMany = button == 1 ? 4 : 1;
+        int howMany = button == InputConstants.MOUSE_BUTTON_RIGHT ? 4 : 1;
         ClientNetworking.send(new CollectionTakePayload(where, card, howMany));
         // And then ask for what is showing again. Same connection, so the take is dealt with
         // first; asking from here rather than being told keeps the search somebody is looking

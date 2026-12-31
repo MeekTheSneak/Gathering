@@ -42,7 +42,7 @@ public final class EventDrafts {
         var level = Minecraft.getInstance().level;
         return where == null || level == null
                 ? null
-                : new Desk(level.dimension().location().toString(), where.immutable());
+                : new Desk(level.dimension().identifier().toString(), where.immutable());
     }
 
     /** What was being made at this desk, or a fresh draft. */

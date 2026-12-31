@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -62,7 +62,7 @@ public final class PaperFace {
      * here is what stops one board learning to draw an emblem and the other not.
      */
     public static void drawOrInset(
-            GuiGraphics graphics, Font font, CardView card, int x, int y, int width, int height) {
+            GuiGraphicsExtractor graphics, Font font, CardView card, int x, int y, int width, int height) {
         PaperStock stock = stockOf(card).orElse(null);
         if (stock == null) {
             GatheringSprites.inset(graphics, x, y, width, height);
@@ -72,13 +72,13 @@ public final class PaperFace {
     }
 
     /** The same, for a box given as a rectangle. */
-    public static void drawOrInset(GuiGraphics graphics, Font font, CardView card, Rect where) {
+    public static void drawOrInset(GuiGraphicsExtractor graphics, Font font, CardView card, Rect where) {
         drawOrInset(graphics, font, card, where.x(), where.y(), where.width(), where.height());
     }
 
     /** Blank stock with whatever is written on it, filling the box. */
     public static void draw(
-            GuiGraphics graphics, Font font, PaperStock stock, String text,
+            GuiGraphicsExtractor graphics, Font font, PaperStock stock, String text,
             int x, int y, int width, int height) {
         if (width <= 0 || height <= 0) {
             return;

@@ -1,14 +1,10 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.sealed.MtgjsonProducts;
 import dev.gathering.core.sealed.SealedProduct;
 import dev.gathering.server.PackGrant;
 import java.util.List;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Which packs a set can actually be asked for.
@@ -17,8 +13,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * boosters, and there has never been a booster of it - so asking for one has to come back
  * with nothing rather than with a product nobody printed.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PackGrantGameTest {
 
     @GameTest(template = "empty")

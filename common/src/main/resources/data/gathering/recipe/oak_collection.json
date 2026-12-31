@@ -7,15 +7,9 @@
     "PLP"
   ],
   "key": {
-    "L": {
-      "item": "minecraft:leather"
-    },
-    "C": {
-      "item": "minecraft:chest"
-    },
-    "P": {
-      "item": "minecraft:oak_planks"
-    }
+    "L": "minecraft:leather",
+    "C": "minecraft:chest",
+    "P": "minecraft:oak_planks"
   },
   "result": {
     "id": "gathering:oak_collection",

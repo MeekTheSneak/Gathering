@@ -40,7 +40,7 @@ public final class RandomReturns {
         if (at == null || payload.cards().isEmpty()) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = at.origin();
         GameSession session = at.session();
 

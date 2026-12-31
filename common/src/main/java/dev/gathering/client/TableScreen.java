@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.SeatNames;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.client.GatheringSprites.Element;
@@ -57,6 +58,9 @@ import dev.gathering.network.FetchBasicPayload;
 import dev.gathering.network.RevealUntilPayload;
 import dev.gathering.network.ToBottomAtRandomPayload;
 import dev.gathering.network.UndoPayload;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -66,7 +70,7 @@ import java.util.Optional;
 import java.util.Set;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -164,9 +168,6 @@ public final class TableScreen extends Screen {
     private static final float SMALLEST_LIFE_SCALE = 0.6f;
 
     private static final int SMALLEST_LIFE_BOX = 4;
-
-    /** Where the dragged card is drawn relative to the cursor while it is in the air. */
-    private static final float LIFT = 300f;
 
     /**
      * The key list, in the order it reads best rather than the order the switch handles them.
@@ -337,7 +338,7 @@ public final class TableScreen extends Screen {
      */
     public static boolean coversTheWorld() {
         Minecraft client = Minecraft.getInstance();
-        return client.screen instanceof TableScreen open && !open.playingOnTheBlock && client.getOverlay() == null
+        return client.gui.screen() instanceof TableScreen open && !open.playingOnTheBlock && client.gui.overlay() == null
                 && GatheringSprites.isOpaque(Element.TABLE_FELT);
     }
 
@@ -358,15 +359,21 @@ public final class TableScreen extends Screen {
      *
      * @return whether the board was handed the press
      */
-    public static boolean takesAVerbsKeyFirst(int key, int scanCode, int action, int modifiers) {
-        if (action == org.lwjgl.glfw.GLFW.GLFW_RELEASE
-                || !(Minecraft.getInstance().screen instanceof TableScreen board)
-                || !board.isAVerbsKeyHere(key, scanCode)) {
+    public static boolean takesAVerbsKeyFirst(int action, KeyEvent event) {
+        if (action == InputConstants.RELEASE
+                || !(Minecraft.getInstance().gui.screen() instanceof TableScreen board)
+                || !board.isAVerbsKeyHere(event.key())) {
             return false;
         }
         board.afterKeyboardAction();
-        Screen.wrapScreenError(() -> board.keyPressed(key, scanCode, modifiers),
-                "keyPressed event handler", board.getClass().getCanonicalName());
+        try {
+            board.keyPressed(event);
+        } catch (Throwable failed) {
+            net.minecraft.CrashReport report =
+                    net.minecraft.CrashReport.forThrowable(failed, "keyPressed event handler");
+            report.addCategory("Affected screen").setDetail("Screen name", board.getClass().getCanonicalName());
+            throw new net.minecraft.ReportedException(report);
+        }
         return true;
     }
 
@@ -375,25 +382,22 @@ public final class TableScreen extends Screen {
      * while the verb search or a line to the table is being typed, and in a replay only the log's, the one verb a
      * replay has. Asked the way {@link #keyPressed} and {@link #watcherPressed} answer, so the two cannot disagree.
      */
-    private boolean isAVerbsKeyHere(int key, int scanCode) {
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE || palette != null || saying != null) {
+    private boolean isAVerbsKeyHere(int key) {
+        if (key == InputConstants.KEY_ESCAPE || palette != null || saying != null) {
             return false;
         }
         return mode.isWatching()
-                ? TableShortcuts.matches("show_log", key, scanCode)
-                : TableShortcuts.actionFor(key, scanCode) != null;
+                ? TableShortcuts.matches("show_log", key)
+                : TableShortcuts.actionFor(key) != null;
     }
 
     /**
      * Whether this frame leaves the world undrawn behind the flat board, asked by each loader's
      * {@code WorldBehindTheBoardMixin} as a frame that would draw the world begins - and if it does, what drawing the
      * world does that is not drawing, done here instead.
-     * <p>Drawing the level is also where the client works its light out and puts the camera where the player is, and
-     * neither can wait for the board to close. Left to the drawing, a block's light waits until the world is next
-     * drawn, and what the server sends about light waits in a queue and is then run all at once - a furnace going on
-     * and off beside the table would fill it for as long as the game went on. And the camera is where every sound is
-     * heard from, which for a table carried by a moving structure is somewhere else every frame.
-     * <p>And it is where the projection the board on the block frames itself by is captured, so with no frame drawn
+     * <p>The client works its light out and puts the camera where the player is before it draws anything, whether or
+     * not it draws the world, so neither waits for the board to close.
+     * <p>The drawing is where the projection the board on the block frames itself by is captured, so with no frame drawn
      * nothing is: what was captured is forgotten, and V frames the block from the window and the field of view as
      * they are, rather than from a frame drawn for a window that has since changed shape.
      */
@@ -403,24 +407,6 @@ public final class TableScreen extends Screen {
         }
         RenderProbe.count("world.skipped", 1);
         TablePointer.forget();
-        Minecraft client = Minecraft.getInstance();
-        net.minecraft.client.multiplayer.ClientLevel level = client.level;
-        if (level == null) {
-            return true;
-        }
-        // As the level's own drawing does it, every frame.
-        level.pollLightUpdates();
-        level.getChunkSource().getLightEngine().runLightUpdates();
-        net.minecraft.world.entity.Entity seen =
-                client.getCameraEntity() == null ? client.player : client.getCameraEntity();
-        if (seen != null) {
-            float partialTick = level.tickRateManager().isEntityFrozen(seen)
-                    ? 1.0F
-                    : client.getTimer().getGameTimeDeltaPartialTick(true);
-            client.gameRenderer.getMainCamera().setup(level, seen,
-                    !client.options.getCameraType().isFirstPerson(), client.options.getCameraType().isMirrored(),
-                    partialTick);
-        }
         return true;
     }
 
@@ -529,7 +515,7 @@ public final class TableScreen extends Screen {
             java.util.List<dev.gathering.core.card.CardIdentity> commanders) {
         var player = net.minecraft.client.Minecraft.getInstance().player;
         TutorialDemo.practice(player == null ? null : new dev.gathering.core.game.PlayerRef(
-                player.getUUID(), player.getGameProfile().getName()), deck, commanders);
+                player.getUUID(), player.getGameProfile().name()), deck, commanders);
         return new TableScreen(TutorialDemo.table(), TableMode.LEARNING, afterwards);
     }
 
@@ -546,7 +532,7 @@ public final class TableScreen extends Screen {
     public static TableScreen learning(BlockPos afterwards) {
         var player = net.minecraft.client.Minecraft.getInstance().player;
         TutorialDemo.begin(player == null ? null : new dev.gathering.core.game.PlayerRef(
-                player.getUUID(), player.getGameProfile().getName()));
+                player.getUUID(), player.getGameProfile().name()));
         return new TableScreen(TutorialDemo.table(), TableMode.LEARNING, afterwards);
     }
 
@@ -897,7 +883,7 @@ public final class TableScreen extends Screen {
                 Component.translatable("screen.gathering.table.guide"),
                 () -> {
                     readingTheGuide = true;
-                    Minecraft.getInstance().setScreen(new GuideScreen(this));
+                    Minecraft.getInstance().gui.setScreen(new GuideScreen(this));
                 }));
     }
 
@@ -1011,7 +997,7 @@ public final class TableScreen extends Screen {
         // server has this player down as having finished the lesson (LessonRecords, told as the
         // lesson stopped, just above) - so this screen grants nothing, and a second time through
         // is told "already" by the same list that answered the first.
-        this.minecraft.setScreen(new StarterColorsScreen(afterwards));
+        this.minecraft.gui.setScreen(new StarterColorsScreen(afterwards));
         return true;
     }
 
@@ -1028,7 +1014,7 @@ public final class TableScreen extends Screen {
     private void leaveTheTutorial() {
         Tutorial.stop();
         TutorialDemo.clear();
-        this.minecraft.setScreen(whatToShowAfterwards());
+        this.minecraft.gui.setScreen(whatToShowAfterwards());
     }
 
     /**
@@ -1436,30 +1422,28 @@ public final class TableScreen extends Screen {
     // ------------------------------------------------------------- rendering
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // Deliberately empty, and it has to stay that way. Screen.render draws the background
-        // first and the widgets after it, so anything painted here lands on top of the mats,
-        // piles and cards that render() has already drawn - the felt would swallow the whole
-        // board. The felt is laid down by render() itself instead, before anything sits on it.
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        // Deliberately empty, and it has to stay that way. The felt is laid down by drawTheScreen,
+        // which is where everything that sits on it is drawn, in the order it sits.
         // (No vanilla dim either: the table is the screen, and a darkened world behind a
         // full-screen table is a smear nobody can see.)
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         long started = RenderProbe.start();
         drawTheScreen(graphics, mouseX, mouseY, partialTick);
         if (coversTheWorld()) {
             // The game draws the sign that it is saving after the screen, with the world; this frame drew no world,
             // so the sign is drawn here, over the board, where it always was.
             Minecraft client = Minecraft.getInstance();
-            client.gui.renderSavingIndicator(graphics, client.getTimer());
+            client.gui.hud.extractSavingIndicator(graphics, client.getDeltaTracker());
         }
         RenderProbe.lap("screen", started);
         RenderProbe.screenDrawn();
     }
 
-    private void drawTheScreen(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    private void drawTheScreen(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         // The felt, edge to edge, under everything including the buttons - unless the felt
         // being played is the real one, in which case the world shows through and the only
         // things drawn here are the ones that were never on the table anyway.
@@ -1470,7 +1454,7 @@ public final class TableScreen extends Screen {
 
         GameView board = view().orElse(null);
         if (board == null) {
-            super.render(graphics, mouseX, mouseY, partialTick);
+            super.extractRenderState(graphics, mouseX, mouseY, partialTick);
             return;
         }
         cursorX = mouseX;
@@ -1631,7 +1615,7 @@ public final class TableScreen extends Screen {
         }
 
         placeTheTutorialButtons();
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         renderStatus(graphics, board, mouseX, mouseY);
         renderHand(graphics, board, mouseX, mouseY);
@@ -1719,7 +1703,7 @@ public final class TableScreen extends Screen {
             int tall = tooltip.size() * (this.font.lineHeight + 1) + 8;
             int lowest = layout().status().bottom() + tall + 12;
             tooltipDrawn = true;
-            graphics.renderComponentTooltip(
+            graphics.setComponentTooltipForNextFrame(
                     this.font, tooltip, mouseX, Math.max(mouseY, lowest));
         }
     }
@@ -1733,7 +1717,7 @@ public final class TableScreen extends Screen {
      * claims a row. It fades out on its own - see {@link ClientTableChat} - so a table that
      * has gone quiet goes back to being a table.
      */
-    private void renderTalk(GuiGraphics graphics) {
+    private void renderTalk(GuiGraphicsExtractor graphics) {
         long now = System.currentTimeMillis();
         List<ClientTableChat.Said> recent = ClientTableChat.recentAt(table, now);
         if (recent.isEmpty() && saying == null) {
@@ -1793,7 +1777,7 @@ public final class TableScreen extends Screen {
      * <p>The same sentence the log draws, through {@link GameLogText}, so the flourish and the
      * record cannot say different things about one roll.
      */
-    private void renderRoll(GuiGraphics graphics, GameView board) {
+    private void renderRoll(GuiGraphicsExtractor graphics, GameView board) {
         long now = System.currentTimeMillis();
         ClientTableRolls.seen(table, board, now);
         ClientTableRolls.Shown shown = ClientTableRolls.showingAt(table, now).orElse(null);
@@ -1856,7 +1840,7 @@ public final class TableScreen extends Screen {
      * the seat, or a row of faces there turned to you. A card drawn flies into it. Not your own -
      * yours runs along the bottom of the screen face up, in both views.
      */
-    private void renderOtherHands(GuiGraphics graphics, GameView board) {
+    private void renderOtherHands(GuiGraphicsExtractor graphics, GameView board) {
         for (BoardPlacement.HandOnTheFelt hand : board().handsOnTheFelt(board)) {
             SeatView seat = hand.seat();
             List<CardView> faces = hand.faces();
@@ -1978,7 +1962,7 @@ public final class TableScreen extends Screen {
      * information belongs: you look at somebody's board and their life total is right there
      * with it, the way a life pad sits beside a real one.
      */
-    private void renderMats(GuiGraphics graphics, GameView board) {
+    private void renderMats(GuiGraphicsExtractor graphics, GameView board) {
         SeatId me = mySeat().orElse(null);
         for (SeatView seat : board.seats()) {
             Rect mat = board().matRect(seat.seat());
@@ -2030,7 +2014,7 @@ public final class TableScreen extends Screen {
      * An empty strip of felt says "no counters" exactly as well as the words would, and without
      * putting a label on every mat at a table where nobody has any.
      */
-    private void drawCountersOnTheMat(GuiGraphics graphics, SeatView seat) {
+    private void drawCountersOnTheMat(GuiGraphicsExtractor graphics, SeatView seat) {
         if (seat.counters().isEmpty()) {
             return;
         }
@@ -2055,7 +2039,7 @@ public final class TableScreen extends Screen {
      * <p>The two halves are marked, faintly until the cursor is on one and brightly when it
      * is, because a number nobody has told you is a button is a number.
      */
-    private void drawLife(GuiGraphics graphics, SeatView seat) {
+    private void drawLife(GuiGraphicsExtractor graphics, SeatView seat) {
         Rect box = lifeBoxOf(seat.seat());
         // Drawn at whatever size there is, down to a hard floor where the box is a smear.
         // It used to stop at a full line of text, so framing the whole table - which is one
@@ -2093,7 +2077,7 @@ public final class TableScreen extends Screen {
         drawLifeEnd(graphics, seat.seat(), box, 1, way, scale);
     }
 
-    private void drawLifeEnd(GuiGraphics graphics, SeatId seat, Rect box, int way, int lit,
+    private void drawLifeEnd(GuiGraphicsExtractor graphics, SeatId seat, Rect box, int way, int lit,
             float scale) {
         Rect end = TableSurface.lifeEnd(box, lifeIsTurned(seat), way);
         // A sign narrower than the mark itself is a smudge beside a number, so at that size
@@ -2196,7 +2180,7 @@ public final class TableScreen extends Screen {
      * people already play on are marked out, and it is what makes a glance at somebody's
      * board answer "where is their graveyard" without counting.
      */
-    private void renderPiles(GuiGraphics graphics, GameView board, int mouseX, int mouseY) {
+    private void renderPiles(GuiGraphicsExtractor graphics, GameView board, int mouseX, int mouseY) {
         // Forgotten before the column is walked, so what it holds is this frame's answer.
         litSeat = null;
         litPile = -1;
@@ -2286,7 +2270,7 @@ public final class TableScreen extends Screen {
      * does at a table, and drawing four boxes on every mat that only work on one of them
      * would be four lies per opponent.
      */
-    private void renderVerbs(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderVerbs(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         SeatId me = mySeat().orElse(null);
         if (me == null) {
             return;
@@ -2345,7 +2329,7 @@ public final class TableScreen extends Screen {
      * client was already entitled to know what it is - a card crossing to somebody's hand is
      * a card leaving, and the fact that it left is public while the card is not.
      */
-    private void renderFlights(GuiGraphics graphics, GameView board) {
+    private void renderFlights(GuiGraphicsExtractor graphics, GameView board) {
         long now = ClientCardFlights.now();
         for (ClientCardFlights.Flight flight : ClientCardFlights.at(table, now)) {
             Rect where = FlightPath.at(board(), pileCount(), flight, now);
@@ -2419,7 +2403,7 @@ public final class TableScreen extends Screen {
     }
 
     /** The line round a group of zones. Nothing inside it - the slots draw themselves. */
-    private void drawPileGroup(GuiGraphics graphics, Rect group) {
+    private void drawPileGroup(GuiGraphicsExtractor graphics, Rect group) {
         if (group.isEmpty() || group.width() < 6) {
             return;
         }
@@ -2443,7 +2427,7 @@ public final class TableScreen extends Screen {
      * readable from across the table - "he has a Bolt on top of his yard" is information the
      * rules already give everyone, and hiding it behind a number just makes people click.
      */
-    private void drawPile(GuiGraphics graphics, SeatView view, Zone zone, Rect pile,
+    private void drawPile(GuiGraphicsExtractor graphics, SeatView view, Zone zone, Rect pile,
             boolean hovered, int mouseX, int mouseY) {
         pile = shakenIfStirred(view.seat(), zone, pile);
         ZoneView contents = view.zones().get(zone);
@@ -2592,7 +2576,7 @@ public final class TableScreen extends Screen {
      */
     private boolean pressLife(GameView board, int x, int y, int button) {
         SeatId me = mySeat().orElse(null);
-        if (me == null || (button != 0 && button != 1)) {
+        if (me == null || (button != InputConstants.MOUSE_BUTTON_LEFT && button != InputConstants.MOUSE_BUTTON_RIGHT)) {
             return false;
         }
         for (SeatView seat : board.seats()) {
@@ -2604,7 +2588,7 @@ public final class TableScreen extends Screen {
                 continue;
             }
             SeatId whose = seat.seat();
-            if (button == 0 && hasShiftDown()) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT && Minecraft.getInstance().hasShiftDown()) {
                 // The whole box, not a band carved out of its middle. The two halves are the
                 // plus and the minus and they keep exactly the rectangles they have: moving a
                 // hit area on this board is how a life counter came to take life off the seat
@@ -2613,7 +2597,7 @@ public final class TableScreen extends Screen {
                 GatheringButtons.clickSound();
                 return true;
             }
-            if (button == 1) {
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
                 // Typed rather than clicked eleven times. A Commander game that opens on
                 // forty life and takes eleven off in one swing is the case a counter you can
                 // only tick has no answer to. Which half was right-clicked says which way,
@@ -2688,7 +2672,7 @@ public final class TableScreen extends Screen {
      * whole. The zone's *name* still crosses out at that size, because the shape of a column
      * of boxes carries the order and a five-pixel word carries nothing.
      */
-    private void drawCountInTheCorner(GuiGraphics graphics, Rect art, int count) {
+    private void drawCountInTheCorner(GuiGraphicsExtractor graphics, Rect art, int count) {
         if (!roomForANumber(art)) {
             return;
         }
@@ -2729,7 +2713,7 @@ public final class TableScreen extends Screen {
      * is on it, because it is a button and a button that looks like a label is a button
      * nobody presses.
      */
-    private void drawTaxBand(GuiGraphics graphics, Rect band, int tax, boolean lit) {
+    private void drawTaxBand(GuiGraphicsExtractor graphics, Rect band, int tax, boolean lit) {
         // Darker than a pile's count sits on, because this one is written over card art
         // rather than over an empty slot, and a commander with a pale text box under a white
         // number is a number nobody can read.
@@ -2807,7 +2791,7 @@ public final class TableScreen extends Screen {
      * Which catalogue verb each mat button is, in the order of the buttons.
      * <p>The button, the key and the menu row are one verb with one name, and the key it sits
      * on is whatever the player has bound - asked of {@link TableShortcuts} when the tooltip
-     * is drawn rather than written down here. This used to be an array of GLFW constants, and
+     * is drawn rather than written down here. This used to be an array of key codes, and
      * the tooltip beside a button was the second place the key was written.
      */
     private static final String[] VERB_ACTIONS = {
@@ -2965,7 +2949,7 @@ public final class TableScreen extends Screen {
      * is unreadable to somebody who cannot tell those two colors apart - see {@link SeatMark} -
      * and a mark alone throws away the cue everybody else picks up without reading anything.
      */
-    private void renderOwnerBadges(GuiGraphics graphics, List<Placed> onTable) {
+    private void renderOwnerBadges(GuiGraphicsExtractor graphics, List<Placed> onTable) {
         for (Placed placed : onTable) {
             if (!(placed.card() instanceof CardView.Visible visible)) {
                 // A face-down card carries no owner to name, which is the point of it.
@@ -3018,7 +3002,7 @@ public final class TableScreen extends Screen {
     }
 
     /** The pile counts, drawn last so a stack of four says four over whatever is on top of it. */
-    private void renderPileBadges(GuiGraphics graphics, GameView board, List<Placed> onTable) {
+    private void renderPileBadges(GuiGraphicsExtractor graphics, GameView board, List<Placed> onTable) {
         // Found by the card object itself, as the walk over every placed card for every pile
         // found it - once, rather than once per pile.
         Map<CardView, Placed> placedFor = null;
@@ -3053,7 +3037,7 @@ public final class TableScreen extends Screen {
      * a two-player board draws, covering its name and a third of its art - a count that hides
      * what it counts is a sticker. Below the floor the check at the top drops it entirely.
      */
-    private void drawPileBadge(GuiGraphics graphics, Rect where, int size) {
+    private void drawPileBadge(GuiGraphicsExtractor graphics, Rect where, int size) {
         if (where.height() < this.font.lineHeight + 3) {
             return;
         }
@@ -3104,7 +3088,7 @@ public final class TableScreen extends Screen {
      * part of the screen that is nothing but pictures: a hand is read by looking at the art,
      * and a border on every card in a fan is a row of borders.
      */
-    private void renderHand(GuiGraphics graphics, GameView board, int mouseX, int mouseY) {
+    private void renderHand(GuiGraphicsExtractor graphics, GameView board, int mouseX, int mouseY) {
         Rect area = layout().hand();
         handBands.clear();
         SeatId seat = mySeat().orElse(null);
@@ -3168,7 +3152,7 @@ public final class TableScreen extends Screen {
      * (2026-09-19, 2026-10-27): the mod cannot know what this table has agreed or what is on the
      * board, and a line over the hand reads as an instruction.
      */
-    private void drawHandBands(GuiGraphics graphics, GameView board, SeatId me, Rect area) {
+    private void drawHandBands(GuiGraphicsExtractor graphics, GameView board, SeatId me, Rect area) {
         SeatView mine = board.seat(me);
         if (!mine.handIsShown() || area.height() < bandRow() + 2) {
             return;
@@ -3193,7 +3177,7 @@ public final class TableScreen extends Screen {
     }
 
     /** One band of words across the top of the hand, the {@code row}th down. */
-    private void drawHandBand(GuiGraphics graphics, Rect area, int row, Component said) {
+    private void drawHandBand(GuiGraphicsExtractor graphics, Rect area, int row, Component said) {
         // A label the size of what it says, centered over the hand: one piece of art round one line.
         // It was a strip the width of the hand, drawn shorter than its art is painted - so the art was
         // squashed whole rather than framed, and read as three bars stacked behind a line of writing.
@@ -3319,17 +3303,14 @@ public final class TableScreen extends Screen {
      * id picks for one who is not - never fetched from anywhere by this. Ringed while it is their
      * turn, so whose turn it is shows in the row itself rather than only in the sentence at its end.
      */
-    private void drawFace(GuiGraphics graphics, PlayerRef player, int x, int y, int size, boolean away, boolean theirTurn) {
+    private void drawFace(GuiGraphicsExtractor graphics, PlayerRef player, int x, int y, int size, boolean away, boolean theirTurn) {
         net.minecraft.client.multiplayer.ClientPacketListener connection = Minecraft.getInstance().getConnection();
         net.minecraft.client.multiplayer.PlayerInfo info = connection == null ? null : connection.getPlayerInfo(player.id());
-        net.minecraft.client.resources.PlayerSkin skin = info != null
+        net.minecraft.world.entity.player.PlayerSkin skin = info != null
                 ? info.getSkin()
                 : net.minecraft.client.resources.DefaultPlayerSkin.get(player.id());
-        if (away) {
-            graphics.setColor(1f, 1f, 1f, 0.45f);
-        }
-        net.minecraft.client.gui.components.PlayerFaceRenderer.draw(graphics, skin, x, y, size);
-        graphics.setColor(1f, 1f, 1f, 1f);
+        net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(
+                graphics, skin, x, y, size, away ? 0x73FFFFFF : 0xFFFFFFFF);
         if (theirTurn) {
             // A glow outside the face rather than a ring over it: the ring covered most of a face
             // this small, which is the one thing the face is there to show.
@@ -3343,7 +3324,7 @@ public final class TableScreen extends Screen {
      * on one would be unreadable at any height worth playing at; on the screen it frees the
      * mats to be nothing but board, which is what they are for.
      */
-    private void renderStatus(GuiGraphics graphics, GameView board, int mouseX, int mouseY) {
+    private void renderStatus(GuiGraphicsExtractor graphics, GameView board, int mouseX, int mouseY) {
         facesDrawn = 0;
         Rect area = layout().status();
         if (area.isEmpty()) {
@@ -3411,8 +3392,9 @@ public final class TableScreen extends Screen {
             // Everything about the seat on a rest, whatever the column had room for: with eight at
             // a table a column holds a face and a life total, and the rest is one move away.
             if (index == hovered) {
-                setTooltipForNextRenderPass(seatDetails(seat).stream().map(Component::getVisualOrderText).toList(),
-                        underTheStrip(cell.x(), area, cell.width()), true);
+                graphics.setTooltipForNextFrame(this.font,
+                        seatDetails(seat).stream().map(Component::getVisualOrderText).toList(),
+                        underTheStrip(cell.x(), area, cell.width()), mouseX, mouseY, true);
             }
         }
 
@@ -3458,8 +3440,9 @@ public final class TableScreen extends Screen {
         GuiText.drawOverTheBoard(graphics, this.font, said, turnAt.x(), turnLine, turnWidth, mine ? ACCENT : QUIET);
         if (terms != null && mouseX >= turnAt.x() && mouseX < turnAt.right()
                 && mouseY >= area.y() && mouseY < area.bottom()) {
-            setTooltipForNextRenderPass(TableTermsText.tooltip(terms).stream()
-                    .map(Component::getVisualOrderText).toList(), underTheStrip(turnAt.x(), area, turnAt.width()), true);
+            graphics.setTooltipForNextFrame(this.font,
+                    TableTermsText.tooltip(terms).stream().map(Component::getVisualOrderText).toList(),
+                    underTheStrip(turnAt.x(), area, turnAt.width()), mouseX, mouseY, true);
         }
     }
 
@@ -3629,7 +3612,7 @@ public final class TableScreen extends Screen {
      * "wait, what did you just do" - and giving it a permanent column would cost table space
      * every turn to answer a question asked twice a game.
      */
-    private void renderLog(GuiGraphics graphics, GameView board) {
+    private void renderLog(GuiGraphicsExtractor graphics, GameView board) {
         // Measured at full size first, to find how much the panel has to hold; the step between
         // lines is decided below, once the size they are drawn at is.
         int line = this.font.lineHeight + 1;
@@ -3753,7 +3736,7 @@ public final class TableScreen extends Screen {
 
     /** The page keys read the open log a panelful at a time, and mean nothing to the board otherwise. */
     private boolean turnedTheLog(int key) {
-        int way = key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_UP ? 1 : key == org.lwjgl.glfw.GLFW.GLFW_KEY_PAGE_DOWN ? -1 : 0;
+        int way = key == InputConstants.KEY_PAGEUP ? 1 : key == InputConstants.KEY_PAGEDOWN ? -1 : 0;
         if (way == 0 || !showingLog) {
             return false;
         }
@@ -3841,7 +3824,7 @@ public final class TableScreen extends Screen {
      * again. The bar along the bottom carries the handful people need in the first minute and
      * this carries the rest, on the key every game uses for exactly this.
      */
-    private void renderKeys(GuiGraphics graphics) {
+    private void renderKeys(GuiGraphicsExtractor graphics) {
         int line = this.font.lineHeight + 1;
         int margin = Math.max(4, this.width / 24);
         int top = layout().status().bottom() + 4;
@@ -4020,8 +4003,8 @@ public final class TableScreen extends Screen {
      */
     // statecheck: a constant list of keys
     static final java.util.Map<String, Integer> SECOND_KEYS = java.util.Map.of(
-            "untap_all", org.lwjgl.glfw.GLFW.GLFW_KEY_U,
-            "pass_turn", org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER);
+            "untap_all", InputConstants.KEY_U,
+            "pass_turn", InputConstants.KEY_RETURN);
 
     /**
      * Which key-list lines have a key in them, and which verb's key that is.
@@ -4080,11 +4063,11 @@ public final class TableScreen extends Screen {
      * worked out anew every frame: {@link #keyListScale} knows the list by which one it is.
      */
     private List<String[]> replayKeyHelp() {
-        com.mojang.blaze3d.platform.InputConstants.Key log = TableShortcuts.keyFor("show_log");
+        InputConstants.Key log = TableShortcuts.keyFor("show_log");
         if (replayKeyHelp == null || !java.util.Objects.equals(log, replayKeyHelpFor)) {
             replayKeyHelpFor = log;
-            int logKey = log == null || log.getType() != com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM
-                    ? org.lwjgl.glfw.GLFW.GLFW_KEY_UNKNOWN
+            int logKey = log == null || log.getType() != InputConstants.Type.KEYBOARD
+                    ? InputConstants.UNKNOWN.getValue()
                     : log.getValue();
             replayKeyHelp = REPLAY_TRANSPORT_KEYS.values().stream().flatMap(keys -> keys.stream())
                     .noneMatch(key -> key == logKey)
@@ -4105,11 +4088,11 @@ public final class TableScreen extends Screen {
     /** The replay's transport lines and the fixed keys each names. */
     // statecheck: a constant list of keys
     private static final java.util.Map<String, List<Integer>> REPLAY_TRANSPORT_KEYS = java.util.Map.of(
-            "screen.gathering.replay.key_play", List.of(org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE),
+            "screen.gathering.replay.key_play", List.of(InputConstants.KEY_SPACE),
             "screen.gathering.replay.key_step",
-            List.of(org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT),
+            List.of(InputConstants.KEY_LEFT, InputConstants.KEY_RIGHT),
             "screen.gathering.replay.key_ends",
-            List.of(org.lwjgl.glfw.GLFW.GLFW_KEY_HOME, org.lwjgl.glfw.GLFW.GLFW_KEY_END));
+            List.of(InputConstants.KEY_HOME, InputConstants.KEY_END));
 
     /** How many lines the whole key list wants, headings included. */
     private int linesOfKeyHelp() {
@@ -4165,7 +4148,7 @@ public final class TableScreen extends Screen {
      * than a promise, and an outline on the mat it would land on so you can see whose side you
      * are about to put it on.
      */
-    private void renderHeldCard(GuiGraphics graphics, GameView board, int mouseX, int mouseY) {
+    private void renderHeldCard(GuiGraphicsExtractor graphics, GameView board, int mouseX, int mouseY) {
         if (gesture.held() == null) {
             aimReport = "nothing held";
             aimedSlotLastFrame = -1;
@@ -4277,15 +4260,12 @@ public final class TableScreen extends Screen {
 
         Rect airborne = new Rect(comingDownOn.x() - lift, comingDownOn.y() - lift,
                 comingDownOn.width(), comingDownOn.height());
-        graphics.pose().pushPose();
-        graphics.pose().translate(0f, 0f, LIFT);
         if (held.whole() && held.fromPile() != null) {
             drawHeldPile(graphics, board, card, airborne);
         } else if (card != null) {
             drawCard(graphics, card, CardSleeves.of(board, held.from()), airborne,
                     tappedInAir ? TablePosition.QUARTER_TURN : 0, false, false);
         }
-        graphics.pose().popPose();
     }
 
     /**
@@ -4295,7 +4275,7 @@ public final class TableScreen extends Screen {
      * visible at a glance - the drop is the same gesture either way and the only warning is
      * what it looks like.
      */
-    private void drawHeldPile(GuiGraphics graphics, GameView board, CardView top, Rect airborne) {
+    private void drawHeldPile(GuiGraphicsExtractor graphics, GameView board, CardView top, Rect airborne) {
         ZoneView contents = board.seat(gesture.held().from()).zone(gesture.held().fromPile());
         int count = contents == null ? 0 : contents.count();
         int step = Math.max(2, airborne.height() / 24);
@@ -4337,7 +4317,10 @@ public final class TableScreen extends Screen {
     // ---------------------------------------------------------------- input
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         int x = (int) mouseX;
         int y = (int) mouseY;
 
@@ -4345,7 +4328,7 @@ public final class TableScreen extends Screen {
         // selection - so a button drawn on it was a button no click could reach.
         if (guideButton != null && guideButton.visible && guideButton.isMouseOver(mouseX, mouseY)
                 && menu == null && palette == null) {
-            return guideButton.mouseClicked(mouseX, mouseY, button);
+            return guideButton.mouseClicked(event, doubled);
         }
 
         if (mode.isWatching()) {
@@ -4376,7 +4359,7 @@ public final class TableScreen extends Screen {
         }
         GameView board = view().orElse(null);
         if (board == null) {
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.mouseClicked(event, doubled);
         }
 
         if ((showingLog || showingKeys) && layout().isOnFelt(x, y)) {
@@ -4399,13 +4382,13 @@ public final class TableScreen extends Screen {
         // card fanned across one takes the click, as it looks to. And a button is not a card, so a
         // press on one puts a half-finished attach away, as any press off a card does - Restart
         // or Back used to leave it armed over a board that had changed under it.
-        if (button == 0 && cardInHandAt(board, x, y).isEmpty() && pressAWidgetAt(mouseX, mouseY, button)) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && cardInHandAt(board, x, y).isEmpty() && pressAWidgetAt(event, doubled)) {
             attaching = List.of();
             return true;
         }
 
         // Middle-drag pans, which is what it does in every table simulator.
-        if (button == 2) {
+        if (button == InputConstants.MOUSE_BUTTON_MIDDLE) {
             gesture.startPan(x, y);
             return true;
         }
@@ -4434,7 +4417,7 @@ public final class TableScreen extends Screen {
         // Before the piles and before the felt: a button is a small target on top of a mat,
         // and anything that answered first would swallow it.
         SeatId mine = mySeat().orElse(null);
-        if (button == 0 && mine != null && pressVerb(mine, x, y)) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && mine != null && pressVerb(mine, x, y)) {
             return true;
         }
         // The life counters sit off the mats entirely, so nothing else is competing for the
@@ -4450,18 +4433,18 @@ public final class TableScreen extends Screen {
         }
 
         if (layout().isOnFelt(x, y)) {
-            if (button == 1) {
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
                 openTableMenu(x, y);
                 return true;
             }
             // Empty table: drag out a box to pick several cards, or click to let them go.
-            if (button == 0) {
+            if (button == InputConstants.MOUSE_BUTTON_LEFT) {
                 selected.clear();
                 gesture.startBox(x, y);
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubled);
     }
 
     /**
@@ -4474,13 +4457,15 @@ public final class TableScreen extends Screen {
      *
      * @return whether a button was there, pressed or not
      */
-    private boolean pressAWidgetAt(double mouseX, double mouseY, int button) {
+    private boolean pressAWidgetAt(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
         for (net.minecraft.client.gui.components.events.GuiEventListener child : children()) {
             if (child instanceof net.minecraft.client.gui.components.AbstractWidget widget
                     && widget.visible
                     && mouseX >= widget.getX() && mouseX < widget.getX() + widget.getWidth()
                     && mouseY >= widget.getY() && mouseY < widget.getY() + widget.getHeight()) {
-                widget.mouseClicked(mouseX, mouseY, button);
+                widget.mouseClicked(event, doubled);
                 return true;
             }
         }
@@ -4493,14 +4478,14 @@ public final class TableScreen extends Screen {
         if (!(card instanceof CardView.Visible visible) || mySeat().isEmpty()) {
             return true;
         }
-        if (button == 1) {
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
             openCardMenu(board, visible, fromHand, x, y);
             return true;
         }
-        if (button == 0) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             // Shift picks cards out one at a time rather than picking one up, which is the
             // gesture everything else with a selection uses.
-            if (hasShiftDown() && !fromHand) {
+            if (Minecraft.getInstance().hasShiftDown() && !fromHand) {
                 if (!selected.remove(visible.id())) {
                     selected.add(visible.id());
                 }
@@ -4637,12 +4622,15 @@ public final class TableScreen extends Screen {
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         if (replayControls.dragging()) {
             replayControls.drag(replayStrip(), (int) mouseX);
             return true;
         }
-        if (gesture.isPanning() && button == 2) {
+        if (gesture.isPanning() && button == InputConstants.MOUSE_BUTTON_MIDDLE) {
             pan(dragX, dragY);
             return true;
         }
@@ -4650,31 +4638,34 @@ public final class TableScreen extends Screen {
         // off the cursor while drawing, because a drag that happens to pass back over where
         // it started is still a drag and must not become a long hold when the hand comes home.
         gesture.dragged((int) mouseX, (int) mouseY);
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         if (replayControls.release()) {
             return true;
         }
-        if (button == 2 && gesture.endPan()) {
+        if (button == InputConstants.MOUSE_BUTTON_MIDDLE && gesture.endPan()) {
             return true;
         }
         // Only the button that drew the box ends it. Letting go of a right-click - the table's menu,
         // pressed while a box was out - used to select whatever the half-drawn box covered.
-        TableGesture.Start from = button == 0 ? gesture.endBox() : null;
+        TableGesture.Start from = button == InputConstants.MOUSE_BUTTON_LEFT ? gesture.endBox() : null;
         if (from != null) {
             view().ifPresent(board ->
                     selectWithin(board, boxBetween(from.x(), from.y(), (int) mouseX, (int) mouseY)));
             return true;
         }
         if (gesture.held() == null) {
-            return super.mouseReleased(mouseX, mouseY, button);
+            return super.mouseReleased(event);
         }
         // The button that picked it up is the one that puts it down. A right button released
         // mid-drag used to drop the card wherever that happened.
-        if (button != 0) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) {
             return true;
         }
         TableGesture.Held dropped = gesture.putDown();
@@ -5521,18 +5512,18 @@ public final class TableScreen extends Screen {
         // the slot only ever draws the first of them - so a cascade's hit, always the last
         // card revealed, was on every client's wire and on nobody's screen. Anybody who is
         // not the owner opens the revealed cards with a click; the owner has a menu row.
-        if (button == 0 && pile == Zone.LIBRARY && !owner.equals(me)
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && pile == Zone.LIBRARY && !owner.equals(me)
                 && !board.seat(owner).zone(Zone.LIBRARY).cards().isEmpty()) {
             GatheringButtons.clickSound();
             openPile(owner, Zone.LIBRARY, false);
             return true;
         }
-        if (button == 1 && owner.equals(me)) {
+        if (button == InputConstants.MOUSE_BUTTON_RIGHT && owner.equals(me)) {
             GatheringButtons.clickSound();
             openPileMenu(me, pile, x, y);
             return true;
         }
-        if (button == 0 && me != null) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && me != null) {
             // Somebody with no seat cannot move anything, so a drag that starts here would be
             // a card following their cursor and snapping back when they let go. They get the
             // click, which opens the pile - watching a graveyard is a thing a spectator does.
@@ -5603,7 +5594,7 @@ public final class TableScreen extends Screen {
      */
     private boolean pressTax(GameView board, SeatId owner, Zone pile, int x, int y, int button) {
         SeatId me = mySeat().orElse(null);
-        if (me == null || (button != 0 && button != 1)) {
+        if (me == null || (button != InputConstants.MOUSE_BUTTON_LEFT && button != InputConstants.MOUSE_BUTTON_RIGHT)) {
             return false;
         }
         CardInstanceId commander = taxUnderThePointer(board, owner, pile, x, y);
@@ -5611,7 +5602,7 @@ public final class TableScreen extends Screen {
             return false;
         }
         int casts = board.seat(owner).commanderTax().getOrDefault(commander, 0);
-        int delta = button == 0 ? 1 : -1;
+        int delta = button == InputConstants.MOUSE_BUTTON_LEFT ? 1 : -1;
         if (casts + delta < 0) {
             // Already nothing. Swallowed rather than sent, so the log does not fill up with
             // lines saying a tax of nought was reduced to a tax of nought.
@@ -5679,7 +5670,7 @@ public final class TableScreen extends Screen {
                     ClientNetworking.send(new RevealUntilPayload(table,
                             RevealUntilPayload.Until.CHEAPER_THAN, manaValue, "")))));
             entries.add(entry("reveal_until_type", () ->
-                    net.minecraft.client.Minecraft.getInstance().setScreen(new TextPromptScreen(
+                    net.minecraft.client.Minecraft.getInstance().gui.setScreen(new TextPromptScreen(
                             Component.translatable("screen.gathering.reveal_until.type"),
                             Component.translatable("screen.gathering.reveal_until.hint"),
                             RevealUntilPayload.LONGEST_TYPE,
@@ -5734,14 +5725,14 @@ public final class TableScreen extends Screen {
      * describes.
      */
     private void askForToken() {
-        net.minecraft.client.Minecraft.getInstance().setScreen(new TextPromptScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new TextPromptScreen(
                 Component.translatable("screen.gathering.token.name"),
                 Component.translatable("screen.gathering.token.hint"),
                 CreateTokenPayload.MAX_NAME,
                 // Named, because the second question arrives after the first has gone and
                 // "How many?" on its own is a question about something the player can no
                 // longer see. Every other amount asked for in the mod names its verb.
-                name -> net.minecraft.client.Minecraft.getInstance().setScreen(new AmountScreen(
+                name -> net.minecraft.client.Minecraft.getInstance().gui.setScreen(new AmountScreen(
                         Component.translatable("screen.gathering.amount.tokens", name), 1,
                         count -> makeToken(name, count),
                         this)),
@@ -5756,7 +5747,7 @@ public final class TableScreen extends Screen {
      */
     private void askForPaper(SeatId me, PaperStock stock) {
         String which = stock == PaperStock.EMBLEM ? "emblem" : "note_card";
-        net.minecraft.client.Minecraft.getInstance().setScreen(new TextPromptScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new TextPromptScreen(
                 Component.translatable("screen.gathering.paper." + which),
                 Component.translatable("screen.gathering.paper." + which + ".hint"),
                 dev.gathering.core.game.CardNote.LONGEST,
@@ -5781,7 +5772,7 @@ public final class TableScreen extends Screen {
                     () -> ClientNetworking.send(
                             new dev.gathering.network.BringInDungeonPayload(table, which))));
         }
-        net.minecraft.client.Minecraft.getInstance().setScreen(new ChoiceScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new ChoiceScreen(
                 Component.translatable("screen.gathering.dungeon.which"), dungeons, this));
     }
 
@@ -5791,7 +5782,7 @@ public final class TableScreen extends Screen {
      * verb that needs asking about cannot end up asking half a question.
      */
     private void confirm(String key, Runnable action) {
-        net.minecraft.client.Minecraft.getInstance().setScreen(new ConfirmScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new ConfirmScreen(
                 Component.translatable("confirm.gathering." + key),
                 Component.translatable("confirm.gathering." + key + ".detail"),
                 Component.translatable("confirm.gathering." + key + ".yes"),
@@ -5800,7 +5791,7 @@ public final class TableScreen extends Screen {
 
     /** Asks how many, then does it. The answer arrives after the table is back. */
     private void ask(String key, int suggested, java.util.function.IntConsumer action) {
-        net.minecraft.client.Minecraft.getInstance().setScreen(new AmountScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new AmountScreen(
                 Component.translatable("screen.gathering.amount." + key), suggested, action, this));
     }
 
@@ -5823,7 +5814,7 @@ public final class TableScreen extends Screen {
      */
     private void decideOnLibrary(SeatId me, PileScreen.Decision decision) {
         net.minecraft.client.Minecraft.getInstance()
-                .setScreen(new PileScreen(table, me, Zone.LIBRARY, true, decision, this));
+                .gui.setScreen(new PileScreen(table, me, Zone.LIBRARY, true, decision, this));
     }
 
     /**
@@ -5834,7 +5825,7 @@ public final class TableScreen extends Screen {
      */
     private void openPile(SeatId owner, Zone pile, boolean opensALibrary) {
         net.minecraft.client.Minecraft.getInstance()
-                .setScreen(new PileScreen(table, owner, pile, opensALibrary, this));
+                .gui.setScreen(new PileScreen(table, owner, pile, opensALibrary, this));
     }
 
     /** The menu for the table itself, for the verbs that are about a seat rather than a card. */
@@ -5942,7 +5933,7 @@ public final class TableScreen extends Screen {
         // the game and edit a file - which is not a setting a player has.
         entries.add(entry("settings",
                 () -> net.minecraft.client.Minecraft.getInstance()
-                        .setScreen(new SettingsScreen(this))));
+                        .gui.setScreen(new SettingsScreen(this))));
         view().ifPresent(board -> entries.add(entry("pass_turn", () -> passTurn(board, me))));
         // The other half of going first: the choice of drawing instead, while it is still a
         // choice. See GameEvent.DrawChosen.
@@ -5976,7 +5967,7 @@ public final class TableScreen extends Screen {
             // about the demonstration touches it.
             entries.add(ContextMenu.Entry.of(
                     Component.translatable("menu.gathering.table.replay_tutorial"),
-                    () -> this.minecraft.setScreen(TableScreen.learning(table))));
+                    () -> this.minecraft.gui.setScreen(TableScreen.learning(table))));
         }
         // A vote to free each seat kept for a player away from the board, where this player may vote on it:
         // every other player at a game of four or more has to, for the seat to be freed.
@@ -6053,7 +6044,7 @@ public final class TableScreen extends Screen {
         if (me == null) {
             return;
         }
-        net.minecraft.client.Minecraft.getInstance().setScreen(new NoteScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new NoteScreen(
                 Component.translatable("screen.gathering.note.title"),
                 card.writtenOn().orElse(""),
                 written -> {
@@ -6074,7 +6065,7 @@ public final class TableScreen extends Screen {
         if (me == null) {
             return;
         }
-        net.minecraft.client.Minecraft.getInstance().setScreen(new NoteScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new NoteScreen(
                 NoteScreen.Pen.STRENGTH,
                 Component.translatable("screen.gathering.strength.title"),
                 card.writtenStrength().orElse(""),
@@ -6111,7 +6102,7 @@ public final class TableScreen extends Screen {
                         new dev.gathering.network.RollPlanarPayload(table))));
         dice.add(new ChoiceScreen.Option(
                 Component.translatable("screen.gathering.dice.other"), this::askHowManySides));
-        net.minecraft.client.Minecraft.getInstance().setScreen(new ChoiceScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new ChoiceScreen(
                 Component.translatable("screen.gathering.dice.which"), dice, this));
     }
 
@@ -6150,13 +6141,13 @@ public final class TableScreen extends Screen {
                     Component.translatable("screen.gathering.hand.nobody"),
                     () -> send(new GameEvent.HandShown(me, null, false))));
         }
-        net.minecraft.client.Minecraft.getInstance().setScreen(new ChoiceScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new ChoiceScreen(
                 Component.translatable("screen.gathering.hand.who"), who, this));
     }
 
     /** The odd die. Twenty suggested, because that is the one somebody is most likely after. */
     private void askHowManySides() {
-        net.minecraft.client.Minecraft.getInstance().setScreen(new AmountScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new AmountScreen(
                 Component.translatable("screen.gathering.dice.sides"),
                 dev.gathering.core.game.event.GameEvent.DiceRolled.MOST_SIDES,
                 sides -> ClientNetworking.send(
@@ -6177,7 +6168,7 @@ public final class TableScreen extends Screen {
                             "screen.gathering.basic." + land.name().toLowerCase(java.util.Locale.ROOT)),
                     () -> askHowManyBasics(land)));
         }
-        net.minecraft.client.Minecraft.getInstance().setScreen(new ChoiceScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new ChoiceScreen(
                 Component.translatable("screen.gathering.basic.which"), lands, this));
     }
 
@@ -6192,7 +6183,7 @@ public final class TableScreen extends Screen {
         // the sort of thing nobody fixes once it has shipped.
         Component name = Component.translatable(
                 "screen.gathering.basic." + land.name().toLowerCase(java.util.Locale.ROOT) + ".plural");
-        net.minecraft.client.Minecraft.getInstance().setScreen(new AmountScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new AmountScreen(
                 Component.translatable("screen.gathering.amount.basics", name), 1,
                 count -> ClientNetworking.send(new FetchBasicPayload(table, land, count)),
                 this));
@@ -6223,7 +6214,7 @@ public final class TableScreen extends Screen {
                             : "screen.gathering.pin.pin_counter", counter),
                     () -> RecentThings.toggleCounterPin(counter)));
         }
-        net.minecraft.client.Minecraft.getInstance().setScreen(new ChoiceScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new ChoiceScreen(
                 Component.translatable("screen.gathering.pin.which"), rows, this));
     }
 
@@ -6259,7 +6250,7 @@ public final class TableScreen extends Screen {
         if (rows.isEmpty()) {
             return;
         }
-        net.minecraft.client.Minecraft.getInstance().setScreen(new ChoiceScreen(
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new ChoiceScreen(
                 Component.translatable("screen.gathering.table.under_here"), rows, this));
     }
 
@@ -6368,7 +6359,7 @@ public final class TableScreen extends Screen {
      * they". The cards themselves stay where they are underneath, so the movement each one
      * would make is the gap between the two.
      */
-    private void renderArrangement(GuiGraphics graphics, GameView board) {
+    private void renderArrangement(GuiGraphicsExtractor graphics, GameView board) {
         SeatId me = mySeat().orElse(null);
         if (me == null || arranging.isEmpty()) {
             return;
@@ -6386,13 +6377,13 @@ public final class TableScreen extends Screen {
 
     private void openCounters(CountersScreen.Subject subject) {
         net.minecraft.client.Minecraft.getInstance()
-                .setScreen(new CountersScreen(table, subject, this));
+                .gui.setScreen(new CountersScreen(table, subject, this));
     }
 
     /** A seat's life, and the commander damage that comes off it. */
     private void openLife(SeatId seat) {
         net.minecraft.client.Minecraft.getInstance()
-                .setScreen(new LifeScreen(table, seat, this));
+                .gui.setScreen(new LifeScreen(table, seat, this));
     }
 
     /**
@@ -6452,25 +6443,26 @@ public final class TableScreen extends Screen {
      * equivalent - the turn, the log, life - the key is ours and avoids theirs.
      */
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
         if (mode.isWatching()) {
-            return watcherPressed(key, scanCode, modifiers);
+            return watcherPressed(event);
         }
         // Before everything, because while somebody is typing every other key is a letter.
         // A board where pressing D drew a card halfway through the word "dead" would be a
         // board nobody could talk at. The palette is the same problem with sharper teeth:
         // every verb it can find is spelled with letters the board binds.
         if (palette != null) {
-            palette.keyPressed(key, scanCode);
+            palette.keyPressed(key);
             if (palette.finished()) {
                 palette = null;
             }
             return true;
         }
-        if (saying != null && typingKey(key, modifiers)) {
+        if (saying != null && typingKey(key)) {
             return true;
         }
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+        if (key == InputConstants.KEY_ESCAPE) {
             // Escape shuts whatever is open on top of the table, and only leaves the table
             // when nothing is. Two of these used not to be on the list: the log, which is as
             // open as a menu is and left by the same key everywhere else in the game, and a
@@ -6483,7 +6475,7 @@ public final class TableScreen extends Screen {
                 closeWhatIsOpen();
                 return true;
             }
-            return super.keyPressed(key, scanCode, modifiers);
+            return super.keyPressed(event);
         }
         // Whatever the player has this key bound to, which is the only place that question is
         // asked. The mat buttons, the number row and the TTS letters were three separate
@@ -6507,7 +6499,7 @@ public final class TableScreen extends Screen {
         // keys that do not collide there are the player's to choose. The game's own keys that
         // are read before a screen sees the press, and other mods' screen keys, are kept off a
         // verb's key by each loader's BoardKeysFirstMixin, which hands such a press here first.
-        String bound = TableShortcuts.actionFor(key, scanCode);
+        String bound = TableShortcuts.actionFor(key);
         if (bound != null) {
             // A key the player gave to a verb means that verb, whether or not it found anything to
             // act on. A miss used to fall through to the fixed keys below: with untap moved to U, U
@@ -6519,7 +6511,7 @@ public final class TableScreen extends Screen {
             return true;
         }
         if (saying == null && net.minecraft.client.Minecraft.getInstance()
-                .options.keyChat.matches(key, scanCode)) {
+                .options.keyChat.matches(event)) {
             // The player's own chat key, whatever they have bound it to. Talking to the table
             // is the same act as talking to the server, so it is the same press.
             saying = new StringBuilder();
@@ -6528,7 +6520,7 @@ public final class TableScreen extends Screen {
             swallowingTheChatKey = true;
             return true;
         }
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_F1) {
+        if (key == InputConstants.KEY_F1) {
             showingKeys = !showingKeys;
             return true;
         }
@@ -6542,34 +6534,34 @@ public final class TableScreen extends Screen {
             // say they do: they used to sit behind this return, so W, the arrows and V did nothing,
             // the arrows went to the game's focus navigation, and a watcher who had never sat down
             // could never reach the flat board at all.
-            if (moveTheView(key, scanCode)) {
+            if (moveTheView(key)) {
                 return true;
             }
-            return super.keyPressed(key, scanCode, modifiers);
+            return super.keyPressed(event);
         }
-        if (moveTheView(key, scanCode)) {
+        if (moveTheView(key)) {
             return true;
         }
 
         switch (key) {
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_G -> {
+            case InputConstants.KEY_G -> {
                 // TTS groups the selection into a stack; the nearest thing here is putting the
                 // selected cards onto one another, which is what a stack of cards is.
                 return groupSelection(me);
             }
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_DELETE -> {
+            case InputConstants.KEY_DELETE -> {
                 return deleteSelection(me);
             }
 
             // --- ours, chosen to keep clear of theirs ---
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_U -> {
+            case InputConstants.KEY_U -> {
                 // A second key for untapping everything, and a fixed one: the key list says so,
                 // as it says Enter for the turn. Through the verb rather than a copy of its send,
                 // so the button, the bound key and this cannot come to do different things.
                 doAction(me, "untap_all");
                 return true;
             }
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER -> {
+            case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> {
                 // A tidy that is on offer is what Enter is agreeing to. Passing the turn is
                 // the wrong thing to do to somebody who is looking at a question.
                 if (!arranging.isEmpty()) {
@@ -6579,17 +6571,17 @@ public final class TableScreen extends Screen {
                 view().ifPresent(board -> passTurn(board, me));
                 return true;
             }
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_EQUAL -> {
+            case InputConstants.KEY_EQUALS -> {
                 countOrLive(me, 1);
                 return true;
             }
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_MINUS -> {
+            case InputConstants.KEY_MINUS -> {
                 countOrLive(me, -1);
                 return true;
             }
             default -> { }
         }
-        return super.keyPressed(key, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     /**
@@ -6617,20 +6609,18 @@ public final class TableScreen extends Screen {
      * <p>One method, asked from both places, so the seated keys and a watcher's cannot drift apart.
      * The sign is the table's, not the camera's: pressing right looks further right, so the table
      * slides left under you - the same direction dragging the felt leftwards would.
-     * <p>Takes the scan code it does not read so that {@code tools/keycheck.py} counts it as an
-     * input handler: a key written here is checked against the catalogue like any other press.
      *
      * @return whether the key was one of these
      */
-    private boolean moveTheView(int key, int scanCode) {
+    private boolean moveTheView(int key) {
         switch (key) {
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_W, org.lwjgl.glfw.GLFW.GLFW_KEY_UP -> pan(0, PAN_STEP);
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_S, org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN -> pan(0, -PAN_STEP);
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_A, org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT -> pan(PAN_STEP, 0);
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_D, org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT -> pan(-PAN_STEP, 0);
+            case InputConstants.KEY_W, InputConstants.KEY_UP -> pan(0, PAN_STEP);
+            case InputConstants.KEY_S, InputConstants.KEY_DOWN -> pan(0, -PAN_STEP);
+            case InputConstants.KEY_A, InputConstants.KEY_LEFT -> pan(PAN_STEP, 0);
+            case InputConstants.KEY_D, InputConstants.KEY_RIGHT -> pan(-PAN_STEP, 0);
             // Between the two boards. Same game either way; only the place you are looking at it
             // from changes, and which one you were last on is remembered.
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_V -> useTheBlock(!playingOnTheBlock);
+            case InputConstants.KEY_V -> useTheBlock(!playingOnTheBlock);
             default -> {
                 return false;
             }
@@ -6821,7 +6811,7 @@ public final class TableScreen extends Screen {
                 yield true;
             }
             case "settings" -> {
-                net.minecraft.client.Minecraft.getInstance().setScreen(new SettingsScreen(this));
+                net.minecraft.client.Minecraft.getInstance().gui.setScreen(new SettingsScreen(this));
                 yield true;
             }
             case "others_here" -> {
@@ -7285,7 +7275,7 @@ public final class TableScreen extends Screen {
      * <p>Face up, always, with no face-down case to get wrong: a pot everybody agreed to play
      * for is a pot everybody can see, and that is the whole drama of the thing.
      */
-    private void renderPot(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void renderPot(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         List<CardComponent> pot = ClientTableState.potOf(this.table);
         Rect area = potOnScreen();
         if (pot.isEmpty() || area.isEmpty() || isOffScreen(area)) {
@@ -7350,7 +7340,7 @@ public final class TableScreen extends Screen {
      *     shadow and a tapped tint - a card in a hand or in a list has neither
      */
     private void drawCard(
-            GuiGraphics graphics, CardView card, dev.gathering.core.card.Sleeve sleeve,
+            GuiGraphicsExtractor graphics, CardView card, dev.gathering.core.card.Sleeve sleeve,
             Rect where, int angle, boolean hovered, boolean onTheFelt) {
         cardRenderer.draw(graphics, this.font, mode.filedUnder(table),
                 card, sleeve, where, angle, hovered, onTheFelt);
@@ -7422,7 +7412,7 @@ public final class TableScreen extends Screen {
         return view == null ? 0 : view.count();
     }
 
-    private void panel(GuiGraphics graphics, Rect area) {
+    private void panel(GuiGraphicsExtractor graphics, Rect area) {
         if (!area.isEmpty()) {
             GatheringSprites.panel(graphics, area.x(), area.y(), area.width(), area.height());
         }
@@ -7442,10 +7432,10 @@ public final class TableScreen extends Screen {
      * has no verbs, and a click that fell through to the board would be looking for one.
      */
     private boolean watcherClicked(int x, int y, int button) {
-        if (button == 2) {
+        if (button == InputConstants.MOUSE_BUTTON_MIDDLE) {
             // Panning is looking, not playing, and a replay is entirely for looking.
             gesture.startPan(x, y);
-        } else if (button == 0) {
+        } else if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             replayControls.click(replayStrip(), x, y);
         }
         return true;
@@ -7461,8 +7451,9 @@ public final class TableScreen extends Screen {
      * The other verbs' keys keep the replay's meaning: framing the whole table is not offered
      * while watching, and its Home goes to the start.
      */
-    private boolean watcherPressed(int key, int scanCode, int modifiers) {
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE) {
+    private boolean watcherPressed(KeyEvent event) {
+        int key = event.key();
+        if (key == InputConstants.KEY_ESCAPE) {
             if (showingLog || showingKeys) {
                 showingLog = false;
                 showingKeys = false;
@@ -7476,21 +7467,21 @@ public final class TableScreen extends Screen {
         // player who moved the log key could open the log of a game they were playing
         // and not of one they were watching - with this panel telling them L either
         // way.
-        if (TableShortcuts.matches("show_log", key, scanCode)) {
+        if (TableShortcuts.matches("show_log", key)) {
             showingLog = !showingLog;
             return true;
         }
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_F1) {
+        if (key == InputConstants.KEY_F1) {
             showingKeys = !showingKeys;
             return true;
         }
         if (turnedTheLog(key)) {
             return true;
         }
-        if (replayControls.keyPressed(key, scanCode)) {
+        if (replayControls.keyPressed(key)) {
             return true;
         }
-        return super.keyPressed(key, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     /**
@@ -7498,7 +7489,7 @@ public final class TableScreen extends Screen {
      * <p>Drawn last, over the felt, because the board is fitted to the window above it and
      * anything that reached down here would be a card half under a control.
      */
-    private void renderScrubber(GuiGraphics graphics) {
+    private void renderScrubber(GuiGraphicsExtractor graphics) {
         List<Component> hint = replayControls.render(
                 graphics, this.font, replayStrip(), cursorX, cursorY);
         if (!hint.isEmpty()) {
@@ -7699,17 +7690,17 @@ public final class TableScreen extends Screen {
      * answer to everything else is the same: swallow it. A key that fell through to the board
      * while somebody was mid-sentence would play a card out of a word.
      */
-    private boolean typingKey(int key, int modifiers) {
+    private boolean typingKey(int key) {
         switch (key) {
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE -> saying = null;
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER, org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER -> say();
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_BACKSPACE -> {
+            case InputConstants.KEY_ESCAPE -> saying = null;
+            case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> say();
+            case InputConstants.KEY_BACKSPACE -> {
                 if (saying.length() > 0) {
                     saying.deleteCharAt(saying.length() - 1);
                 }
             }
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_V -> {
-                if (net.minecraft.client.gui.screens.Screen.hasControlDown()) {
+            case InputConstants.KEY_V -> {
+                if (Minecraft.getInstance().hasControlDown()) {
                     append(net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard());
                 }
             }
@@ -7722,18 +7713,19 @@ public final class TableScreen extends Screen {
     }
 
     @Override
-    public boolean charTyped(char letter, int modifiers) {
+    public boolean charTyped(CharacterEvent event) {
+        String letter = event.codepointAsString();
         if (palette != null) {
             return palette.charTyped(letter);
         }
         if (saying == null) {
-            return super.charTyped(letter, modifiers);
+            return super.charTyped(event);
         }
         if (swallowingTheChatKey) {
             swallowingTheChatKey = false;
             return true;
         }
-        append(String.valueOf(letter));
+        append(letter);
         return true;
     }
 

@@ -8,7 +8,7 @@ import java.util.Optional;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.SlotAccess;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ClickAction;
@@ -17,6 +17,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
 /**
@@ -48,13 +49,13 @@ public class CardItem extends Item {
      * which way up it is.
      */
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!level.isClientSide()) {
             cardOf(stack).ifPresent(card ->
                     stack.set(GatheringComponents.CARD.get(), card.flip()));
         }
-        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     /**
@@ -171,29 +172,30 @@ public class CardItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+            java.util.function.Consumer<Component> tooltip, TooltipFlag flag) {
         cardOf(stack).ifPresent(card -> {
             if (card.flipped()) {
-                tooltip.add(Component.translatable("tooltip." + Gathering.MOD_ID + ".face_down")
+                tooltip.accept(Component.translatable("tooltip." + Gathering.MOD_ID + ".face_down")
                         .withStyle(ChatFormatting.DARK_GRAY));
             }
             if (card.foil()) {
-                tooltip.add(Component.translatable("tooltip." + Gathering.MOD_ID + ".foil")
+                tooltip.accept(Component.translatable("tooltip." + Gathering.MOD_ID + ".foil")
                         .withStyle(ChatFormatting.AQUA));
             }
             if (flag.isAdvanced()) {
-                card.scryfallId().ifPresent(id -> tooltip.add(
+                card.scryfallId().ifPresent(id -> tooltip.accept(
                         Component.literal(id.toString()).withStyle(ChatFormatting.DARK_GRAY)));
-                card.customId().ifPresent(id -> tooltip.add(
+                card.customId().ifPresent(id -> tooltip.accept(
                         Component.literal(id).withStyle(ChatFormatting.DARK_GRAY)));
             }
         });
-        tooltip.add(Component.translatable("tooltip." + Gathering.MOD_ID + ".flip_card")
+        tooltip.accept(Component.translatable("tooltip." + Gathering.MOD_ID + ".flip_card")
                 .withStyle(ChatFormatting.DARK_GRAY));
-        tooltip.add(Component.translatable("tooltip." + Gathering.MOD_ID + ".start_deck")
+        tooltip.accept(Component.translatable("tooltip." + Gathering.MOD_ID + ".start_deck")
                 .withStyle(ChatFormatting.DARK_GRAY));
         // Attribution where card data appears, per the Scryfall API guidelines.
-        tooltip.add(Component.translatable("tooltip." + Gathering.MOD_ID + ".scryfall_attribution")
+        tooltip.accept(Component.translatable("tooltip." + Gathering.MOD_ID + ".scryfall_attribution")
                 .withStyle(ChatFormatting.DARK_GRAY));
     }
 }

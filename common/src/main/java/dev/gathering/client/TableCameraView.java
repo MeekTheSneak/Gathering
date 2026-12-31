@@ -16,8 +16,8 @@ import net.minecraft.core.BlockPos;
  * having at all.
  * <p>Minecraft will not simply be told where to put its camera. {@code ViewportEvent} on
  * NeoForge offers the angles and not the position, and the position is set inside
- * {@code Camera.setup} through a protected method after that event has already fired. So each
- * loader carries a small mixin that reaches into the camera at the end of setup, and the
+ * {@code Camera.alignWithEntity} through a protected method after that event has already fired. So each
+ * loader carries a small mixin that reaches into the camera at the end of that, and the
  * decision about <em>what</em> to reach in with lives here, once, where both can ask it.
  * <p>Client-only.
  */
@@ -263,7 +263,8 @@ public final class TableCameraView {
         double fov = Math.max(30, Math.min(110, client.options.fov().get()));
         if (client.getCameraEntity() instanceof net.minecraft.client.player.AbstractClientPlayer player) {
             // The bounds the game holds the multiplier to.
-            fov *= Math.max(0.1, Math.min(1.5, player.getFieldOfViewModifier()));
+            fov *= Math.max(0.1, Math.min(1.5, player.getFieldOfViewModifier(
+                    client.options.getCameraType().isFirstPerson(), client.options.fovEffectScale().get().floatValue())));
         }
         return 2 * Math.tan(Math.toRadians(fov) / 2);
     }
@@ -327,15 +328,23 @@ public final class TableCameraView {
 
     private static void hideTheHud() {
         if (hudWas == null) {
-            hudWas = Minecraft.getInstance().options.hideGui;
-            Minecraft.getInstance().options.hideGui = true;
+            hudWas = Minecraft.getInstance().gui.hud.isHidden();
+            hideTheHud(true);
         }
     }
 
     private static void showTheHud() {
         if (hudWas != null) {
-            Minecraft.getInstance().options.hideGui = hudWas;
+            hideTheHud(hudWas);
             hudWas = null;
+        }
+    }
+
+    /** The game has a switch for it and no way to say which side it should be on. */
+    private static void hideTheHud(boolean hidden) {
+        net.minecraft.client.gui.Hud hud = Minecraft.getInstance().gui.hud;
+        if (hud.isHidden() != hidden) {
+            hud.toggle();
         }
     }
 

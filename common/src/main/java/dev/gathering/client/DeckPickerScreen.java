@@ -9,7 +9,7 @@ import dev.gathering.network.OpenDeckPickerPayload;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -56,7 +56,7 @@ public final class DeckPickerScreen extends Screen {
 
     public static void accept(OpenDeckPickerPayload offer) {
         lastLoaners = offer.loaners();
-        Minecraft.getInstance().setScreen(new DeckPickerScreen(offer.table(), offer.loaners()));
+        Minecraft.getInstance().gui.setScreen(new DeckPickerScreen(offer.table(), offer.loaners()));
     }
 
     static boolean lastLoaners() {
@@ -140,13 +140,13 @@ public final class DeckPickerScreen extends Screen {
     private void choose(int slot) {
         ClientNetworking.send(ChooseDeckPayload.of(table, slot, false, stackAt(slot)));
         // Borrowing opens the loaner list; a deck going down opens the board. Neither needs this screen.
-        this.minecraft.setScreen(null);
+        this.minecraft.gui.setScreen(null);
     }
 
     /** Closing it goes to the board, if the game is still on. */
     @Override
     public void onClose() {
-        this.minecraft.setScreen(ClientTableState.viewOf(table).isPresent() ? new TableScreen(table) : null);
+        this.minecraft.gui.setScreen(ClientTableState.viewOf(table).isPresent() ? new TableScreen(table) : null);
     }
 
     @Override
@@ -164,14 +164,14 @@ public final class DeckPickerScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Prompts.panel(graphics, panel);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         int inner = panel.width() - PADDING * 2;
         GuiText.drawCentered(graphics, this.font, this.title, panel.x() + panel.width() / 2, panel.y() + PADDING,
                 inner, TEXT);

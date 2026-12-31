@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.DeckComponent;
 import dev.gathering.item.DeckItem;
@@ -9,13 +8,10 @@ import dev.gathering.server.DeckEdits;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A card taken out of a deck by somebody with no room for it lands on the floor.
@@ -23,8 +19,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * deletes the card". A card is a collection item and must never evaporate because a bag was
  * full - so this fills every slot a player has and then takes one out.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class FullInventoryGameTest {
 
     private static final UUID CARD = UUID.fromString("b7833c56-eb62-4c14-9db6-b9c1c92cb4ba");
@@ -40,12 +34,12 @@ public final class FullInventoryGameTest {
         player.setItemInHand(InteractionHand.MAIN_HAND, DeckItem.of(deck));
 
         // Every other slot full of something that will not stack with a card.
-        for (int slot = 0; slot < player.getInventory().items.size(); slot++) {
-            if (player.getInventory().items.get(slot).isEmpty()) {
-                player.getInventory().items.set(slot, new ItemStack(Items.STONE, 64));
+        for (int slot = 0; slot < player.getInventory().getNonEquipmentItems().size(); slot++) {
+            if (player.getInventory().getNonEquipmentItems().get(slot).isEmpty()) {
+                player.getInventory().getNonEquipmentItems().set(slot, new ItemStack(Items.STONE, 64));
             }
         }
-        player.getInventory().offhand.set(0, new ItemStack(Items.STONE, 64));
+        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(Items.STONE, 64));
 
         int before = onTheFloor(helper, player);
         DeckEdits.handle(player, new DeckEditPayload(

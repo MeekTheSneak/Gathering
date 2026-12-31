@@ -67,9 +67,11 @@ public final class DeckSweeps {
             // The insert's own sound reaches everybody but the person who made the gesture, because
             // both sides normally play it and this one the client never made. So they are told
             // separately, and a sweep that took a row of cards is heard by the person sweeping.
-            player.playNotifySound(net.minecraft.sounds.SoundEvents.BUNDLE_INSERT,
-                    net.minecraft.sounds.SoundSource.PLAYERS, 0.8f,
-                    0.8f + player.level().getRandom().nextFloat() * 0.4f);
+            player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                    net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(
+                            net.minecraft.sounds.SoundEvents.BUNDLE_INSERT),
+                    net.minecraft.sounds.SoundSource.PLAYERS, player.getX(), player.getY(), player.getZ(), 0.8f,
+                    0.8f + player.level().getRandom().nextFloat() * 0.4f, player.getRandom().nextLong()));
         }
         menu.broadcastChanges();
         player.inventoryMenu.broadcastChanges();

@@ -409,10 +409,10 @@ public final class CollectionView {
         CardTally.Builder plain = CardTally.builder();
         List<CollectionBlockEntity.StoriedCard> withStories = new ArrayList<>();
         int swept = 0;
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             swept += gather(stack, plain, withStories);
         }
-        for (ItemStack stack : player.getInventory().offhand) {
+        for (ItemStack stack : List.of(player.getOffhandItem())) {
             swept += gather(stack, plain, withStories);
         }
         if (swept == 0) {
@@ -879,7 +879,7 @@ public final class CollectionView {
      * by another one the moment they touch anything.
      */
     private static boolean tooSoon(ServerPlayer player) {
-        int now = player.server.getTickCount();
+        int now = player.level().getServer().getTickCount();
         Integer last = LAST_SEARCH.get(player.getUUID());
         if (last != null && now - last < TICKS_BETWEEN_SEARCHES && now >= last) {
             return true;

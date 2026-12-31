@@ -61,10 +61,10 @@ public final class EventPrizes {
             host.sendSystemMessage(Component.translatable("message.gathering.event.prize_not_saved"));
             return;
         }
-        host.getInventory().setItem(host.getInventory().selected, ItemStack.EMPTY);
+        host.getInventory().setItem(host.getInventory().getSelectedSlot(), ItemStack.EMPTY);
         host.sendSystemMessage(Component.translatable("message.gathering.event.prize_added", held.getCount(),
                 held.getHoverName(), place));
-        Events.changed(host.getServer(), state);
+        Events.changed(host.level().getServer(), state);
     }
 
     /**

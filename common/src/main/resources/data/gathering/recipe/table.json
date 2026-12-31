@@ -7,12 +7,8 @@
     "P P"
   ],
   "key": {
-    "W": {
-      "tag": "minecraft:wool"
-    },
-    "P": {
-      "item": "minecraft:dark_oak_planks"
-    }
+    "W": "#minecraft:wool",
+    "P": "minecraft:dark_oak_planks"
   },
   "result": {
     "id": "gathering:table",

@@ -176,7 +176,7 @@ public final class SealedLoot {
         // Whether a player did the killing, in the only place that knows: the same parameter
         // vanilla's own killed_by_player condition reads.
         return findsIn(tableId, context.getRandom(),
-                context.hasParam(LootContextParams.LAST_DAMAGE_PLAYER), whoFound(context));
+                context.hasParameter(LootContextParams.LAST_DAMAGE_PLAYER), whoFound(context));
     }
 
     /**
@@ -189,11 +189,11 @@ public final class SealedLoot {
      * because the faucets that can be automated all run through one of the three.
      */
     private static java.util.UUID whoFound(LootContext context) {
-        net.minecraft.world.entity.Entity killer = context.getParamOrNull(LootContextParams.LAST_DAMAGE_PLAYER);
+        net.minecraft.world.entity.Entity killer = context.getOptional(LootContextParams.LAST_DAMAGE_PLAYER);
         if (killer instanceof net.minecraft.world.entity.player.Player player) {
             return player.getUUID();
         }
-        net.minecraft.world.entity.Entity here = context.getParamOrNull(LootContextParams.THIS_ENTITY);
+        net.minecraft.world.entity.Entity here = context.getOptional(LootContextParams.THIS_ENTITY);
         if (here instanceof net.minecraft.world.entity.player.Player player) {
             return player.getUUID();
         }
@@ -340,7 +340,7 @@ public final class SealedLoot {
             return Optional.empty();
         }
         if (source != null && source.needsAPlayer()
-                && !context.hasParam(LootContextParams.LAST_DAMAGE_PLAYER)) {
+                && !context.hasParameter(LootContextParams.LAST_DAMAGE_PLAYER)) {
             return Optional.empty();
         }
         return rollFrom(source, richness, context.getRandom());

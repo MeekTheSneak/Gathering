@@ -1,6 +1,5 @@
 package dev.gathering.server;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableClusters;
 import dev.gathering.block.TablePart;
@@ -13,12 +12,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Where a seated player is pointing, and who is allowed to say so.
@@ -30,8 +27,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * and for good reason. So these read {@code TablePointing.watchForTesting}, one step before the
  * wire, the way the board tests read {@code TableBroadcast.watchForTesting}.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TablePointingGameTest {
 
     /**
@@ -48,7 +43,7 @@ public final class TablePointingGameTest {
         BlockPos origin = table(helper);
         ServerPlayer pointing = seat(level, origin, helper, 0);
         ServerPlayer watching = helper.makeMockServerPlayerInLevel();
-        watching.setPos(origin.getCenter());
+        watching.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
 
         List<UUID> told = watch(pointing);
         TablePointing.handle(pointing, new TablePointPayload(origin, ON_THE_FELT, ON_THE_FELT, true));
@@ -76,7 +71,7 @@ public final class TablePointingGameTest {
         BlockPos origin = table(helper);
         seat(level, origin, helper, 0);
         ServerPlayer stranger = helper.makeMockServerPlayerInLevel();
-        stranger.setPos(origin.getCenter());
+        stranger.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
 
         List<UUID> told = watch(stranger);
         TablePointing.handle(stranger, new TablePointPayload(origin, ON_THE_FELT, ON_THE_FELT, true));
@@ -95,7 +90,7 @@ public final class TablePointingGameTest {
         BlockPos origin = table(helper);
         ServerPlayer pointing = seat(level, origin, helper, 0);
         ServerPlayer watching = helper.makeMockServerPlayerInLevel();
-        watching.setPos(origin.getCenter());
+        watching.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
 
         List<UUID> told = watch(pointing);
         // Twice the width of the one table that is there, and then off the near edge.
@@ -126,11 +121,11 @@ public final class TablePointingGameTest {
         BlockPos origin = table(helper);
         ServerPlayer pointing = seat(level, origin, helper, 0);
         ServerPlayer watching = helper.makeMockServerPlayerInLevel();
-        watching.setPos(origin.getCenter());
+        watching.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         dev.gathering.block.ChairSeat chair = dev.gathering.block.ChairSeat.in(
                 level, origin.above(), origin);
         level.addFreshEntity(chair);
-        pointing.startRiding(chair, true);
+        pointing.startRiding(chair, true, true);
 
         List<TablePointingPayload> said = java.util.Collections.synchronizedList(new ArrayList<>());
         UUID arm = pointing.getUUID();
@@ -197,9 +192,9 @@ public final class TablePointingGameTest {
         BlockPos origin = table(helper);
         seat(level, origin, helper, 0);
         ServerPlayer watching = helper.makeMockServerPlayerInLevel();
-        watching.setPos(origin.getCenter());
+        watching.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         ServerPlayer stranger = helper.makeMockServerPlayerInLevel();
-        stranger.setPos(origin.getCenter());
+        stranger.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
 
         List<UUID> told = watch(stranger);
         for (int sent = 0; sent < 50; sent++) {
@@ -220,7 +215,7 @@ public final class TablePointingGameTest {
         BlockPos origin = table(helper);
         ServerPlayer pointing = seat(level, origin, helper, 0);
         ServerPlayer watching = helper.makeMockServerPlayerInLevel();
-        watching.setPos(origin.getCenter());
+        watching.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         List<TablePointingPayload> said = said(pointing, watching);
 
         TablePointing.handle(pointing, new TablePointPayload(origin, ON_THE_FELT, ON_THE_FELT, true));
@@ -247,7 +242,7 @@ public final class TablePointingGameTest {
         BlockPos origin = table(helper);
         ServerPlayer pointing = seat(level, origin, helper, 0);
         ServerPlayer watching = helper.makeMockServerPlayerInLevel();
-        watching.setPos(origin.getCenter());
+        watching.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         List<TablePointingPayload> said = said(pointing, watching);
 
         TablePointing.handle(pointing, new TablePointPayload(origin, ON_THE_FELT, ON_THE_FELT, true));
@@ -308,7 +303,7 @@ public final class TablePointingGameTest {
     private static ServerPlayer seat(ServerLevel level, BlockPos origin, GameTestHelper helper,
             int index) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(origin.getCenter());
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         SeatAnchor anchor = TableClusters.at(level, origin).seats().get(index);
         TableSeats.take(level, origin, anchor.cell(), anchor.side(), player.getUUID());
         return player;

@@ -1,7 +1,6 @@
 package dev.gathering.block;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -9,6 +8,8 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -96,15 +97,28 @@ public final class ChairSeat extends Entity {
     }
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
+    protected void readAdditionalSaveData(ValueInput input) {
     }
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
+    protected void addAdditionalSaveData(ValueOutput output) {
+    }
+
+    /** Nothing hurts a seat: it is not there to be hit, and the player in it is hurt for themselves. */
+    @Override
+    public boolean hurtServer(net.minecraft.server.level.ServerLevel level,
+            net.minecraft.world.damagesource.DamageSource source, float damage) {
+        return false;
     }
 
     @Override
     public boolean shouldBeSaved() {
+        return false;
+    }
+
+    /** Nor with the player in it, whose own save would otherwise bring the seat back when they next join. */
+    @Override
+    public boolean saveAsPassenger(ValueOutput output) {
         return false;
     }
 

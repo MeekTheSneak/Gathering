@@ -62,7 +62,7 @@ final class LegacyPracticeTables {
         if (learner == null || tableOrigin == null) {
             return Outcome.NO_TABLE;
         }
-        ServerLevel level = learner.serverLevel();
+        ServerLevel level = learner.level();
         BlockPos anchor = TableSessions.anchorOf(level, tableOrigin).orElse(null);
         if (anchor == null) {
             return Outcome.NO_TABLE;

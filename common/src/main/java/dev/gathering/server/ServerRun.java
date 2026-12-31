@@ -121,7 +121,7 @@ public final class ServerRun {
      * A completion that lands back on the server thread of the world that asked for it.
      * <p>What every {@code whenComplete} in this mod is wrapped in. The server and the run are
      * read <em>here</em>, when the work is being started - a completion that reads
-     * {@code player.server} after outliving its world reads the wrong server, and this is the
+     * {@code player.level().getServer()} after outliving its world reads the wrong server, and this is the
      * one line where that can be got right for every call site at once.
      */
     public static <T> java.util.function.BiConsumer<T, Throwable> onServerThread(
@@ -130,7 +130,7 @@ public final class ServerRun {
         if (player == null || then == null) {
             return (value, failure) -> { };
         }
-        MinecraftServer asking = player.server;
+        MinecraftServer asking = player.level().getServer();
         long generation = generation();
         return (value, failure) ->
                 onTheServerThread(asking, generation, () -> then.accept(value, failure));

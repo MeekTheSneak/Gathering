@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.ChairBlock;
 import dev.gathering.block.Chairs;
 import dev.gathering.block.TableBlock;
@@ -30,14 +29,10 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The owner's rule for a table with one person at it (working record, decisions, item 7, 2026-10-27): the person
@@ -46,8 +41,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * could give it. Somebody else seated still has to agree, and a seat kept for a player away from the board is still
  * theirs. Through real chairs, the real move handler and the real undo handler.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class UndoAloneGameTest {
 
     private UndoAloneGameTest() {
@@ -270,7 +263,7 @@ public final class UndoAloneGameTest {
     private static SeatId deckFor(GameTestHelper helper, BlockPos table, ServerPlayer player, long kind) {
         GameSession session = TableSessions.sessionAt(helper.getLevel(), table).orElseThrow();
         SeatId seat = TableSessions.seatIdOf(helper.getLevel(), table, player.getUUID())
-                .orElseThrow(() -> new GameTestAssertException("fixture: the player has no seat in the game"));
+                .orElseThrow(() -> Fixtures.failed("fixture: the player has no seat in the game"));
         List<CardIdentity> deck = new ArrayList<>();
         for (int line = 0; line < 30; line++) {
             deck.add(CardIdentity.ofPrinting(new UUID(kind, line)));
@@ -288,23 +281,23 @@ public final class UndoAloneGameTest {
             }
             TableActions.handle(player, new TableActionPayload(table, bytes.toByteArray()));
         } catch (IOException e) {
-            throw new GameTestAssertException("fixture: the move would not encode: " + e);
+            throw Fixtures.failed("fixture: the move would not encode: " + e);
         }
     }
 
     private static void start(GameTestHelper helper, BlockPos table) {
         if (TableSessions.start(helper.getLevel(), table, TableSessions.defaultRules()) != TableSessions.Outcome.STARTED) {
-            throw new GameTestAssertException("fixture: the game did not start");
+            throw Fixtures.failed("fixture: the game did not start");
         }
     }
 
     private static ServerPlayer sit(GameTestHelper helper, BlockPos table, BlockPos chair) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         player.setGameMode(GameType.SURVIVAL);
-        player.setPos(chair.getCenter());
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(chair));
         Chairs.sit(player, chair, helper.getLevel().getBlockState(chair));
         if (TableSeats.seatOf(helper.getLevel(), table, player.getUUID()).isEmpty()) {
-            throw new GameTestAssertException("fixture: sitting in the chair took no seat at the table");
+            throw Fixtures.failed("fixture: sitting in the chair took no seat at the table");
         }
         return player;
     }

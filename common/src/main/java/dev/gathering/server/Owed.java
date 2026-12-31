@@ -283,7 +283,7 @@ public final class Owed {
         }
         try {
             java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-            net.minecraft.nbt.NbtIo.writeCompressed((net.minecraft.nbt.CompoundTag) stack.save(registries), bytes);
+            net.minecraft.nbt.NbtIo.writeCompressed(SavedTags.stack(stack, registries), bytes);
             return add(player, List.of("item " + java.util.Base64.getEncoder().encodeToString(bytes.toByteArray())));
         } catch (java.io.IOException | RuntimeException unwritable) {
             LOGGER.error("Could not write down an item owed to {}: {}", player, unwritable.toString());
@@ -442,7 +442,7 @@ public final class Owed {
                         var tag = net.minecraft.nbt.NbtIo.readCompressed(
                                 new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(parts[1])),
                                 net.minecraft.nbt.NbtAccounter.create(16L << 20));
-                        return ItemStack.parse(registries, tag);
+                        return SavedTags.readStack(registries, tag);
                     } catch (java.io.IOException unreadable) {
                         return java.util.Optional.empty();
                     }

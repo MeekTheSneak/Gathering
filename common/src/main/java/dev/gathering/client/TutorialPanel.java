@@ -5,7 +5,7 @@ import dev.gathering.core.tutorial.TutorialProgress;
 import dev.gathering.core.tutorial.TutorialStep;
 import dev.gathering.core.ui.Rect;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -141,7 +141,7 @@ public final class TutorialPanel {
      * <p>Says nothing when the tutorial is not running, so a caller may call it every frame
      * without asking first.
      */
-    public static void render(GuiGraphics graphics, Font font, Rect where) {
+    public static void render(GuiGraphicsExtractor graphics, Font font, Rect where) {
         TutorialProgress progress = Tutorial.progress().orElse(null);
         if (progress == null || where == null || where.isEmpty()) {
             return;

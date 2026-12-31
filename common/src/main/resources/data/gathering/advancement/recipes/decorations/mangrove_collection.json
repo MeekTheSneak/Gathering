@@ -40,7 +40,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:mangrove_collection"
+        "recipes": "gathering:mangrove_collection"
       }
     }
   },

@@ -1,45 +1,69 @@
 package dev.gathering.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.math.Axis;
 import dev.gathering.block.ScorekeepersDeskBlock;
 import dev.gathering.block.ScorekeepersDeskBlockEntity;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Quaternionf;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The tournament a Scorekeeper's Desk runs, floating over it, and where it has got to - "sign up
  * here", the round, who won - so a room with a desk in it says where to go without anybody asking.
  */
-public class ScorekeepersDeskRenderer implements BlockEntityRenderer<ScorekeepersDeskBlockEntity> {
+public class ScorekeepersDeskRenderer
+        implements BlockEntityRenderer<ScorekeepersDeskBlockEntity, ScorekeepersDeskRenderer.Shown> {
 
     public ScorekeepersDeskRenderer(BlockEntityRendererProvider.Context context) {
     }
 
+    /** What the label says this frame, or nothing where there is none, and how it is turned. */
+    public static final class Shown extends BlockEntityRenderState {
+
+        private List<Component> lines = List.of();
+        /** The way the desk faces where the label is turned that way, or null where it is turned to the camera. */
+        private @Nullable Direction fixed;
+    }
+
     @Override
-    public void render(ScorekeepersDeskBlockEntity desk, float partialTick, PoseStack poseStack, MultiBufferSource buffers,
-            int packedLight, int packedOverlay) {
-        ScorekeepersDeskBlockEntity.Label label = desk.label();
-        if (!label.isShown()) {
+    public Shown createRenderState() {
+        return new Shown();
+    }
+
+    @Override
+    public void extractRenderState(ScorekeepersDeskBlockEntity desk, Shown shown, float partialTick, Vec3 camera,
+            ModelFeatureRenderer.@Nullable CrumblingOverlay breaking) {
+        BlockEntityRenderer.super.extractRenderState(desk, shown, partialTick, camera, breaking);
+        shown.lines = desk.label().isShown() ? desk.linesFor(ScorekeepersDeskRenderer::lines) : List.of();
+        // Somewhere other than the world being played - a scene in a book - has a camera that is not the
+        // player's: turned to face the player's camera it is edge-on or backwards there, so it
+        // faces the way the desk does, as a sign's words do.
+        shown.fixed = desk.getLevel() == Minecraft.getInstance().level
+                ? null : desk.getBlockState().getValue(ScorekeepersDeskBlock.FACING);
+    }
+
+    @Override
+    public void submit(Shown shown, PoseStack poseStack, SubmitNodeCollector nodes, CameraRenderState camera) {
+        if (shown.lines.isEmpty()) {
             return;
         }
-        // High enough to clear a Display Link or a lantern put on top of the desk.
-        List<Component> lines = desk.linesFor(ScorekeepersDeskRenderer::lines);
-        if (desk.getLevel() == Minecraft.getInstance().level) {
-            FloatingLabel.draw(poseStack, buffers, lines, desk.getBlockPos(), 0.5, 2.4, 0.5);
+        // High enough to clear a lantern put on top of the desk.
+        if (shown.fixed == null) {
+            FloatingLabel.submit(poseStack, nodes, shown.lines, shown.blockPos, 0.5, 2.4, 0.5, camera);
         } else {
-            // Somewhere other than the world being played - a Ponder scene - whose camera is not the
-            // player's: turned to face the player's camera it is edge-on or backwards there, so it
-            // faces the way the desk does, as a sign's words do.
-            Direction facing = desk.getBlockState().getValue(ScorekeepersDeskBlock.FACING);
-            FloatingLabel.draw(poseStack, buffers, lines, 0.5, 2.4, 0.5,
-                    Axis.YP.rotationDegrees(-facing.toYRot()));
+            FloatingLabel.submit(poseStack, nodes, shown.lines, 0.5, 2.4, 0.5,
+                    new Quaternionf().rotationY((float) Math.toRadians(-shown.fixed.toYRot())));
         }
     }
 

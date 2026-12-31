@@ -4,11 +4,8 @@ import dev.gathering.Gathering;
 import dev.gathering.network.GatheringProtocol;
 import java.util.HashSet;
 import java.util.Set;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.minecraft.resources.Identifier;
 
 /**
  * The one list both loaders register payloads from says each payload once, one way.
@@ -20,13 +17,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>The registrations themselves are exercised by the game-test servers booting on both
  * loaders, which they cannot do with a route the loader refuses.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ProtocolGameTest {
 
     @GameTest(template = "empty")
     public static void everypayloadisregisteredonceonewayandasthismod(GameTestHelper helper) {
-        Set<ResourceLocation> toServer = new HashSet<>();
+        Set<Identifier> toServer = new HashSet<>();
         for (GatheringProtocol.ToServer<?> route : GatheringProtocol.TO_SERVER) {
             if (!toServer.add(route.type().id())) {
                 helper.fail("sent to the server twice: " + route.type().id());
@@ -37,7 +32,7 @@ public final class ProtocolGameTest {
                 return;
             }
         }
-        Set<ResourceLocation> toClient = new HashSet<>();
+        Set<Identifier> toClient = new HashSet<>();
         for (GatheringProtocol.ToClient<?> route : GatheringProtocol.TO_CLIENT) {
             if (!toClient.add(route.type().id())) {
                 helper.fail("sent to clients twice: " + route.type().id());
@@ -48,9 +43,9 @@ public final class ProtocolGameTest {
                 return;
             }
         }
-        Set<ResourceLocation> all = new HashSet<>(toServer);
+        Set<Identifier> all = new HashSet<>(toServer);
         all.addAll(toClient);
-        for (ResourceLocation id : all) {
+        for (Identifier id : all) {
             if (!Gathering.MOD_ID.equals(id.getNamespace())) {
                 helper.fail("a payload outside this mod's namespace: " + id);
                 return;

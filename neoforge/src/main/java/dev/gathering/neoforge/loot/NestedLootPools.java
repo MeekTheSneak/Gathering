@@ -6,7 +6,7 @@ import dev.gathering.core.sealed.LootSource;
 import dev.gathering.loot.PackLootEntry;
 import java.util.Set;
 import net.minecraft.world.level.storage.loot.LootPool;
-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders;
 import net.neoforged.neoforge.event.LootTableLoadEvent;
 
 /**
@@ -42,7 +42,7 @@ public final class NestedLootPools {
         }
         event.getTable().addPool(LootPool.lootPool()
                 .name("gathering_sealed_product")
-                .setRolls(ConstantValue.exactly(1.0f))
+                .setRolls(ContextIntProviders.exactly(1))
                 .add(PackLootEntry.forTable(source, LootRichness.of(table), table))
                 .build());
     }

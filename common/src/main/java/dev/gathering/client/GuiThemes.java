@@ -12,7 +12,7 @@ import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,8 +47,8 @@ public final class GuiThemes {
     private static final Logger LOGGER = LoggerFactory.getLogger("Gathering");
 
     /** The one every other theme falls back to, and the only one that has to be complete. */
-    public static final ResourceLocation DEFAULT =
-            ResourceLocation.fromNamespaceAndPath(Gathering.MOD_ID, GuiTheme.DEFAULT_FOLDER);
+    public static final Identifier DEFAULT =
+            Identifier.fromNamespaceAndPath(Gathering.MOD_ID, GuiTheme.DEFAULT_FOLDER);
 
     /**
      * One sprite of the default theme, watched to notice a resource reload.
@@ -56,7 +56,7 @@ public final class GuiThemes {
      * to build the path and the location again each time - a string and an object per sprite
      * per frame, for a value that cannot change.
      */
-    private static final ResourceLocation WATCHED =
+    private static final Identifier WATCHED =
             DEFAULT.withSuffix("/" + GatheringSprites.Element.PANEL.fileName());
 
     /** Where a pack declares one. */
@@ -139,7 +139,7 @@ public final class GuiThemes {
         if (client == null) {
             return;
         }
-        TextureAtlasSprite now = client.getGuiSprites().getSprite(WATCHED);
+        TextureAtlasSprite now = GatheringSprites.atlas(client).getSprite(WATCHED);
         if (now == readFor && !known.isEmpty()) {
             return;
         }
@@ -150,10 +150,10 @@ public final class GuiThemes {
     }
 
     private static List<GuiTheme> read(Minecraft client) {
-        Map<ResourceLocation, Resource> files = client.getResourceManager()
+        Map<Identifier, Resource> files = client.getResourceManager()
                 .listResources(FOLDER, where -> where.getPath().endsWith(SUFFIX));
         List<GuiTheme> found = new ArrayList<>(files.size());
-        for (Map.Entry<ResourceLocation, Resource> file : files.entrySet()) {
+        for (Map.Entry<Identifier, Resource> file : files.entrySet()) {
             GuiTheme theme = readOne(file.getKey(), file.getValue());
             if (theme != null) {
                 found.add(theme);
@@ -174,8 +174,8 @@ public final class GuiThemes {
      * Never an exception: this is somebody else's file, and a resource pack with a typo in it
      * must not be a client that will not draw.
      */
-    private static GuiTheme readOne(ResourceLocation where, Resource file) {
-        ResourceLocation id = idOf(where);
+    private static GuiTheme readOne(Identifier where, Resource file) {
+        Identifier id = idOf(where);
         if (id == null) {
             return null;
         }
@@ -184,7 +184,7 @@ public final class GuiThemes {
             String sprites = said.has("sprites")
                     ? said.get("sprites").getAsString()
                     : id.toString();
-            ResourceLocation art = ResourceLocation.tryParse(sprites);
+            Identifier art = Identifier.tryParse(sprites);
             if (art == null) {
                 LOGGER.warn("The {} theme names its art as '{}', which is not a folder name.",
                         id, sprites);
@@ -204,12 +204,12 @@ public final class GuiThemes {
     }
 
     /** {@code assets/x/gui_themes/retro.json} names the theme {@code x:retro}. */
-    private static ResourceLocation idOf(ResourceLocation file) {
+    private static Identifier idOf(Identifier file) {
         String path = file.getPath();
         if (!path.startsWith(FOLDER + "/") || !path.endsWith(SUFFIX)) {
             return null;
         }
         String name = path.substring(FOLDER.length() + 1, path.length() - SUFFIX.length());
-        return ResourceLocation.tryBuild(file.getNamespace(), name);
+        return Identifier.tryBuild(file.getNamespace(), name);
     }
 }

@@ -1,0 +1,9 @@
+{
+  "model": {
+    "type": "minecraft:special",
+    "base": "gathering:item/card",
+    "model": {
+      "type": "gathering:card"
+    }
+  }
+}

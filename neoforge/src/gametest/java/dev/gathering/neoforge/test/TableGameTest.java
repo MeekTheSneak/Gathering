@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.block.TableClusters;
@@ -18,14 +17,11 @@ import dev.gathering.item.GatheringContent;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Tables in an actual world.
@@ -35,8 +31,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * the one carrying the block entity, and that the world coordinates handed to the pure
  * arithmetic are the ones it was expecting.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TableGameTest {
 
     /**
@@ -74,7 +68,7 @@ public final class TableGameTest {
         BlockPos corner = new BlockPos(6, 2, 6);
         net.minecraft.world.entity.decoration.ArmorStand stand =
                 new net.minecraft.world.entity.decoration.ArmorStand(helper.getLevel(), 0, 0, 0);
-        stand.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(
+        stand.snapTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(
                 corner.getX() + 0.5, corner.getY(), corner.getZ() + 0.5)));
         helper.getLevel().addFreshEntity(stand);
 
@@ -107,7 +101,7 @@ public final class TableGameTest {
     private static BlockPos placeATable(GameTestHelper helper, BlockPos at, BlockPos from) {
         helper.setBlock(at.below(), net.minecraft.world.level.block.Blocks.STONE);
         net.minecraft.server.level.ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(
+        player.snapTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(
                 from.getX() + 0.5, from.getY(), from.getZ() + 0.5)));
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
                 new net.minecraft.world.item.ItemStack(GatheringContent.TABLE_ITEM.get()));
@@ -249,7 +243,7 @@ public final class TableGameTest {
                 new net.minecraft.world.item.context.BlockPlaceContext(player,
                         net.minecraft.world.InteractionHand.MAIN_HAND,
                         new net.minecraft.world.item.ItemStack(GatheringContent.TABLE.get()),
-                        new net.minecraft.world.phys.BlockHitResult(before.getCenter(),
+                        new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(before),
                                 net.minecraft.core.Direction.UP, before.below(), false));
         BlockState table = GatheringContent.TABLE.get().defaultBlockState();
         String empty = TableBlock.whyItWillNotGoHere(context, before, table);
@@ -370,7 +364,7 @@ public final class TableGameTest {
         CompoundTag saved = table.saveWithFullMetadata(helper.getLevel().registryAccess());
 
         TableBlockEntity reloaded = new TableBlockEntity(origin, helper.getLevel().getBlockState(origin));
-        reloaded.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(reloaded, saved, helper.getLevel().registryAccess());
 
         if (!reloaded.occupantOf(Side.NORTH).equals(java.util.Optional.of(player))) {
             helper.fail("A seat did not survive a save and load: " + reloaded.occupantOf(Side.NORTH));
@@ -414,7 +408,7 @@ public final class TableGameTest {
         if (state.ignitedByLava()) {
             helper.fail("A table burns");
         }
-        if (state.getPistonPushReaction() != PushReaction.BLOCK) {
+        if (state.getPistonPushReaction() != PushReaction.IMMOVEABLE) {
             helper.fail("A piston can move a table, which moves one quarter of it: "
                     + state.getPistonPushReaction());
         }
@@ -436,7 +430,7 @@ public final class TableGameTest {
         // Saved with the world...
         CompoundTag saved = table.saveWithFullMetadata(helper.getLevel().registryAccess());
         TableBlockEntity reloaded = new TableBlockEntity(origin, helper.getLevel().getBlockState(origin));
-        reloaded.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(reloaded, saved, helper.getLevel().registryAccess());
         if (!reloaded.felt().equals(java.util.Optional.of(DyeColor.PURPLE))) {
             helper.fail("The felt color did not survive a save and load: " + reloaded.felt());
         }
@@ -444,7 +438,7 @@ public final class TableGameTest {
         // ...and told to a client that joins later, which is a separate tag and so a
         // separate way to lose it.
         CompoundTag update = table.getUpdateTag(helper.getLevel().registryAccess());
-        if (!DyeColor.PURPLE.getSerializedName().equals(update.getString("felt"))) {
+        if (!DyeColor.PURPLE.getSerializedName().equals(update.getStringOr("felt", ""))) {
             helper.fail("A joining client is not told the felt color: " + update);
         }
         helper.succeed();
@@ -469,7 +463,7 @@ public final class TableGameTest {
         if (!table.hasCommandZone()) {
             helper.fail("A game of Commander did not have a command zone");
         }
-        if (!table.getUpdateTag(helper.getLevel().registryAccess()).getBoolean("command_zone")) {
+        if (!table.getUpdateTag(helper.getLevel().registryAccess()).getBooleanOr("command_zone", false)) {
             helper.fail("A joining client is not told the table has a command zone");
         }
 
@@ -495,7 +489,7 @@ public final class TableGameTest {
         TableSeats.take(helper.getLevel(), origin, new TableCell(0, 0), Side.NORTH, new UUID(0L, 92L));
         TableSessions.start(helper.getLevel(), origin,
                 dev.gathering.core.match.MatchRules.single(dev.gathering.core.format.FormatPresets.COMMANDER));
-        if (!table.getUpdateTag(helper.getLevel().registryAccess()).getBoolean("commander_damage")) {
+        if (!table.getUpdateTag(helper.getLevel().registryAccess()).getBooleanOr("commander_damage", false)) {
             helper.fail("A joining client is not told a game of Commander counts commander damage");
             return;
         }
@@ -503,7 +497,7 @@ public final class TableGameTest {
         TableSessions.start(helper.getLevel(), origin,
                 dev.gathering.core.match.MatchRules.single(dev.gathering.core.format.FormatPresets.OATHBREAKER));
         CompoundTag update = table.getUpdateTag(helper.getLevel().registryAccess());
-        if (!update.getBoolean("command_zone") || update.getBoolean("commander_damage")) {
+        if (!update.getBooleanOr("command_zone", false) || update.getBooleanOr("commander_damage", false)) {
             helper.fail("A game of Oathbreaker should have a command zone and no commander damage: " + update);
             return;
         }
@@ -570,7 +564,7 @@ public final class TableGameTest {
         CompoundTag saved = table.saveWithFullMetadata(helper.getLevel().registryAccess());
 
         TableBlockEntity reloaded = new TableBlockEntity(origin, helper.getLevel().getBlockState(origin));
-        reloaded.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(reloaded, saved, helper.getLevel().registryAccess());
 
         GameSession after = reloaded.session().orElse(null);
         if (after == null) {
@@ -603,7 +597,7 @@ public final class TableGameTest {
         TableBlockEntity table = TableBlock.entityAt(helper.getLevel(), origin).orElseThrow();
         CompoundTag saved = table.saveWithFullMetadata(helper.getLevel().registryAccess());
 
-        byte[] readable = saved.getByteArray("session_open");
+        byte[] readable = saved.getByteArray("session_open").orElse(new byte[0]);
         byte[] needle = new byte[16];
         java.nio.ByteBuffer.wrap(needle)
                 .putLong(printing.getMostSignificantBits())
@@ -611,7 +605,7 @@ public final class TableGameTest {
         if (indexOf(readable, needle) >= 0) {
             helper.fail("A card from a library is sitting in the readable half of the save");
         }
-        if (saved.getByteArray("session_sealed").length == 0) {
+        if (saved.getByteArray("session_sealed").orElse(new byte[0]).length == 0) {
             helper.fail("Nothing was sealed, so nothing was protected");
         }
         helper.succeed();

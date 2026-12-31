@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.*;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.format.FormatPresets;
@@ -20,11 +19,8 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.gametest.*;
 
 /** Independent audit-only tests. Source under review is unchanged. */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ReviewRoundTwoGameTest {
     @GameTest(template="empty")
     public static void delayedCommitMustNotTakeADeckMovedIntoStorage(GameTestHelper h) throws Exception {
@@ -147,7 +143,7 @@ public final class ReviewRoundTwoGameTest {
 
     private static int packsHeldBy(ServerPlayer player) {
         int packs=0;
-        for(var stack:player.getInventory().items) if(stack.getItem() instanceof PackItem) packs+=stack.getCount();
+        for(var stack:player.getInventory().getNonEquipmentItems()) if(stack.getItem() instanceof PackItem) packs+=stack.getCount();
         return packs;
     }
 

@@ -10,6 +10,8 @@
 // ---------------------------------------------------------------------------
 plugins {
     id 'java-library'
+    // So Loom can be told where this module's classes and assets are: see loom.mods in :fabric.
+    id 'net.fabricmc.fabric-loom-companion'
 }
 
 dependencies {

@@ -7,12 +7,8 @@
     "M M"
   ],
   "key": {
-    "M": {
-      "item": "minecraft:cobblestone"
-    },
-    "W": {
-      "item": "minecraft:white_wool"
-    }
+    "M": "minecraft:cobblestone",
+    "W": "minecraft:white_wool"
   },
   "result": {
     "id": "gathering:cobblestone_chair",

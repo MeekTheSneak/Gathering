@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.booster.BoosterConfig;
 import dev.gathering.core.booster.BoosterSheet;
 import dev.gathering.core.booster.BoosterVariant;
@@ -15,10 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Which pack gets opened, and whether one may be at all.
@@ -26,8 +22,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * server: the config gate, and the choosing between the several kinds of pack a real set
  * publishes - which is the only place a set could end up opening the wrong product.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PackOpeningGameTest {
 
     @GameTest(template = "empty")

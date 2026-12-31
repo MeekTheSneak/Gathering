@@ -1,6 +1,5 @@
 package dev.gathering.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.format.FormatPreset;
 import dev.gathering.core.format.ValidationIssue;
@@ -27,9 +26,8 @@ import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.ItemInteractionResult;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.DyeItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -60,16 +58,19 @@ public class TableBlock extends BaseEntityBlock {
 
     public static final EnumProperty<TablePart> PART = EnumProperty.create("part", TablePart.class);
 
-    public static final MapCodec<TableBlock> CODEC = simpleCodec(TableBlock::new);
+    /**
+     * What holds a table up, which is the only way one table's shape differs from another's.
+     * <p>Told to the block when it is made rather than worked out from which block it is. Fabric asks a block
+     * for its shape while it is being registered, before anything can say which block it was.
+     */
+    public enum Stand { WOOD, COBBLESTONE, BLACKSTONE, PLINTH }
 
-    public TableBlock(Properties properties) {
+    private final Stand stand;
+
+    public TableBlock(Properties properties, Stand stand) {
         super(properties);
+        this.stand = stand;
         registerDefaultState(stateDefinition.any().setValue(PART, TablePart.origin()));
-    }
-
-    @Override
-    protected MapCodec<? extends BaseEntityBlock> codec() {
-        return CODEC;
     }
 
     @Override
@@ -112,12 +113,14 @@ public class TableBlock extends BaseEntityBlock {
      */
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        if (state.is(dev.gathering.item.GatheringContent.CRYING_OBSIDIAN_TABLE.get())) {
+        if (stand == Stand.PLINTH) {
             return state.getValue(PART) == TablePart.MIDDLE ? PLINTH : TOP;
         }
-        VoxelShape[] supports = state.is(dev.gathering.item.GatheringContent.COBBLESTONE_TABLE.get())
-                ? STONE_SUPPORTS : state.is(dev.gathering.item.GatheringContent.BLACKSTONE_TABLE.get())
-                ? BLACKSTONE_SUPPORTS : WOOD_SUPPORTS;
+        VoxelShape[] supports = switch (stand) {
+            case COBBLESTONE -> STONE_SUPPORTS;
+            case BLACKSTONE -> BLACKSTONE_SUPPORTS;
+            default -> WOOD_SUPPORTS;
+        };
         return switch (state.getValue(PART)) {
             case NORTH_WEST -> supports[0];
             case NORTH_EAST -> supports[1];
@@ -315,9 +318,24 @@ public class TableBlock extends BaseEntityBlock {
         return super.playerWillDestroy(level, pos, state, player);
     }
 
+    /**
+     * One quarter of a table is gone, however it went, and takes the rest with it.
+     * <p>The quarter that keeps the table's block entity is told first by the block entity, while there
+     * is still one - see {@link TableBlockEntity#preRemoveSideEffects} - because by the time the block
+     * hears of it the block entity and everything on the table are gone. The other three hear it here.
+     */
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
-        if (!state.is(newState.getBlock()) && !level.isClientSide()) {
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean moved) {
+        if (!state.getValue(PART).isOrigin()) {
+            quarterGone(state, level, pos);
+        }
+        super.affectNeighborsAfterRemoval(state, level, pos, moved);
+    }
+
+    /** What the rest of the table does about one quarter of it being gone. Server side. */
+    static void quarterGone(BlockState state, Level level, BlockPos pos) {
+        if (!level.isClientSide()) {
             // Carried if this table's own block entity was, or the one keeping its cluster's game was.
             // Each table of a long table is written down and moved; the game is kept on the first.
             BlockPos from = originOf(state, pos);
@@ -341,13 +359,11 @@ public class TableBlock extends BaseEntityBlock {
                         dev.gathering.server.TableCustody.moved(server, from, to);
                     }
                 }
-                super.onRemove(state, level, pos, newState, moved);
                 return;
             }
             spillDecks(level, pos, state);
             removeRestOfTable(level, pos, state);
         }
-        super.onRemove(state, level, pos, newState, moved);
     }
 
     /**
@@ -418,7 +434,7 @@ public class TableBlock extends BaseEntityBlock {
         return TableSessions.anchorOf(level, origin)
                 .flatMap(anchor -> entityAt(level, anchor))
                 // Read straight, not through entityAt: that asks the world what block is at a
-                // position first, and by onRemove the answer is already air. The origin comes
+                // position first, and by the time a quarter is gone the answer is already air. The origin comes
                 // from the state in hand, which still knows which part this was.
                 .or(() -> level.getBlockEntity(origin) instanceof TableBlockEntity left
                         ? java.util.Optional.of(left)
@@ -453,11 +469,11 @@ public class TableBlock extends BaseEntityBlock {
      * that a chair is how to sit down.
      */
     @Override
-    protected ItemInteractionResult useItemOn(
+    protected InteractionResult useItemOn(
             ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
             InteractionHand hand, BlockHitResult hit) {
         if (level.isClientSide()) {
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         // The cluster's anchor, so that every payload about this game - the board, the
@@ -465,14 +481,15 @@ public class TableBlock extends BaseEntityBlock {
         BlockPos tableOrigin = TableSessions.anchorOf(level, originOf(state, pos)).orElse(originOf(state, pos));
 
         // Dye in hand means you came to change the felt, not to sit down.
-        if (stack.getItem() instanceof DyeItem dye) {
+        net.minecraft.world.item.DyeColor dye = FurnitureDye.dyeOf(stack);
+        if (dye != null) {
             boolean changed = entityAt(level, pos)
-                    .map(table -> table.dye(dye.getDyeColor()))
+                    .map(table -> table.dye(dye))
                     .orElse(false);
             if (changed && !player.getAbilities().instabuild) {
                 stack.shrink(1);
             }
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         TableCluster cluster = TableClusters.at(level, tableOrigin);
@@ -492,7 +509,7 @@ public class TableBlock extends BaseEntityBlock {
             } else if (watching.getVehicle() instanceof ChairSeat chair) {
                 Chairs.join(watching, chair);
             }
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         // What is in your hand decides what a click means, before where you clicked does.
@@ -506,7 +523,7 @@ public class TableBlock extends BaseEntityBlock {
             } else {
                 putADeckDown(level, tableOrigin, player, stack);
             }
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         // A pack in hand at a table signing up for an event is a pack being put in.
@@ -514,7 +531,7 @@ public class TableBlock extends BaseEntityBlock {
                 && stack.has(dev.gathering.registry.GatheringComponents.PACK.get())
                 && entityAt(level, tableOrigin).map(TableBlockEntity::hasSignup).orElse(false)) {
             dev.gathering.server.PodSignups.putIn(bringing, tableOrigin, stack);
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         // A draft running here means you came to pick from your pack.
@@ -522,7 +539,7 @@ public class TableBlock extends BaseEntityBlock {
                 && level instanceof net.minecraft.server.level.ServerLevel draftLevel
                 && DraftPods.hasPod(level, tableOrigin)) {
             dev.gathering.server.DraftActions.openFor(drafting, tableOrigin);
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         // Crouching is the deliberate gesture, because starting a game is a deliberate act.
@@ -543,12 +560,12 @@ public class TableBlock extends BaseEntityBlock {
                             "message.gathering.session_unreadable"));
                 }
             }
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         if (player.isShiftKeyDown()) {
             startOrContinue(level, tableOrigin, player);
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         // A game running here means you came to play it, not to read a summary of it: the board, and a
@@ -558,17 +575,17 @@ public class TableBlock extends BaseEntityBlock {
                 && TableSessions.hasSession(level, tableOrigin)) {
             if (!seatedHere && Chairs.watchesFromASeat(seated, tableOrigin)) {
                 dev.gathering.server.TableJoining.watching(seated, tableOrigin, true);
-                return ItemInteractionResult.SUCCESS;
+                return InteractionResult.SUCCESS;
             }
             if (seatedHere && !sittingHere) {
                 seated.sendSystemMessage(Component.translatable("message.gathering.sit_back_down"));
-                return ItemInteractionResult.SUCCESS;
+                return InteractionResult.SUCCESS;
             }
             dev.gathering.server.TableActions.openFor(seated, tableOrigin);
             if (sittingHere) {
                 dev.gathering.server.TableJoining.offerDecks(seated, tableOrigin);
             }
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         // Between games of a set, the same click opens your deck to change it. Same gesture,
@@ -587,19 +604,19 @@ public class TableBlock extends BaseEntityBlock {
                 between.sendSystemMessage(Component.translatable(seatedHere
                         ? "message.gathering.sit_back_down" : "message.gathering.sit_in_a_chair"));
             }
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         // Sitting at it with nothing on it yet: what shall we play. The same question crouching asks,
         // on the plain click, because somebody in a chair cannot crouch without getting up.
         if (seatedHere) {
             startOrContinue(level, tableOrigin, player);
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
 
         report(level, tableOrigin, cluster, player);
         player.sendSystemMessage(Component.translatable("message.gathering.sit_in_a_chair"));
-        return ItemInteractionResult.SUCCESS;
+        return InteractionResult.SUCCESS;
     }
 
     /**

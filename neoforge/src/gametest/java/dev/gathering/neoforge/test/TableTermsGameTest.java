@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.block.TableClusters;
@@ -13,10 +12,7 @@ import dev.gathering.core.table.SeatAnchor;
 import dev.gathering.server.TableBroadcast;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What a table tells everybody who can see its board it is playing.
@@ -24,8 +20,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * it is for keeps - since the board says it to somebody deciding whether to sit down, and one of
  * those things decides whether they can lose a card.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TableTermsGameTest {
 
     @GameTest(template = "tables")

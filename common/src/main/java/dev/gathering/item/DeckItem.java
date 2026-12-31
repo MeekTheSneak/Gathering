@@ -3,7 +3,6 @@ package dev.gathering.item;
 import dev.gathering.Gathering;
 import dev.gathering.registry.GatheringComponents;
 import dev.gathering.service.DeckScreenHook;
-import java.util.List;
 import java.util.Optional;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -11,7 +10,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.SlotAccess;
 import net.minecraft.world.entity.player.Player;
@@ -20,6 +18,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
 /**
@@ -114,14 +113,14 @@ public class DeckItem extends Item {
      * stack knows which printings it contains but not what they are called.
      */
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (level.isClientSide() && deckOf(stack).isPresent()) {
             // The hand, not the deck: the screen reads the live stack every frame, so an edit
             // the server applies shows up without anyone having to push a new copy at it.
             DeckScreenHook.Binding.open(hand);
         }
-        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     /**
@@ -266,10 +265,8 @@ public class DeckItem extends Item {
      * which has never held anything and is not empty so much as blank.
      */
     @Override
-    public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
-        if (level.isClientSide()) {
-            return;
-        }
+    public void inventoryTick(ItemStack stack, net.minecraft.server.level.ServerLevel level, Entity entity,
+            net.minecraft.world.entity.EquipmentSlot slot) {
         // Its real cards, whatever copy of it arrived: see DeckVault. Before anything else reads it.
         // The vault is kept under whoever is holding the deck, because a handle is not a secret - it
         // rides on the item where every client that can see the item is sent it. A deck nobody is
@@ -456,30 +453,31 @@ public class DeckItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+            java.util.function.Consumer<Component> tooltip, TooltipFlag flag) {
         deckOf(stack).ifPresent(deck -> {
             // The player's own note first, because it is the thing they wrote to tell decks
             // apart on a shelf.
             if (deck.hasDescription()) {
-                tooltip.add(Component.literal(deck.description()).withStyle(ChatFormatting.ITALIC, ChatFormatting.GRAY));
+                tooltip.accept(Component.literal(deck.description()).withStyle(ChatFormatting.ITALIC, ChatFormatting.GRAY));
             }
             for (CardComponent commander : deck.commanders()) {
                 dev.gathering.service.CardNameLookup.Binding.current().nameOf(commander)
-                        .ifPresent(name -> tooltip.add(Component.literal(name).withStyle(ChatFormatting.GOLD)));
+                        .ifPresent(name -> tooltip.accept(Component.literal(name).withStyle(ChatFormatting.GOLD)));
             }
-            tooltip.add(Component.translatable(
+            tooltip.accept(Component.translatable(
                             "tooltip." + Gathering.MOD_ID + ".deck_size", deck.deckSize())
                     .withStyle(ChatFormatting.DARK_GRAY));
             if (!deck.sideboard().isEmpty()) {
-                tooltip.add(Component.translatable(
+                tooltip.accept(Component.translatable(
                                 "tooltip." + Gathering.MOD_ID + ".sideboard_size", deck.sideboard().size())
                         .withStyle(ChatFormatting.DARK_GRAY));
             }
             // What it is for, then how to look inside it. A deck whose tooltip only offers to
             // open itself does not say that carrying it to a table is the whole game.
-            tooltip.add(Component.translatable("tooltip." + Gathering.MOD_ID + ".deck_play")
+            tooltip.accept(Component.translatable("tooltip." + Gathering.MOD_ID + ".deck_play")
                     .withStyle(ChatFormatting.GRAY));
-            tooltip.add(Component.translatable("tooltip." + Gathering.MOD_ID + ".open_deck")
+            tooltip.accept(Component.translatable("tooltip." + Gathering.MOD_ID + ".open_deck")
                     .withStyle(ChatFormatting.DARK_GRAY));
         });
     }

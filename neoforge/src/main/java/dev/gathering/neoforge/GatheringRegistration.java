@@ -44,14 +44,15 @@ final class GatheringRegistration {
     private static final DeferredRegister<net.minecraft.world.entity.ai.village.poi.PoiType> POI_TYPES =
             DeferredRegister.create(BuiltInRegistries.POINT_OF_INTEREST_TYPE, Gathering.MOD_ID);
 
-    private static final DeferredRegister<net.minecraft.world.entity.npc.VillagerProfession>
+    private static final DeferredRegister<net.minecraft.world.entity.npc.villager.VillagerProfession>
             PROFESSIONS = DeferredRegister.create(
                     BuiltInRegistries.VILLAGER_PROFESSION, Gathering.MOD_ID);
 
     private static final DeferredRegister<net.minecraft.sounds.SoundEvent> SOUNDS =
             DeferredRegister.create(BuiltInRegistries.SOUND_EVENT, Gathering.MOD_ID);
 
-    private static final DeferredRegister<net.minecraft.world.level.storage.loot.entries.LootPoolEntryType>
+    private static final DeferredRegister<com.mojang.serialization.MapCodec<
+            ? extends net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer>>
             LOOT_ENTRIES = DeferredRegister.create(
                     BuiltInRegistries.LOOT_POOL_ENTRY_TYPE, Gathering.MOD_ID);
 
@@ -77,9 +78,8 @@ final class GatheringRegistration {
             ITEMS.register(GatheringContent.TROPHY_ID, GatheringContent::createTrophy);
     private static final Supplier<BlockEntityType<dev.gathering.block.TrophyBlockEntity>>
             TROPHY_ENTITY = BLOCK_ENTITIES.register(
-                    dev.gathering.block.TrophyBlockEntity.ID, () -> BlockEntityType.Builder
-                            .of(GatheringContent::createTrophyEntity, TROPHY_BLOCK.get())
-                            .build(null));
+                    dev.gathering.block.TrophyBlockEntity.ID, () -> new BlockEntityType<>(
+                            GatheringContent::createTrophyEntity, TROPHY_BLOCK.get()));
 
     private static final Supplier<Item> SEALED =
             ITEMS.register(GatheringContent.SEALED_ID, GatheringContent::createSealed);
@@ -94,7 +94,7 @@ final class GatheringRegistration {
     private static final Supplier<net.minecraft.world.entity.ai.village.poi.PoiType> COUNTER_POI =
             POI_TYPES.register(GatheringContent.SHOP_COUNTER_ID,
                     dev.gathering.village.GatheringVillagers::createCounterPoi);
-    private static final Supplier<net.minecraft.world.entity.npc.VillagerProfession> SHOPKEEPER =
+    private static final Supplier<net.minecraft.world.entity.npc.villager.VillagerProfession> SHOPKEEPER =
             PROFESSIONS.register(dev.gathering.village.GatheringVillagers.SHOPKEEPER_ID,
                     dev.gathering.village.GatheringVillagers::createShopkeeper);
 
@@ -104,10 +104,9 @@ final class GatheringRegistration {
             ITEMS.register(GatheringContent.COLLECTION_ID, GatheringContent::createCollectionItem);
     private static final Supplier<BlockEntityType<dev.gathering.block.CollectionBlockEntity>>
             COLLECTION_ENTITY = BLOCK_ENTITIES.register(
-                    dev.gathering.block.CollectionBlockEntity.ID, () -> BlockEntityType.Builder
-                            .of(GatheringContent::createCollectionEntity,
-                                    everyOne(GatheringContent.Woodwork.COLLECTION, COLLECTION))
-                            .build(null));
+                    dev.gathering.block.CollectionBlockEntity.ID, () -> new BlockEntityType<>(
+                            GatheringContent::createCollectionEntity,
+                                    everyOne(GatheringContent.Woodwork.COLLECTION, COLLECTION)));
 
     private static final Supplier<Block> DISPLAY_CASE =
             BLOCKS.register(GatheringContent.DISPLAY_CASE_ID, GatheringContent::createDisplayCase);
@@ -115,27 +114,26 @@ final class GatheringRegistration {
             ITEMS.register(GatheringContent.DISPLAY_CASE_ID, GatheringContent::createDisplayCaseItem);
     private static final Supplier<BlockEntityType<dev.gathering.block.DisplayCaseBlockEntity>>
             DISPLAY_CASE_ENTITY = BLOCK_ENTITIES.register(
-                    dev.gathering.block.DisplayCaseBlockEntity.ID, () -> BlockEntityType.Builder
-                            .of(dev.gathering.block.DisplayCaseBlockEntity::new,
-                                    everyOne(GatheringContent.Woodwork.DISPLAY_CASE, DISPLAY_CASE))
-                            .build(null));
+                    dev.gathering.block.DisplayCaseBlockEntity.ID, () -> new BlockEntityType<>(
+                            dev.gathering.block.DisplayCaseBlockEntity::new,
+                                    everyOne(GatheringContent.Woodwork.DISPLAY_CASE, DISPLAY_CASE)));
 
     private static final Supplier<Block> CHAIR =
             BLOCKS.register(GatheringContent.CHAIR_ID, GatheringContent::createChair);
     private static final Supplier<Item> CHAIR_ITEM =
             ITEMS.register(GatheringContent.CHAIR_ID, GatheringContent::createChairItem);
     private static final Supplier<Block> COBBLESTONE_CHAIR = BLOCKS.register(GatheringContent.COBBLESTONE_CHAIR_ID,
-            () -> GatheringContent.createStoneChair(net.minecraft.world.level.material.MapColor.STONE, 2.0f, net.minecraft.world.level.block.SoundType.STONE));
+            () -> GatheringContent.createStoneChair(GatheringContent.COBBLESTONE_CHAIR_ID, dev.gathering.block.MaterialChairBlock.Cut.COBBLESTONE, net.minecraft.world.level.material.MapColor.STONE, 2.0f, net.minecraft.world.level.block.SoundType.STONE));
     private static final Supplier<Item> COBBLESTONE_CHAIR_ITEM = ITEMS.register(GatheringContent.COBBLESTONE_CHAIR_ID,
-            () -> GatheringContent.createStoneChairItem(COBBLESTONE_CHAIR.get()));
+            () -> GatheringContent.createStoneChairItem(GatheringContent.COBBLESTONE_CHAIR_ID, COBBLESTONE_CHAIR.get()));
     private static final Supplier<Block> BLACKSTONE_CHAIR = BLOCKS.register(GatheringContent.BLACKSTONE_CHAIR_ID,
-            () -> GatheringContent.createStoneChair(net.minecraft.world.level.material.MapColor.COLOR_BLACK, 2.0f, net.minecraft.world.level.block.SoundType.STONE));
+            () -> GatheringContent.createStoneChair(GatheringContent.BLACKSTONE_CHAIR_ID, dev.gathering.block.MaterialChairBlock.Cut.BLACKSTONE, net.minecraft.world.level.material.MapColor.COLOR_BLACK, 2.0f, net.minecraft.world.level.block.SoundType.STONE));
     private static final Supplier<Item> BLACKSTONE_CHAIR_ITEM = ITEMS.register(GatheringContent.BLACKSTONE_CHAIR_ID,
-            () -> GatheringContent.createStoneChairItem(BLACKSTONE_CHAIR.get()));
+            () -> GatheringContent.createStoneChairItem(GatheringContent.BLACKSTONE_CHAIR_ID, BLACKSTONE_CHAIR.get()));
     private static final Supplier<Block> CRYING_OBSIDIAN_CHAIR = BLOCKS.register(GatheringContent.CRYING_OBSIDIAN_CHAIR_ID,
-            () -> GatheringContent.createStoneChair(net.minecraft.world.level.material.MapColor.COLOR_PURPLE, 5.0f, net.minecraft.world.level.block.SoundType.STONE));
+            () -> GatheringContent.createStoneChair(GatheringContent.CRYING_OBSIDIAN_CHAIR_ID, dev.gathering.block.MaterialChairBlock.Cut.CRYING_OBSIDIAN, net.minecraft.world.level.material.MapColor.COLOR_PURPLE, 5.0f, net.minecraft.world.level.block.SoundType.STONE));
     private static final Supplier<Item> CRYING_OBSIDIAN_CHAIR_ITEM = ITEMS.register(GatheringContent.CRYING_OBSIDIAN_CHAIR_ID,
-            () -> GatheringContent.createStoneChairItem(CRYING_OBSIDIAN_CHAIR.get()));
+            () -> GatheringContent.createStoneChairItem(GatheringContent.CRYING_OBSIDIAN_CHAIR_ID, CRYING_OBSIDIAN_CHAIR.get()));
     private static final Supplier<net.minecraft.world.entity.EntityType<dev.gathering.block.ChairSeat>> CHAIR_SEAT =
             ENTITY_TYPES.register(dev.gathering.block.ChairSeat.ID, GatheringContent::createChairSeat);
 
@@ -145,10 +143,9 @@ final class GatheringRegistration {
             ITEMS.register(GatheringContent.SCOREKEEPERS_DESK_ID, GatheringContent::createScorekeepersDeskItem);
     private static final Supplier<BlockEntityType<dev.gathering.block.ScorekeepersDeskBlockEntity>>
             SCOREKEEPERS_DESK_ENTITY = BLOCK_ENTITIES.register(
-                    dev.gathering.block.ScorekeepersDeskBlockEntity.ID, () -> BlockEntityType.Builder
-                            .of(GatheringContent::createScorekeepersDeskEntity,
-                                    everyOne(GatheringContent.Woodwork.SCOREKEEPERS_DESK, SCOREKEEPERS_DESK))
-                            .build(null));
+                    dev.gathering.block.ScorekeepersDeskBlockEntity.ID, () -> new BlockEntityType<>(
+                            GatheringContent::createScorekeepersDeskEntity,
+                                    everyOne(GatheringContent.Woodwork.SCOREKEEPERS_DESK, SCOREKEEPERS_DESK)));
 
     private static final Supplier<Block> TABLE =
             BLOCKS.register(GatheringContent.TABLE_ID, GatheringContent::createTable);
@@ -174,17 +171,12 @@ final class GatheringRegistration {
             GatheringContent.CRYING_OBSIDIAN_TABLE_ID,
             GatheringContent::createCryingObsidianTableItem);
 
-    // BlockEntityType.Builder is only reachable here: its supplier interface is
-    // package-private in vanilla and NeoForge access-transforms it. The null is the data
-    // fixer type, which a mod has no business supplying.
     private static final Supplier<BlockEntityType<dev.gathering.block.TableBlockEntity>> TABLE_ENTITY =
             BLOCK_ENTITIES.register(dev.gathering.block.TableBlockEntity.ID, () ->
-                    BlockEntityType.Builder
-                            // Every table, or a stone one placed down has no block entity
-                            // and therefore no session: "valid blocks" is vanilla's own
-                            // check and it refuses the ones it was not told about.
-                            .of(GatheringContent::createTableEntity, everyTable())
-                            .build(null));
+                    // Every table, or a stone one placed down has no block entity
+                    // and therefore no session: "valid blocks" is vanilla's own
+                    // check and it refuses the ones it was not told about.
+                    new BlockEntityType<>(GatheringContent::createTableEntity, everyTable()));
 
     private static final Supplier<DataComponentType<CardComponent>> CARD_COMPONENT =
             DATA_COMPONENTS.register(GatheringComponents.CARD_ID, GatheringComponents::createCardType);
@@ -208,7 +200,7 @@ final class GatheringRegistration {
                     GatheringComponents.DECK_HANDLE_ID,
                     GatheringComponents::createDeckHandleType);
 
-    private static final Supplier<net.minecraft.world.level.storage.loot.entries.LootPoolEntryType>
+    private static final Supplier<com.mojang.serialization.MapCodec<dev.gathering.loot.PackLootEntry>>
             SEALED_PRODUCT_ENTRY = LOOT_ENTRIES.register(
                     dev.gathering.registry.GatheringLoot.SEALED_PRODUCT_ID,
                     dev.gathering.registry.GatheringLoot::createSealedProductType);

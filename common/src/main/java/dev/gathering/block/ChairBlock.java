@@ -1,6 +1,5 @@
 package dev.gathering.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,8 +30,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public class ChairBlock extends HorizontalDirectionalBlock {
 
-    public static final MapCodec<ChairBlock> CODEC = simpleCodec(ChairBlock::new);
-
     /** How high the seat is, in blocks: where somebody sitting in it rests. */
     public static final double SEAT_HEIGHT = 10.0 / 16.0;
 
@@ -51,11 +48,6 @@ public class ChairBlock extends HorizontalDirectionalBlock {
     }
 
     @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
-    }
-
-    @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING, FurnitureDye.FELT);
     }
@@ -66,7 +58,7 @@ public class ChairBlock extends HorizontalDirectionalBlock {
      * dye; the owner asked for the same cushion on all of them (2026-09-16).
      */
     @Override
-    protected net.minecraft.world.ItemInteractionResult useItemOn(
+    protected net.minecraft.world.InteractionResult useItemOn(
             net.minecraft.world.item.ItemStack stack, BlockState state, net.minecraft.world.level.Level level,
             BlockPos pos, net.minecraft.world.entity.player.Player player,
             net.minecraft.world.InteractionHand hand, net.minecraft.world.phys.BlockHitResult hit) {
@@ -113,10 +105,9 @@ public class ChairBlock extends HorizontalDirectionalBlock {
 
     /** Whoever is sitting in a chair that is taken away stands up; see {@link ChairSeat}. */
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState replaced, boolean moved) {
-        if (!level.isClientSide() && !state.is(replaced.getBlock())) {
-            Chairs.emptied(level, pos);
-        }
-        super.onRemove(state, level, pos, replaced, moved);
+    protected void affectNeighborsAfterRemoval(
+            BlockState state, net.minecraft.server.level.ServerLevel level, BlockPos pos, boolean moved) {
+        Chairs.emptied(level, pos);
+        super.affectNeighborsAfterRemoval(state, level, pos, moved);
     }
 }

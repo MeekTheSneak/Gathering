@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableSeats;
 import dev.gathering.block.TableSessions;
@@ -34,14 +33,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Tournaments in a world: seating, the clock, decks, results, records and prizes.
@@ -50,8 +46,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * table and starts their match, that a locked deck is refused at the table, that the clock and
  * extra turns end a match on games won, and that property put up as a prize reaches its winner.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class EventsGameTest {
 
     private static final UUID CARD = UUID.fromString("5805f64c-dd88-4e94-8f0a-a01dae67e3ba");
@@ -836,11 +830,11 @@ public final class EventsGameTest {
         ServerPlayer winning = fixture.players.stream().filter(player -> player.getUUID().equals(winner)).findFirst().orElseThrow();
         // Creative, no free slot anywhere, and one stack of the prize with room for four on it.
         winning.setGameMode(GameType.CREATIVE);
-        for (int slot = 0; slot < winning.getInventory().items.size(); slot++) {
-            winning.getInventory().items.set(slot, new ItemStack(Items.BEDROCK, 64));
+        for (int slot = 0; slot < winning.getInventory().getNonEquipmentItems().size(); slot++) {
+            winning.getInventory().getNonEquipmentItems().set(slot, new ItemStack(Items.BEDROCK, 64));
         }
-        winning.getInventory().items.set(9, new ItemStack(Items.DIAMOND, 60));
-        winning.getInventory().offhand.set(0, new ItemStack(Items.BEDROCK, 64));
+        winning.getInventory().getNonEquipmentItems().set(9, new ItemStack(Items.DIAMOND, 60));
+        winning.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(Items.BEDROCK, 64));
         helper.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                 winning.getBoundingBox().inflate(6.0)).forEach(net.minecraft.world.entity.item.ItemEntity::discard);
 

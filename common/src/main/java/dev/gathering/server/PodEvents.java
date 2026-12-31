@@ -52,7 +52,7 @@ public final class PodEvents {
      * @return whether the opening began; the host is told either way
      */
     public static boolean start(ServerPlayer host, BlockPos tableOrigin) {
-        ServerLevel level = host.serverLevel();
+        ServerLevel level = host.level();
         TableBlockEntity table = anchorTable(level, tableOrigin).orElse(null);
         PodSignup signup = table == null ? null : table.signup().orElse(null);
         if (signup == null) {

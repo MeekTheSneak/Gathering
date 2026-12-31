@@ -1,15 +1,11 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.format.FormatPresets;
 import dev.gathering.core.match.MatchRules;
 import dev.gathering.network.StartTablePayload;
 import dev.gathering.server.TableSetup;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Starting a game nobody will be held to.
@@ -20,8 +16,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * entry in the list of them, it borrows a table's own numbers so a game has somewhere to
  * start, and it must not become the thing an unknown format id quietly turns into.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class FreePlayGameTest {
 
     @GameTest(template = "empty")

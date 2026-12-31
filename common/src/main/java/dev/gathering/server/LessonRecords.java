@@ -56,12 +56,12 @@ public final class LessonRecords {
         Long began = BEGAN.remove(id);
         if (began == null) {
             LOGGER.info("{} said they finished the lesson without it having begun; not written down",
-                    player.getGameProfile().getName());
+                    player.getGameProfile().name());
             return;
         }
         if (clock.getAsLong() - began < FEWEST_SECONDS * 20L) {
             LOGGER.info("{} said they finished the lesson {} ticks after it began; not written down",
-                    player.getGameProfile().getName(), clock.getAsLong() - began);
+                    player.getGameProfile().name(), clock.getAsLong() - began);
             return;
         }
         List<String> every = Arrays.stream(TutorialStep.values()).map(Enum::name).toList();
@@ -69,7 +69,7 @@ public final class LessonRecords {
             return;
         }
         if (!finished(id) && !FINISHED.add(id)) {
-            LOGGER.error("Could not write down that {} finished the lesson", player.getGameProfile().getName());
+            LOGGER.error("Could not write down that {} finished the lesson", player.getGameProfile().name());
         }
     }
 

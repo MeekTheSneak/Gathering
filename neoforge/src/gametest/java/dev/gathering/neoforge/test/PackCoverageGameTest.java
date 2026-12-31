@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.booster.BoosterConfig;
 import dev.gathering.core.booster.BoosterSheet;
 import dev.gathering.core.booster.BoosterVariant;
@@ -17,10 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What the coverage report measures, and against what.
@@ -29,8 +25,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * packs count as the ways out of it. Either one measured against the wrong thing gives a
  * report that is confidently the wrong number.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PackCoverageGameTest {
 
     @GameTest(template = "empty")

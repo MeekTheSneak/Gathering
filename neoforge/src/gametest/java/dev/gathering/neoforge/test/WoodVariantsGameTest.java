@@ -9,13 +9,10 @@ import dev.gathering.block.TableBlock;
 import dev.gathering.item.GatheringContent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The same five wooden things in every wood: registered, the kind of block they say they are, and each one
@@ -24,8 +21,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * would be a block that looks right and does nothing - and fifty of them are not something anybody checks by
  * hand.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class WoodVariantsGameTest {
 
     private WoodVariantsGameTest() {
@@ -40,7 +35,7 @@ public final class WoodVariantsGameTest {
                 helper.fail("no block registered as " + variant.id());
                 return;
             }
-            if (!(BuiltInRegistries.ITEM.get(Gathering.id(variant.id())) instanceof BlockItem item)
+            if (!(BuiltInRegistries.ITEM.getValue(Gathering.id(variant.id())) instanceof BlockItem item)
                     || item.getBlock() != block) {
                 helper.fail("the item " + variant.id() + " does not place the block of the same name");
                 return;

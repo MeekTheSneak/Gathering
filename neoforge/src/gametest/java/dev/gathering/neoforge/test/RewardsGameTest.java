@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.platform.Platform;
 import dev.gathering.service.Rewards;
 import java.io.IOException;
@@ -9,10 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.stream.Stream;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Reward files load as one snapshot, and a bad one changes nothing.
@@ -22,8 +18,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * mod nobody installed loads quietly rather than failing.
  * <p>Every test puts the folder back the way it found it.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class RewardsGameTest {
 
     private static Path folder() {

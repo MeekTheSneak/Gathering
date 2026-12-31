@@ -50,7 +50,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:birch_shop_counter"
+        "recipes": "gathering:birch_shop_counter"
       }
     }
   },

@@ -10,6 +10,8 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * What a trophy on a shelf is engraved with, and what color it was cast in.
@@ -51,8 +53,9 @@ public class TrophyBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        CompoundTag tag = dev.gathering.server.SavedTags.read(input);
         won = tag.contains(WON_KEY)
                 ? TrophyComponent.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, tag.get(WON_KEY))
                         .result().orElse(TrophyComponent.BLANK)
@@ -60,10 +63,12 @@ public class TrophyBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        CompoundTag tag = new CompoundTag();
         TrophyComponent.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, won)
                 .result().ifPresent(written -> tag.put(WON_KEY, written));
+        dev.gathering.server.SavedTags.write(output, tag);
     }
 
     /** What a client is told about a trophy it can see: what it says and what color it is. */

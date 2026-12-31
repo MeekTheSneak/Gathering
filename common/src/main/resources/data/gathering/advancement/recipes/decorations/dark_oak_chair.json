@@ -28,7 +28,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:dark_oak_chair"
+        "recipes": "gathering:dark_oak_chair"
       }
     }
   },

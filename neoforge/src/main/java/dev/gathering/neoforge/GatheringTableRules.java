@@ -4,7 +4,7 @@ import dev.gathering.Gathering;
 import dev.gathering.block.BreakRules;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 
 /**
  * Refuses breaks the mod does not allow: a table with somebody sitting at it, a collection
@@ -36,7 +36,12 @@ public final class GatheringTableRules {
     }
 
     @SubscribeEvent
-    public static void onBreak(BlockEvent.BreakEvent event) {
+    public static void onBreak(BreakBlockEvent event) {
+        // The server's to refuse. This is asked on the client first, which does not know who may take from a
+        // collection or whether a table has a game on it, and would refuse people what the server allows them.
+        if (event.getLevel().isClientSide()) {
+            return;
+        }
         BreakRules.refuse(event.getLevel(), event.getPos(), event.getPlayer())
                 .ifPresent(why -> {
                     event.setCanceled(true);

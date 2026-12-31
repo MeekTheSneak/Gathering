@@ -1,12 +1,8 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.server.Refusals;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Saying no once, however many times it was asked.
@@ -17,8 +13,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * concurrently in a grid, and these all read and write one static holder - as separate tests
  * they would race each other, which is a flake rather than a failure and is worse.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class RefusalsGameTest {
 
     @GameTest(template = "empty")

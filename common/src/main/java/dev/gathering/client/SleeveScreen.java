@@ -3,10 +3,11 @@ package dev.gathering.client;
 import dev.gathering.core.card.Sleeve;
 import dev.gathering.core.ui.Rect;
 import java.util.function.Consumer;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.InputWithModifiers;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -122,14 +123,14 @@ public final class SleeveScreen extends ChildScreen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         GuiText.drawCentered(graphics, this.font, this.title,
                 panel.x() + panel.width() / 2, panel.y() + 5, panel.width() - MARGIN * 2, LABEL);
 
@@ -160,7 +161,7 @@ public final class SleeveScreen extends ChildScreen {
         }
 
         @Override
-        public void onPress() {
+        public void onPress(InputWithModifiers input) {
             chosen.accept(sleeve);
             SleeveScreen.this.onClose();
         }
@@ -172,7 +173,7 @@ public final class SleeveScreen extends ChildScreen {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
             CardSleeves.draw(graphics, sleeve, getX(), getY(), getWidth(), getHeight());
             // The one in use gets the ring the rest of the mod uses for "this is the one", and the cursor,
             // or the keyboard's place, gets the one it uses for "this is what you are about to pick".

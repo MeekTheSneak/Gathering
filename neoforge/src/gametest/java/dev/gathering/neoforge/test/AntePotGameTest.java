@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.block.TableClusters;
@@ -20,7 +19,6 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -28,8 +26,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The pot, in a running world.
@@ -40,8 +36,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>Every test here counts the cards afterwards. A pot that paid out and a pot that was
  * handed back should both leave exactly what went in.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class AntePotGameTest {
 
     private static final UUID BOLT = UUID.fromString("11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
@@ -77,7 +71,7 @@ public final class AntePotGameTest {
                             .setValue(TableBlock.PART, part), 3);
         }
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(origin.getCenter());
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         SeatAnchor anchor = TableClusters.at(level, origin).seats().get(0);
         TableSeats.take(level, origin, anchor.cell(), anchor.side(), player.getUUID());
 
@@ -187,7 +181,7 @@ public final class AntePotGameTest {
                     GatheringContent.TABLE.get().defaultBlockState().setValue(TableBlock.PART, part), 3);
         }
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(origin.getCenter());
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         SeatAnchor anchor = TableClusters.at(level, origin).seats().get(0);
         TableSeats.take(level, origin, anchor.cell(), anchor.side(), player.getUUID());
         dev.gathering.block.TableSessions.start(level, origin,
@@ -222,7 +216,7 @@ public final class AntePotGameTest {
         table.stake(new SeatId(0), List.of(card(BOLT), card(RING)));
 
         ServerPlayer breaker = helper.makeMockServerPlayerInLevel();
-        breaker.setPos(origin.getCenter());
+        breaker.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         breaker.gameMode.destroyBlock(origin);
 
         int found = cardsAround(helper, origin);
@@ -301,8 +295,8 @@ public final class AntePotGameTest {
 
         ServerPlayer staker = helper.makeMockServerPlayerInLevel();
         ServerPlayer stranger = helper.makeMockServerPlayerInLevel();
-        staker.setPos(origin.getCenter());
-        stranger.setPos(origin.getCenter());
+        staker.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
+        stranger.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
 
         table.stake(new SeatId(0), List.of(card(RING)), staker.getUUID());
 
@@ -348,8 +342,8 @@ public final class AntePotGameTest {
         ServerLevel level = helper.getLevel();
         ServerPlayer first = helper.makeMockServerPlayerInLevel();
         ServerPlayer second = helper.makeMockServerPlayerInLevel();
-        first.setPos(origin.getCenter());
-        second.setPos(origin.getCenter());
+        first.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
+        second.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         List<SeatAnchor> anchors = TableClusters.at(level, origin).seats();
         TableSeats.take(level, origin, anchors.get(1).cell(), anchors.get(1).side(), first.getUUID());
         if (TableSessions.start(level, origin, dev.gathering.core.match.MatchRules.single(
@@ -450,7 +444,7 @@ public final class AntePotGameTest {
         TableBlockEntity table = TableBlock.entityAt(helper.getLevel(), origin).orElseThrow();
         ServerPlayer loser = TestPlayers.joining(helper, UUID.randomUUID(), "Loser");
         ServerPlayer winner = helper.makeMockServerPlayerInLevel();
-        loser.setPos(origin.getCenter());
+        loser.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         dev.gathering.server.Owed.forget(winner.getUUID());
         try {
             List<SeatAnchor> anchors = TableClusters.at(helper.getLevel(), origin).seats();
@@ -461,7 +455,7 @@ public final class AntePotGameTest {
             table.stake(new SeatId(0), List.of(card(BOLT)), loser.getUUID());
             table.stake(new SeatId(1), List.of(card(RING)), winner.getUUID());
             winner.teleportTo(helper.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER),
-                    0.5, 100.0, 0.5, 0.0F, 0.0F);
+                    0.5, 100.0, 0.5, java.util.Set.of(), 0.0F, 0.0F, true);
             if (winner.level() == helper.getLevel()) {
                 helper.fail("the winner never left the table's dimension, so this checked nothing");
                 return;
@@ -504,7 +498,7 @@ public final class AntePotGameTest {
         ServerPlayer loser = TestPlayers.joining(helper, UUID.randomUUID(), "Loser");
         ServerPlayer squatter = TestPlayers.joining(helper, UUID.randomUUID(), "Squatter");
         ServerPlayer winner = helper.makeMockServerPlayerInLevel();
-        winner.setPos(origin.getCenter());
+        winner.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         try {
             List<SeatAnchor> anchors = TableClusters.at(helper.getLevel(), origin).seats();
             TableSeats.take(helper.getLevel(), origin, anchors.get(0).cell(), anchors.get(0).side(),
@@ -662,7 +656,7 @@ public final class AntePotGameTest {
             helper.fail("releasing the pot did not empty it");
             return;
         }
-        table.loadWithComponents(written, registries);
+        Fixtures.load(table, written, registries);
 
         AntePot read = table.pot();
         if (read.size() != 3) {
@@ -739,8 +733,8 @@ public final class AntePotGameTest {
 
         ServerPlayer loser = helper.makeMockServerPlayerInLevel();
         ServerPlayer winner = helper.makeMockServerPlayerInLevel();
-        loser.setPos(origin.getCenter());
-        winner.setPos(origin.getCenter());
+        loser.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
+        winner.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         List<SeatAnchor> anchors = TableClusters.at(helper.getLevel(), origin).seats();
         TableSeats.take(helper.getLevel(), origin, anchors.get(0).cell(), anchors.get(0).side(),
                 loser.getUUID());
@@ -899,7 +893,7 @@ public final class AntePotGameTest {
         HolderLookup.Provider registries = helper.getLevel().registryAccess();
         CompoundTag written = table.saveWithoutMetadata(registries);
         table.playForKeeps(false, java.util.Set.of());
-        table.loadWithComponents(written, registries);
+        Fixtures.load(table, written, registries);
         if (!table.playingForKeeps()) {
             helper.fail("a table forgot it was playing for keeps when it was saved");
             return;
@@ -939,8 +933,8 @@ public final class AntePotGameTest {
         TableBlockEntity table = TableBlock.entityAt(level, origin).orElseThrow();
         ServerPlayer staker = TestPlayers.joining(helper, UUID.randomUUID(), "Staker");
         ServerPlayer other = TestPlayers.joining(helper, UUID.randomUUID(), "Other");
-        staker.setPos(origin.getCenter());
-        other.setPos(origin.getCenter());
+        staker.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
+        other.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         dev.gathering.server.Owed.forget(other.getUUID());
         boolean otherLeft = false;
         try {
@@ -984,7 +978,7 @@ public final class AntePotGameTest {
             table.playForKeeps(true, java.util.Set.of(staker.getUUID(), other.getUUID()));
             table.stake(new SeatId(0), List.of(card(BOLT)), staker.getUUID());
             other.teleportTo(level.getServer().getLevel(net.minecraft.world.level.Level.NETHER),
-                    0.5, 100.0, 0.5, 0.0F, 0.0F);
+                    0.5, 100.0, 0.5, java.util.Set.of(), 0.0F, 0.0F, true);
             if (other.level() == level) {
                 helper.fail("the winner never left the table's dimension, so this checks nothing");
                 return;
@@ -1034,8 +1028,8 @@ public final class AntePotGameTest {
             TableBlockEntity table = TableBlock.entityAt(level, origin).orElseThrow();
             ServerPlayer staker = helper.makeMockServerPlayerInLevel();
             ServerPlayer winner = helper.makeMockServerPlayerInLevel();
-            staker.setPos(origin.getCenter());
-            winner.setPos(origin.getCenter());
+            staker.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
+            winner.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
             List<SeatAnchor> anchors = TableClusters.at(level, origin).seats();
             TableSeats.take(level, origin, anchors.get(0).cell(), anchors.get(0).side(), staker.getUUID());
             TableSeats.take(level, origin, anchors.get(1).cell(), anchors.get(1).side(), winner.getUUID());
@@ -1088,7 +1082,7 @@ public final class AntePotGameTest {
         }
         // As a table written before the list existed.
         written.remove("for_keeps_agreed");
-        table.loadWithComponents(written, registries);
+        Fixtures.load(table, written, registries);
         if (!table.playingForKeeps()) {
             helper.fail("an older table playing for keeps forgot it was when read back");
             return;

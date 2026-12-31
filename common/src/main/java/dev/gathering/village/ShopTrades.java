@@ -10,10 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.npc.VillagerTrades;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -22,11 +19,11 @@ import net.minecraft.world.item.trading.MerchantOffer;
 
 /**
  * What a shopkeeper offers, at each level.
- * <p>A vanilla trade list, built when a villager levels up rather than when the mod loads,
- * because what this server sells is not known until it has read what its sets were sold as. An
- * offer is asked for deep inside a villager's brain, so nothing here blocks or fetches: it
- * reads a shelf that was worked out at start and returns null if there is nothing at that
- * level yet, which vanilla skips over.
+ * <p>Worked out when somebody walks up to a shopkeeper - see {@link Shopkeepers} - rather than
+ * written down as the trades of a vanilla villager are. Those are data now, read with the rest of
+ * a world's, and what this server sells is not known until it has read what its sets were sold as.
+ * It is asked for as a player right-clicks, so nothing here blocks or fetches: it reads a shelf
+ * that was worked out at start and returns null if there is nothing at that level yet.
  * <p>Every shopkeeper has the same shelf. Not a random two of what is at their level: the same
  * two, in every village, on every counter. A villager's trades are decided once, when they take
  * the job, so anything else would be a shelf you could break the counter and re-place until it
@@ -53,40 +50,32 @@ public final class ShopTrades {
     private ShopTrades() {
     }
 
-    /** The listings for one level, as both loaders want them. */
-    public static List<VillagerTrades.ItemListing> at(int level) {
-        return at(level, -1);
+    /** One place on a counter, and what is for sale there if there is anything. */
+    @FunctionalInterface
+    public interface Listing {
+
+        /** What is for sale here, or null for nothing. */
+        MerchantOffer offer();
     }
 
-    /**
-     * The listings for one level, at one turnover.
-     * <p>A turnover of -1 means "whatever the shelf is when you ask", which is what the
-     * registered trade list wants: a villager taking the job reads the counter as it stands.
-     * A number is used by {@link Shopkeepers} to bring an already-hired shopkeeper back in
-     * step with everybody else.
-     */
-    public static List<VillagerTrades.ItemListing> at(int level, long rotation) {
-        List<VillagerTrades.ItemListing> listings = new ArrayList<>(ShopCounter.PER_LEVEL);
+    /** The listings for one level, at one turnover. */
+    public static List<Listing> at(int level, long rotation) {
+        List<Listing> listings = new ArrayList<>(ShopCounter.PER_LEVEL);
         for (int choice = 0; choice < ShopCounter.PER_LEVEL; choice++) {
             listings.add(new Offer(level, choice, rotation));
         }
         return List.copyOf(listings);
     }
 
-
     /** One thing on every shopkeeper's counter. */
-    private record Offer(int level, int choice, long rotation)
-            implements VillagerTrades.ItemListing {
+    private record Offer(int level, int choice, long rotation) implements Listing {
 
         @Override
-        public MerchantOffer getOffer(Entity trader, RandomSource random) {
-            long turnover = rotation >= 0
-                    ? rotation
-                    : Shopkeepers.rotation(trader == null ? null : trader.level());
-            List<SealedShelf.Item> counter = CardShop.counterAt(level, turnover);
+        public MerchantOffer offer() {
+            List<SealedShelf.Item> counter = CardShop.counterAt(level, rotation);
             if (choice >= counter.size()) {
-                // Nothing at this level, or the sets have not been read yet. Vanilla skips a
-                // null, so this is a villager with fewer trades rather than a broken one.
+                // Nothing at this level, or the sets have not been read yet: a villager with
+                // fewer trades rather than a broken one.
                 return null;
             }
             SealedShelf.Item item = counter.get(choice);
@@ -132,13 +121,12 @@ public final class ShopTrades {
 
     /** The item a server named, or the one it meant if it named something that is not one. */
     private static Item itemNamed(String id, Item fallback) {
-        ResourceLocation named = ResourceLocation.tryParse(id == null ? "" : id.trim());
+        Identifier named = Identifier.tryParse(id == null ? "" : id.trim());
         if (named == null) {
             return fallback;
         }
-        Item found = BuiltInRegistries.ITEM.get(named);
-        // A registry miss comes back as air rather than as nothing, which would be a shop
-        // giving product away for free.
-        return found == null || found == Items.AIR ? fallback : found;
+        // Air is an item as far as the registry is concerned, and a price of air is a shop giving
+        // product away for free.
+        return BuiltInRegistries.ITEM.getOptional(named).filter(found -> found != Items.AIR).orElse(fallback);
     }
 }

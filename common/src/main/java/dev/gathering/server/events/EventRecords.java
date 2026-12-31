@@ -5,6 +5,7 @@ import dev.gathering.core.tournament.MatchResult;
 import dev.gathering.core.tournament.Pairing;
 import dev.gathering.core.tournament.Round;
 import dev.gathering.core.tournament.Tournament;
+import dev.gathering.server.SavedTags;
 import dev.gathering.server.ServerRun;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -21,7 +22,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -159,47 +159,47 @@ public final class EventRecords {
         }
         try {
             CompoundTag tag = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
-            ListTag players = tag.getList("players", Tag.TAG_COMPOUND);
+            ListTag players = tag.getListOrEmpty("players");
             for (int index = 0; index < players.size(); index++) {
-                CompoundTag entry = players.getCompound(index);
+                CompoundTag entry = players.getCompoundOrEmpty(index);
                 Record record = new Record();
-                record.name = entry.getString("name");
-                record.rating = entry.getDouble("rating");
-                record.ratedMatches = entry.getInt("rated");
-                record.matchWins = entry.getInt("mw");
-                record.matchLosses = entry.getInt("ml");
-                record.matchDraws = entry.getInt("md");
-                record.gameWins = entry.getInt("gw");
-                record.gameLosses = entry.getInt("gl");
-                record.gameDraws = entry.getInt("gd");
-                record.eventsPlayed = entry.getInt("played");
-                record.eventsWon = entry.getInt("won");
-                record.excluded = entry.getBoolean("excluded");
-                records.put(entry.getUUID("id"), record);
+                record.name = entry.getStringOr("name", "");
+                record.rating = entry.getDoubleOr("rating", 0.0);
+                record.ratedMatches = entry.getIntOr("rated", 0);
+                record.matchWins = entry.getIntOr("mw", 0);
+                record.matchLosses = entry.getIntOr("ml", 0);
+                record.matchDraws = entry.getIntOr("md", 0);
+                record.gameWins = entry.getIntOr("gw", 0);
+                record.gameLosses = entry.getIntOr("gl", 0);
+                record.gameDraws = entry.getIntOr("gd", 0);
+                record.eventsPlayed = entry.getIntOr("played", 0);
+                record.eventsWon = entry.getIntOr("won", 0);
+                record.excluded = entry.getBooleanOr("excluded", false);
+                records.put(SavedTags.uuid(entry, "id"), record);
             }
-            CompoundTag pairs = tag.getCompound("meetings");
-            for (String key : pairs.getAllKeys()) {
+            CompoundTag pairs = tag.getCompoundOrEmpty("meetings");
+            for (String key : pairs.keySet()) {
                 List<Long> times = new ArrayList<>();
-                for (long time : pairs.getLongArray(key)) {
+                for (long time : pairs.getLongArray(key).orElse(new long[0])) {
                     times.add(time);
                 }
                 meetings.put(key, times);
             }
-            ListTag events = tag.getList("effects", Tag.TAG_COMPOUND);
+            ListTag events = tag.getListOrEmpty("effects");
             for (int index = 0; index < events.size(); index++) {
-                CompoundTag entry = events.getCompound(index);
+                CompoundTag entry = events.getCompoundOrEmpty(index);
                 Map<UUID, Double> deltas = new LinkedHashMap<>();
-                CompoundTag changes = entry.getCompound("deltas");
-                for (String key : changes.getAllKeys()) {
-                    deltas.put(UUID.fromString(key), changes.getDouble(key));
+                CompoundTag changes = entry.getCompoundOrEmpty("deltas");
+                for (String key : changes.keySet()) {
+                    deltas.put(UUID.fromString(key), changes.getDoubleOr(key, 0.0));
                 }
-                effects.put(entry.getUUID("event"), deltas);
+                effects.put(SavedTags.uuid(entry, "event"), deltas);
             }
-            CompoundTag hosts = tag.getCompound("hosted");
-            for (String key : hosts.getAllKeys()) {
-                lastHosted.put(UUID.fromString(key), hosts.getLong(key));
+            CompoundTag hosts = tag.getCompoundOrEmpty("hosted");
+            for (String key : hosts.keySet()) {
+                lastHosted.put(UUID.fromString(key), hosts.getLongOr(key, 0L));
             }
-            for (long[] packed : new long[][] {tag.getLongArray("official")}) {
+            for (long[] packed : new long[][] {tag.getLongArray("official").orElse(new long[0])}) {
                 for (int index = 0; index + 1 < packed.length; index += 2) {
                     official.add(new UUID(packed[index], packed[index + 1]));
                 }
@@ -218,7 +218,7 @@ public final class EventRecords {
         ListTag players = new ListTag();
         records.forEach((id, record) -> {
             CompoundTag entry = new CompoundTag();
-            entry.putUUID("id", id);
+            SavedTags.putUuid(entry, "id", id);
             entry.putString("name", record.name);
             entry.putDouble("rating", record.rating);
             entry.putInt("rated", record.ratedMatches);
@@ -240,7 +240,7 @@ public final class EventRecords {
         ListTag events = new ListTag();
         effects.forEach((event, deltas) -> {
             CompoundTag entry = new CompoundTag();
-            entry.putUUID("event", event);
+            SavedTags.putUuid(entry, "event", event);
             CompoundTag changes = new CompoundTag();
             deltas.forEach((player, delta) -> changes.putDouble(player.toString(), delta));
             entry.put("deltas", changes);

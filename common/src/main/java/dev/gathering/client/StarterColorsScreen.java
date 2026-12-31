@@ -1,13 +1,16 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.core.card.MagicColor;
 import dev.gathering.core.ui.ColorWheel;
 import dev.gathering.core.ui.Rect;
 import dev.gathering.network.StarterPayload;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -200,12 +203,15 @@ public final class StarterColorsScreen extends Screen {
      */
     @Override
     public void onClose() {
-        this.minecraft.setScreen(TableScreen.afterTheLesson(afterwards));
+        this.minecraft.gui.setScreen(TableScreen.afterTheLesson(afterwards));
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
+        if (button == InputConstants.MOUSE_BUTTON_LEFT) {
             int on = ColorWheel.at((int) mouseX, (int) mouseY,
                     wheelCenterX, wheelCenterY, wheelRadius, REACH);
             if (on >= 0) {
@@ -214,7 +220,7 @@ public final class StarterColorsScreen extends Screen {
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubled);
     }
 
     /**
@@ -243,33 +249,34 @@ public final class StarterColorsScreen extends Screen {
      * beside each color's name rather than left to be discovered.
      */
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
-        if (key >= org.lwjgl.glfw.GLFW.GLFW_KEY_1
-                && key < org.lwjgl.glfw.GLFW.GLFW_KEY_1 + MagicColor.count()) {
-            choose(MagicColor.values()[key - org.lwjgl.glfw.GLFW.GLFW_KEY_1]);
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if (key >= InputConstants.KEY_1
+                && key < InputConstants.KEY_1 + MagicColor.count()) {
+            choose(MagicColor.values()[key - InputConstants.KEY_1]);
             GatheringButtons.clickSound();
             return true;
         }
-        if ((key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER
-                || key == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER)
+        if ((key == InputConstants.KEY_RETURN
+                || key == InputConstants.KEY_NUMPADENTER)
                 && picked.size() == HOW_MANY) {
             take();
             return true;
         }
-        return super.keyPressed(key, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         hovered = ColorWheel.at(mouseX, mouseY,
                 wheelCenterX, wheelCenterY, wheelRadius, REACH);
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         int room = panel.width() - MARGIN * 2;
         int y = panel.y() + MARGIN;
@@ -285,7 +292,7 @@ public final class StarterColorsScreen extends Screen {
     }
 
     /** The five orbs, and a ring behind the ones that have been picked. */
-    private void renderWheel(GuiGraphics graphics) {
+    private void renderWheel(GuiGraphicsExtractor graphics) {
         List<ColorWheel.Spoke> ring =
                 ColorWheel.spokes(wheelCenterX, wheelCenterY, wheelRadius);
         for (ColorWheel.Spoke spoke : ring) {
@@ -327,7 +334,7 @@ public final class StarterColorsScreen extends Screen {
      * color they are pointing at and what it stands for while they are choosing, then which
      * two they have, then how many more to pick.
      */
-    private void renderWhatIsChosen(GuiGraphics graphics) {
+    private void renderWhatIsChosen(GuiGraphicsExtractor graphics) {
         int room = panel.width() - MARGIN * 2;
         int middle = panel.x() + panel.width() / 2;
         int y = wheelCenterY + wheelRadius + LABEL_DROP + this.font.lineHeight + GAP;

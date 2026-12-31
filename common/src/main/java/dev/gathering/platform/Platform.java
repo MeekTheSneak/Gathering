@@ -2,7 +2,7 @@ package dev.gathering.platform;
 
 import java.nio.file.Path;
 import java.util.ServiceLoader;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -32,7 +32,7 @@ public interface Platform {
      * packet sent down a channel that was never agreed. Asked through
      * {@link dev.gathering.network.Sending}, which is the only thing that sends.
      */
-    boolean canReceive(ServerPlayer player, ResourceLocation payload);
+    boolean canReceive(ServerPlayer player, Identifier payload);
 
     /**
      * Whether a mod is installed.

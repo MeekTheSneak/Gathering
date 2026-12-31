@@ -76,8 +76,8 @@ public final class TableTalk {
         remember(player.getUUID(), now);
 
         TableSaidPayload line = new TableSaidPayload(
-                origin, player.getGameProfile().getName(), said);
-        for (ServerPlayer listener : everybodyAt(player.serverLevel(), origin)) {
+                origin, player.getGameProfile().name(), said);
+        for (ServerPlayer listener : everybodyAt(player.level(), origin)) {
             Sending.to(listener, line);
         }
     }

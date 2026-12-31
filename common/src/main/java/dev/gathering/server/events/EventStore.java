@@ -3,6 +3,7 @@ package dev.gathering.server.events;
 import dev.gathering.core.tournament.TournamentCodec;
 import dev.gathering.item.DeckComponent;
 import dev.gathering.item.DraftedPool;
+import dev.gathering.server.SavedTags;
 import dev.gathering.server.ServerRun;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -18,7 +19,6 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
-import net.minecraft.nbt.Tag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -135,7 +135,7 @@ final class EventStore {
         state.decks.forEach((player, deck) -> DeckComponent.CODEC.encodeStart(NbtOps.INSTANCE, deck).result()
                 .ifPresent(encoded -> {
                     CompoundTag entry = new CompoundTag();
-                    entry.putUUID("player", player);
+                    SavedTags.putUuid(entry, "player", player);
                     entry.put("deck", encoded);
                     decks.add(entry);
                 }));
@@ -144,7 +144,7 @@ final class EventStore {
         state.pools.forEach((player, pool) -> DraftedPool.CODEC.encodeStart(NbtOps.INSTANCE, pool).result()
                 .ifPresent(encoded -> {
                     CompoundTag entry = new CompoundTag();
-                    entry.putUUID("player", player);
+                    SavedTags.putUuid(entry, "player", player);
                     entry.put("pool", encoded);
                     pools.add(entry);
                 }));
@@ -154,7 +154,7 @@ final class EventStore {
         state.allocated.forEach((player, cards) -> dev.gathering.item.CardComponent.CODEC.listOf()
                 .encodeStart(NbtOps.INSTANCE, cards).result().ifPresent(encoded -> {
                     CompoundTag entry = new CompoundTag();
-                    entry.putUUID("player", player);
+                    SavedTags.putUuid(entry, "player", player);
                     entry.put("cards", encoded);
                     allocated.add(entry);
                 }));
@@ -164,7 +164,7 @@ final class EventStore {
             CompoundTag entry = new CompoundTag();
             entry.putLong("at", line.at());
             if (line.actor() != null) {
-                entry.putUUID("actor", line.actor());
+                SavedTags.putUuid(entry, "actor", line.actor());
             }
             entry.putString("action", line.action());
             entry.putString("detail", line.detail());
@@ -176,7 +176,7 @@ final class EventStore {
             for (EventPrizes.Prize prize : state.prizes) {
                 CompoundTag entry = new CompoundTag();
                 entry.putInt("place", prize.place());
-                entry.put("stack", prize.stack().save(registries));
+                entry.put("stack", SavedTags.stack(prize.stack(), registries));
                 prizes.add(entry);
             }
             tag.put("prizes", prizes);
@@ -184,8 +184,8 @@ final class EventStore {
             state.waitingPrizes.forEach((player, stacks) -> {
                 for (net.minecraft.world.item.ItemStack stack : stacks) {
                     CompoundTag entry = new CompoundTag();
-                    entry.putUUID("player", player);
-                    entry.put("stack", stack.save(registries));
+                    SavedTags.putUuid(entry, "player", player);
+                    entry.put("stack", SavedTags.stack(stack, registries));
                     waiting.add(entry);
                 }
             });
@@ -195,60 +195,60 @@ final class EventStore {
     }
 
     static EventState read(CompoundTag tag) throws IOException {
-        EventState state = new EventState(TournamentCodec.read(tag.getByteArray("tournament")), tag.getString("dimension"));
-        for (long packed : tag.getLongArray("tables")) {
+        EventState state = new EventState(TournamentCodec.read(tag.getByteArray("tournament").orElse(new byte[0])), tag.getStringOr("dimension", ""));
+        for (long packed : tag.getLongArray("tables").orElse(new long[0])) {
             state.tables.add(BlockPos.of(packed));
         }
         // Saved in ticks before the clocks counted real time; a tick was meant as 50 ms.
-        state.roundMillis = tag.contains("round_millis") ? tag.getLong("round_millis") : tag.getLong("round_ticks") * 50L;
-        state.buildMillis = tag.contains("build_millis") ? tag.getLong("build_millis") : tag.getLong("build_ticks") * 50L;
-        state.podOpened = tag.getBoolean("pod_opened");
+        state.roundMillis = tag.contains("round_millis") ? tag.getLongOr("round_millis", 0L) : tag.getLongOr("round_ticks", 0L) * 50L;
+        state.buildMillis = tag.contains("build_millis") ? tag.getLongOr("build_millis", 0L) : tag.getLongOr("build_ticks", 0L) * 50L;
+        state.podOpened = tag.getBooleanOr("pod_opened", false);
         if (tag.contains("registration")) {
-            state.registrationPoint = BlockPos.of(tag.getLong("registration"));
+            state.registrationPoint = BlockPos.of(tag.getLongOr("registration", 0L));
         }
-        ListTag decks = tag.getList("decks", Tag.TAG_COMPOUND);
+        ListTag decks = tag.getListOrEmpty("decks");
         for (int index = 0; index < decks.size(); index++) {
-            CompoundTag entry = decks.getCompound(index);
+            CompoundTag entry = decks.getCompoundOrEmpty(index);
             DeckComponent.CODEC.parse(NbtOps.INSTANCE, entry.get("deck")).result()
-                    .ifPresent(deck -> state.decks.put(entry.getUUID("player"), deck));
+                    .ifPresent(deck -> state.decks.put(SavedTags.uuid(entry, "player"), deck));
         }
-        ListTag pools = tag.getList("pools", Tag.TAG_COMPOUND);
+        ListTag pools = tag.getListOrEmpty("pools");
         for (int index = 0; index < pools.size(); index++) {
-            CompoundTag entry = pools.getCompound(index);
+            CompoundTag entry = pools.getCompoundOrEmpty(index);
             DraftedPool.CODEC.parse(NbtOps.INSTANCE, entry.get("pool")).result()
-                    .ifPresent(pool -> state.pools.put(entry.getUUID("player"), pool));
+                    .ifPresent(pool -> state.pools.put(SavedTags.uuid(entry, "player"), pool));
         }
-        for (String played : tag.getString("played").split(",")) {
+        for (String played : tag.getStringOr("played", "").split(",")) {
             if (!played.isBlank()) {
                 state.playedAtTable.add(played);
             }
         }
-        ListTag allocated = tag.getList("allocated", Tag.TAG_COMPOUND);
+        ListTag allocated = tag.getListOrEmpty("allocated");
         for (int index = 0; index < allocated.size(); index++) {
-            CompoundTag entry = allocated.getCompound(index);
+            CompoundTag entry = allocated.getCompoundOrEmpty(index);
             dev.gathering.item.CardComponent.CODEC.listOf().parse(NbtOps.INSTANCE, entry.get("cards")).result()
-                    .ifPresent(cards -> state.allocated.put(entry.getUUID("player"), java.util.List.copyOf(cards)));
+                    .ifPresent(cards -> state.allocated.put(SavedTags.uuid(entry, "player"), java.util.List.copyOf(cards)));
         }
-        ListTag log = tag.getList("log", Tag.TAG_COMPOUND);
+        ListTag log = tag.getListOrEmpty("log");
         for (int index = 0; index < log.size() && index < EventState.MOST_LOG_LINES; index++) {
-            CompoundTag entry = log.getCompound(index);
-            state.log.add(new EventState.LogLine(entry.getLong("at"), entry.hasUUID("actor") ? entry.getUUID("actor") : null,
-                    entry.getString("action"), entry.getString("detail")));
+            CompoundTag entry = log.getCompoundOrEmpty(index);
+            state.log.add(new EventState.LogLine(entry.getLongOr("at", 0L), SavedTags.hasUuid(entry, "actor") ? SavedTags.uuid(entry, "actor") : null,
+                    entry.getStringOr("action", ""), entry.getStringOr("detail", "")));
         }
         var registries = registries().orElse(null);
         if (registries != null) {
-            ListTag prizes = tag.getList("prizes", Tag.TAG_COMPOUND);
+            ListTag prizes = tag.getListOrEmpty("prizes");
             for (int index = 0; index < prizes.size(); index++) {
-                CompoundTag entry = prizes.getCompound(index);
-                int place = entry.getInt("place");
-                net.minecraft.world.item.ItemStack.parse(registries, entry.getCompound("stack"))
+                CompoundTag entry = prizes.getCompoundOrEmpty(index);
+                int place = entry.getIntOr("place", 0);
+                SavedTags.readStack(registries, entry.getCompoundOrEmpty("stack"))
                         .ifPresent(stack -> state.prizes.add(new EventPrizes.Prize(place, stack)));
             }
-            ListTag waiting = tag.getList("waiting", Tag.TAG_COMPOUND);
+            ListTag waiting = tag.getListOrEmpty("waiting");
             for (int index = 0; index < waiting.size(); index++) {
-                CompoundTag entry = waiting.getCompound(index);
-                UUID player = entry.getUUID("player");
-                net.minecraft.world.item.ItemStack.parse(registries, entry.getCompound("stack"))
+                CompoundTag entry = waiting.getCompoundOrEmpty(index);
+                UUID player = SavedTags.uuid(entry, "player");
+                SavedTags.readStack(registries, entry.getCompoundOrEmpty("stack"))
                         .ifPresent(stack -> state.waitingPrizes.computeIfAbsent(player, ignored -> new java.util.ArrayList<>()).add(stack));
             }
         }

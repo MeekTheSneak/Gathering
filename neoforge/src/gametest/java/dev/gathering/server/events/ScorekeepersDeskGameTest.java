@@ -1,15 +1,16 @@
 package dev.gathering.server.events;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.ScorekeepersDeskBlockEntity;
 import dev.gathering.core.tournament.EventSettings;
 import dev.gathering.core.tournament.Tournament;
 import dev.gathering.item.GatheringContent;
+import dev.gathering.server.SavedTags;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.Fixtures;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,16 +19,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The Scorekeeper's Desk: a host using it makes it their tournament's desk and the place signing up
  * happens; anybody else using it leaves it alone; another host using it twice takes it over; breaking
  * it lets signing up go anywhere again. Each through the player's own use of a block, hand and all.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ScorekeepersDeskGameTest {
 
     private static final BlockPos DESK = new BlockPos(1, 2, 1);
@@ -48,9 +45,9 @@ public final class ScorekeepersDeskGameTest {
         ServerPlayer other = helper.makeMockServerPlayerInLevel();
         EventState elsewhere = hostedBy(helper, other, "Elsewhere", List.of(taken));
         ServerPlayer host = helper.makeMockServerPlayerInLevel();
-        host.moveTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
+        host.snapTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
         ServerPlayer second = helper.makeMockServerPlayerInLevel();
-        second.moveTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
+        second.snapTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
         EventState[] hosted = new EventState[2];
         try {
             EventViews.create(host, new dev.gathering.network.CreateEventPayload(desk, "Friday Night",
@@ -187,7 +184,7 @@ public final class ScorekeepersDeskGameTest {
         // Signing up moved to another spot: this desk no longer says it happens here - and says so
         // in what it sends a client arriving now, not only after its next tick.
         state.registrationPoint = desk.offset(12, 0, 0);
-        String sentPhase = entity.getUpdateTag(helper.getLevel().registryAccess()).getCompound("label").getString("phase");
+        String sentPhase = entity.getUpdateTag(helper.getLevel().registryAccess()).getCompoundOrEmpty("label").getStringOr("phase", "");
         if (!sentPhase.equals("signup_elsewhere")) {
             Events.removeForTesting(state);
             helper.fail("a desk signing up has moved away from sends the label " + sentPhase);
@@ -225,7 +222,7 @@ public final class ScorekeepersDeskGameTest {
         BlockPos comparator = desk.east();
         helper.getLevel().setBlock(comparator, net.minecraft.world.level.block.Blocks.COMPARATOR.defaultBlockState()
                 .setValue(net.minecraft.world.level.block.ComparatorBlock.FACING, Direction.WEST), 3);
-        if (helper.getLevel().getBlockState(desk).getAnalogOutputSignal(helper.getLevel(), desk) != 0) {
+        if (helper.getLevel().getBlockState(desk).getAnalogOutputSignal(helper.getLevel(), desk, net.minecraft.core.Direction.NORTH) != 0) {
             Events.removeForTesting(state);
             helper.fail("a desk signals before time has been called");
             return;
@@ -239,7 +236,7 @@ public final class ScorekeepersDeskGameTest {
                     helper.fail("the round's clock did not call time");
                     return;
                 }
-                int strength = helper.getLevel().getBlockState(desk).getAnalogOutputSignal(helper.getLevel(), desk);
+                int strength = helper.getLevel().getBlockState(desk).getAnalogOutputSignal(helper.getLevel(), desk, net.minecraft.core.Direction.NORTH);
                 int reading = helper.getLevel().getBlockEntity(comparator)
                         instanceof net.minecraft.world.level.block.entity.ComparatorBlockEntity read ? read.getOutputSignal() : -1;
                 if (strength != 15 || reading != 15) {
@@ -278,8 +275,8 @@ public final class ScorekeepersDeskGameTest {
         helper.getLevel().setBlock(desk, GatheringContent.SCOREKEEPERS_DESK.get().defaultBlockState()
                 .setValue(dev.gathering.block.ScorekeepersDeskBlock.FACING, Direction.SOUTH), 2);
         CompoundTag saved = new CompoundTag();
-        saved.putUUID("event", state.tournament.id());
-        deskOf(helper, desk).loadWithComponents(saved, helper.getLevel().registryAccess());
+        SavedTags.putUuid(saved, "event", state.tournament.id());
+        Fixtures.load(deskOf(helper, desk), saved, helper.getLevel().registryAccess());
         helper.runAfterDelay(30, () -> {
             Events.removeForTesting(state);
             int reading = helper.getLevel().getBlockEntity(comparator)
@@ -414,7 +411,7 @@ public final class ScorekeepersDeskGameTest {
     public static void aDeskIsShapedLikeWhatItLooksLike(GameTestHelper helper) {
         BlockPos desk = placeDesk(helper);
         var state = helper.getLevel().getBlockState(desk);
-        if (net.minecraft.world.level.block.Block.isShapeFullBlock(state.getOcclusionShape(helper.getLevel(), desk))
+        if (net.minecraft.world.level.block.Block.isShapeFullBlock(state.getOcclusionShape())
                 || net.minecraft.world.level.block.Block.isShapeFullBlock(state.getCollisionShape(helper.getLevel(), desk))
                 // It used to ask for useShapeForLightOcclusion, which only means anything to a block that
                 // occludes at all. The desk no longer does - that is what stops its neighbors' faces being
@@ -442,7 +439,7 @@ public final class ScorekeepersDeskGameTest {
             CompoundTag saved = deskOf(helper, desk).saveWithFullMetadata(helper.getLevel().registryAccess());
             BlockPos copy = desk.offset(4, 0, 0);
             helper.getLevel().setBlock(copy, GatheringContent.SCOREKEEPERS_DESK.get().defaultBlockState(), 3);
-            deskOf(helper, copy).loadWithComponents(saved, helper.getLevel().registryAccess());
+            Fixtures.load(deskOf(helper, copy), saved, helper.getLevel().registryAccess());
             if (!desk.equals(state.registrationPoint)) {
                 helper.fail("copying a desk moved signing up to " + state.registrationPoint);
                 return;
@@ -451,7 +448,7 @@ public final class ScorekeepersDeskGameTest {
             saved = deskOf(helper, desk).saveWithFullMetadata(helper.getLevel().registryAccess());
             BlockPos there = desk.offset(0, 0, 4);
             helper.getLevel().setBlock(there, GatheringContent.SCOREKEEPERS_DESK.get().defaultBlockState(), 3);
-            deskOf(helper, there).loadWithComponents(saved, helper.getLevel().registryAccess());
+            Fixtures.load(deskOf(helper, there), saved, helper.getLevel().registryAccess());
             helper.getLevel().removeBlock(desk, false);
             if (!there.equals(state.registrationPoint)) {
                 helper.fail("a desk carried elsewhere left signing up at " + state.registrationPoint);
@@ -478,7 +475,7 @@ public final class ScorekeepersDeskGameTest {
             helper.fail("a new desk came with a tournament");
             return;
         }
-        again.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(again, saved, helper.getLevel().registryAccess());
         if (!again.event().equals(java.util.Optional.of(id))) {
             helper.fail("the desk loaded " + again.event() + " rather than " + id);
             return;
@@ -503,7 +500,7 @@ public final class ScorekeepersDeskGameTest {
         if (helper.getLevel().getBlockEntity(desk) instanceof ScorekeepersDeskBlockEntity entity) {
             return entity;
         }
-        throw new net.minecraft.gametest.framework.GameTestAssertException("no desk at " + desk);
+        throw Fixtures.failed("no desk at " + desk);
     }
 
     private static boolean runs(GameTestHelper helper, BlockPos desk, EventState state) {

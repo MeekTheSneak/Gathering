@@ -34,7 +34,7 @@ public final class NeoForgePlatform implements Platform {
 
     @Override
     public boolean canReceive(net.minecraft.server.level.ServerPlayer player,
-            net.minecraft.resources.ResourceLocation payload) {
+            net.minecraft.resources.Identifier payload) {
         // NeoForge negotiates channels when the connection opens and throws rather than
         // dropping anything sent down one that was never agreed, so this is asked before
         // every send. See dev.gathering.network.Sending.

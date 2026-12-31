@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.DeckComponent;
 import dev.gathering.item.DeckItem;
@@ -11,13 +10,10 @@ import dev.gathering.server.DeckVault;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A deck made by putting two cards together in the creative menu keeps its cards.
@@ -38,8 +34,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * together from them, and that this is believed only from a player who could have conjured the cards
  * anyway.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DeckMadeInCreativeGameTest {
 
     private static final UUID BOLT = UUID.fromString("11111111-1111-4111-8111-111111111111");
@@ -345,7 +339,7 @@ public final class DeckMadeInCreativeGameTest {
         ItemStack arrived = made.copy();
         arrived.set(GatheringComponents.DECK.get(), asItCrossesTheWire(real));
         maker.getInventory().setItem(0, arrived);
-        arrived.getItem().inventoryTick(arrived, helper.getLevel(), maker, 0, false);
+        arrived.getItem().inventoryTick(arrived, helper.getLevel(), maker, null);
 
         DeckComponent now = DeckItem.deckOf(maker.getInventory().getItem(0)).orElse(null);
         if (now == null) {

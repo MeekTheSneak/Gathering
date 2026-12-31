@@ -7,7 +7,7 @@ import dev.gathering.network.EventActionPayload;
 import dev.gathering.network.EventListPayload;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -50,12 +50,12 @@ public final class EventListScreen extends Screen {
 
     public static void accept(EventListPayload payload) {
         Minecraft client = Minecraft.getInstance();
-        if (client.screen instanceof EventListScreen open) {
+        if (client.gui.screen() instanceof EventListScreen open) {
             open.events = payload.events();
             open.desk = payload.hostAt().orElse(null);
             open.refresh();
         } else if (payload.show()) {
-            client.setScreen(new EventListScreen(payload, client.screen));
+            client.gui.setScreen(new EventListScreen(payload, client.gui.screen()));
         }
     }
 
@@ -63,7 +63,7 @@ public final class EventListScreen extends Screen {
     @Override
     public void onClose() {
         if (openedFrom != null) {
-            this.minecraft.setScreen(openedFrom);
+            this.minecraft.gui.setScreen(openedFrom);
             return;
         }
         super.onClose();
@@ -110,7 +110,7 @@ public final class EventListScreen extends Screen {
         addRenderableWidget(focus.named("page:forward", forward));
         var host = GatheringButtons.of(panel.x() + MARGIN + (quarter + 4) * 2, bottom, quarter, 18,
                 Component.translatable("screen.gathering.events.host"),
-                () -> this.minecraft.setScreen(new EventCreateScreen(desk, this)));
+                () -> this.minecraft.gui.setScreen(new EventCreateScreen(desk, this)));
         host.active = desk != null;
         if (desk == null) {
             host.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
@@ -145,14 +145,14 @@ public final class EventListScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         GuiText.drawCentered(graphics, this.font, this.title, panel.x() + panel.width() / 2, panel.y() + 4,
                 panel.width() - MARGIN * 2, LABEL);
         if (events.isEmpty()) {
@@ -165,7 +165,7 @@ public final class EventListScreen extends Screen {
     }
 
     @Override
-    protected void renderBlurredBackground(float partialTick) {
+    protected void extractBlurredBackground(GuiGraphicsExtractor graphics) {
     }
 
     @Override

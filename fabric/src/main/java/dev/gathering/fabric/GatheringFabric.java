@@ -13,7 +13,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.loot.v3.LootTableEvents;
 import net.minecraft.world.level.storage.loot.LootPool;
-import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -78,7 +78,7 @@ public final class GatheringFabric implements ModInitializer {
             if (!mayModify(source)) {
                 return;
             }
-            String table = key.location().toString();
+            String table = key.identifier().toString();
             // Two reasons a table gets an entry, and only one of them was checked. A pack
             // source is a chest or the fishing table; an archive table is a boss, which is
             // not a pack source and never will be. Asking only about the first meant the
@@ -96,7 +96,7 @@ public final class GatheringFabric implements ModInitializer {
                 return;
             }
             tableBuilder.withPool(LootPool.lootPool()
-                    .setRolls(ConstantValue.exactly(1.0f))
+                    .setRolls(ContextIntProviders.exactly(1))
                     .add(dev.gathering.loot.PackLootEntry.forTable(
                             from.orElse(null), dev.gathering.core.sealed.LootRichness.of(table),
                             table)));
@@ -155,7 +155,7 @@ public final class GatheringFabric implements ModInitializer {
         // every card shop in the world is stocking the same thing at the same time.
         net.fabricmc.fabric.api.event.player.UseEntityCallback.EVENT.register(
                 (player, level, hand, entity, hit) -> {
-                    if (entity instanceof net.minecraft.world.entity.npc.Villager villager) {
+                    if (entity instanceof net.minecraft.world.entity.npc.villager.Villager villager) {
                         dev.gathering.village.Shopkeepers.refresh(villager);
                     }
                     return net.minecraft.world.InteractionResult.PASS;

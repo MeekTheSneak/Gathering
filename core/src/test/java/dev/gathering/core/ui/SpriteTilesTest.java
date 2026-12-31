@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 /**
  * How a GUI sprite is cut up, which is how many times the game is asked to draw it.
- * <p>The board's lag was this: 1.21.1 draws every tile of a nine-sliced sprite as its own draw
+ * <p>The board's lag was this: 1.21.1 drew every tile of a nine-sliced sprite as its own draw
  * call, and a seat's ring tiles every eight pixels. These pin down the cutting - a port of the
  * game's own, which has to produce the same pieces for the batched draw to be the same picture -
  * and say in numbers what one ring used to cost.
@@ -51,6 +51,19 @@ class SpriteTilesTest {
     void atItsOwnSizeItIsOnePiece() {
         assertThat(nineSlice(16, 4, 16, 16))
                 .containsExactly(new Cut(16, 16, 0, 0, 0, 0, 16, 16));
+    }
+
+    @Test
+    @DisplayName("the right-hand edge is as wide as the right-hand border")
+    void theRightEdgeIsItsOwnWidth() {
+        List<Cut> cuts = new ArrayList<>();
+        SpriteTiles.nineSlice(16, 16, 2, 4, 6, 4, 0, 0, 40, 20,
+                (tw, th, u, v, x, y, w, h) -> cuts.add(new Cut(tw, th, u, v, x, y, w, h)));
+
+        // From the right border's own first column, and stopping at the edge of the box.
+        assertThat(cuts).filteredOn(cut -> cut.x() >= 34).hasSize(4)
+                .allSatisfy(cut -> assertThat(cut.u()).isEqualTo(10))
+                .allSatisfy(cut -> assertThat(cut.width()).isEqualTo(6));
     }
 
     @Test

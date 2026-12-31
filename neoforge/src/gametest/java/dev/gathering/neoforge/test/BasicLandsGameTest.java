@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.DeckComponent;
@@ -9,10 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Basic lands going into a deck.
@@ -21,8 +17,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * is the arithmetic, which is the only part with any in it: the looking-up is the card
  * service's, and it is checked where the card service is.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class BasicLandsGameTest {
 
     private static final UUID FOREST = UUID.fromString("b7833c56-eb62-4c14-9db6-b9c1c92cb4ba");

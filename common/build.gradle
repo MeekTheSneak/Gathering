@@ -8,17 +8,14 @@
 // ---------------------------------------------------------------------------
 plugins {
     id 'java-library'
+    // So Loom can be told where this module's classes and assets are: see loom.mods in :fabric.
+    id 'net.fabricmc.fabric-loom-companion'
     id 'net.neoforged.moddev'
 }
 
 neoForge {
     // Vanilla mode: no loader, just Minecraft.
     neoFormVersion = project.neoform_version
-
-    parchment {
-        minecraftVersion = project.parchment_minecraft_version
-        mappingsVersion = project.parchment_mappings_version
-    }
 }
 
 // Shared assets live here, including the ones data generation produces, so both loaders

@@ -5,8 +5,9 @@ import dev.gathering.core.text.ManaSymbols;
 import java.util.List;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * Card text with its mana and tap symbols drawn as symbols.
@@ -19,8 +20,8 @@ import net.minecraft.resources.ResourceLocation;
 public final class ManaText {
 
     /** {@code assets/gathering/font/mana.json}, generated alongside the glyph textures. */
-    public static final ResourceLocation FONT =
-            ResourceLocation.fromNamespaceAndPath(Gathering.MOD_ID, "mana");
+    public static final Identifier FONT =
+            Identifier.fromNamespaceAndPath(Gathering.MOD_ID, "mana");
 
     /**
      * The ascent every glyph in this font declares, from {@code tools/mana_art.py}.
@@ -87,7 +88,7 @@ public final class ManaText {
         for (ManaSymbols.Segment segment : segments) {
             MutableComponent piece = Component.literal(segment.text());
             if (segment.symbols()) {
-                piece = piece.withStyle(style -> style.withFont(FONT));
+                piece = piece.withStyle(style -> style.withFont(new FontDescription.Resource(FONT)));
             }
             built.append(piece);
         }

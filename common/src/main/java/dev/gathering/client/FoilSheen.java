@@ -1,14 +1,7 @@
 package dev.gathering.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.gathering.core.ui.CardMesh;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.util.Mth;
 import org.joml.Matrix4f;
 
@@ -105,7 +98,7 @@ public final class FoilSheen {
     }
 
     /**
-     * Paints the shine onto a card's mesh.
+     * Paints the shine onto a card's mesh, into the element it is handed.
      * <p>{@code shineX} and {@code shineY} are where the light is, each from minus one to one,
      * and both of them matter. An earlier version took only the sideways turn, so a card
      * tipped up and down was a card whose foil did nothing - which is the one thing a person
@@ -114,7 +107,7 @@ public final class FoilSheen {
      * direction moves every part of the shine, by different amounts, the way light does.
      */
     static void paint(
-            Matrix4f matrix, CardLens lens, float shineX, float shineY, long grain,
+            GuiMesh shine, CardLens lens, float shineX, float shineY, long grain,
             int columns, int rows, float strength) {
         Light light = Light.from(shineX, shineY);
         float cosRake = light.cosRake();
@@ -126,33 +119,26 @@ public final class FoilSheen {
         float middle = light.middle();
         float crossMiddle = light.crossMiddle();
 
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        BufferBuilder buffer =
-                Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         float[] corner = new float[2];
         // The card's own surface, corners cut - the same points the picture is drawn from, so
         // the shine is made of the card and there is nowhere else it could be. See CardMesh.
         CardMesh.walk(lens.aspect(), columns, rows, SHINE_ARC,
                 (u1, v1, u2, v2, u3, v3, u4, v4) -> {
-                    lit(buffer, matrix, lens, corner, u1, v1, travel, crossTravel, middle,
+                    lit(shine, lens, corner, u1, v1, travel, crossTravel, middle,
                             crossMiddle, cosRake, sinRake, cosCross, sinCross, strength);
-                    lit(buffer, matrix, lens, corner, u2, v2, travel, crossTravel, middle,
+                    lit(shine, lens, corner, u2, v2, travel, crossTravel, middle,
                             crossMiddle, cosRake, sinRake, cosCross, sinCross, strength);
-                    lit(buffer, matrix, lens, corner, u3, v3, travel, crossTravel, middle,
+                    lit(shine, lens, corner, u3, v3, travel, crossTravel, middle,
                             crossMiddle, cosRake, sinRake, cosCross, sinCross, strength);
-                    lit(buffer, matrix, lens, corner, u4, v4, travel, crossTravel, middle,
+                    lit(shine, lens, corner, u4, v4, travel, crossTravel, middle,
                             crossMiddle, cosRake, sinRake, cosCross, sinCross, strength);
                 });
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-        grain(matrix, lens, middle, cosRake, sinRake, grain, strength);
-        RenderSystem.disableBlend();
+        grain(shine, lens, middle, cosRake, sinRake, grain, strength);
     }
 
     /** One point of the mesh, colored by both spectra laid over each other. */
     private static void lit(
-            BufferBuilder buffer, Matrix4f matrix, CardLens lens, float[] corner,
+            GuiMesh shine, CardLens lens, float[] corner,
             float u, float v, float travel, float crossTravel, float middle, float crossMiddle,
             float cosRake, float sinRake, float cosCross, float sinCross, float strength) {
         int color = fade(strength, colorAt(
@@ -160,7 +146,7 @@ public final class FoilSheen {
                 lens.alongRake(u, v, cosCross, sinCross),
                 travel, crossTravel, middle, crossMiddle));
         lens.at(u, v, corner);
-        buffer.addVertex(matrix, corner[0], corner[1], 0f).setColor(color);
+        shine.point(corner[0], corner[1], color);
     }
 
     /**
@@ -282,13 +268,10 @@ public final class FoilSheen {
      * everything else, so they travel with the card and cannot land off it.
      */
     private static void grain(
-            Matrix4f matrix, CardLens lens, float middle, float cosRake, float sinRake, long seed,
+            GuiMesh shine, CardLens lens, float middle, float cosRake, float sinRake, long seed,
             float strength) {
         java.util.Random scatter = scatterFor(seed);
-        BufferBuilder buffer =
-                Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         float[] corner = new float[2];
-        boolean any = false;
         for (int index = 0; index < GRAINS; index++) {
             float u = scatter.nextFloat();
             float v = scatter.nextFloat();
@@ -308,24 +291,18 @@ public final class FoilSheen {
             float rightU = Math.min(1f, u + halfU);
             float topV = Math.max(0f, v - halfV);
             float bottomV = Math.min(1f, v + halfV);
-            speck(buffer, matrix, lens, corner, leftU, topV, color);
-            speck(buffer, matrix, lens, corner, leftU, bottomV, color);
-            speck(buffer, matrix, lens, corner, rightU, bottomV, color);
-            speck(buffer, matrix, lens, corner, rightU, topV, color);
-            any = true;
-        }
-        if (any) {
-            BufferUploader.drawWithShader(buffer.buildOrThrow());
-        } else {
-            buffer.build();
+            speck(shine, lens, corner, leftU, topV, color);
+            speck(shine, lens, corner, leftU, bottomV, color);
+            speck(shine, lens, corner, rightU, bottomV, color);
+            speck(shine, lens, corner, rightU, topV, color);
         }
     }
 
     private static void speck(
-            BufferBuilder buffer, Matrix4f matrix, CardLens lens, float[] corner,
+            GuiMesh shine, CardLens lens, float[] corner,
             float u, float v, int color) {
         lens.at(u, v, corner);
-        buffer.addVertex(matrix, corner[0], corner[1], 0f).setColor(color);
+        shine.point(corner[0], corner[1], color);
     }
 
     /**

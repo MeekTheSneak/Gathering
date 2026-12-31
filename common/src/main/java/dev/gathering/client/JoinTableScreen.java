@@ -4,7 +4,7 @@ import dev.gathering.core.ui.Rect;
 import dev.gathering.network.JoinTableAnswerPayload;
 import dev.gathering.network.JoinTablePromptPayload;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -35,7 +35,7 @@ public final class JoinTableScreen extends Screen {
     }
 
     public static void accept(JoinTablePromptPayload prompt) {
-        Minecraft.getInstance().setScreen(new JoinTableScreen(prompt.table()));
+        Minecraft.getInstance().gui.setScreen(new JoinTableScreen(prompt.table()));
     }
 
     @Override
@@ -87,14 +87,14 @@ public final class JoinTableScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Prompts.panel(graphics, panel);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         GuiText.drawCentered(graphics, this.font, this.title, panel.x() + panel.width() / 2, panel.y() + MARGIN,
                 panel.width() - MARGIN * 2, TEXT);
         GuiText.drawWrappedCentered(graphics, this.font, Component.translatable("screen.gathering.join.note"),

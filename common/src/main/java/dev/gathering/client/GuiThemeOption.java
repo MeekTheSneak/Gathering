@@ -56,9 +56,8 @@ public final class GuiThemeOption {
     /** The row itself: every installed theme, cycled, saved as it is pressed. */
     private static AbstractWidget button() {
         List<GuiTheme> themes = GuiThemes.all();
-        return CycleButton.<GuiTheme>builder(GuiTheme::name)
+        return CycleButton.<GuiTheme>builder(GuiTheme::name, GuiThemes.active())
                 .withValues(themes)
-                .withInitialValue(GuiThemes.active())
                 .withTooltip(theme -> net.minecraft.client.gui.components.Tooltip.create(
                         Component.translatable("options.gathering.look.tip")))
                 .create(0, 0, WIDTH, HEIGHT,

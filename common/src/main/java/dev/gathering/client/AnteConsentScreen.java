@@ -3,7 +3,7 @@ package dev.gathering.client;
 import dev.gathering.network.AnteAnswerPayload;
 import dev.gathering.network.AnteConsentPayload;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
@@ -46,16 +46,16 @@ public final class AnteConsentScreen extends Screen {
     public static void accept(AnteConsentPayload asked) {
         Minecraft client = Minecraft.getInstance();
         if (asked.over()) {
-            if (client.screen instanceof AnteConsentScreen) {
-                client.setScreen(null);
+            if (client.gui.screen() instanceof AnteConsentScreen) {
+                client.gui.setScreen(null);
             }
             return;
         }
-        if (client.screen instanceof AnteConsentScreen already) {
+        if (client.gui.screen() instanceof AnteConsentScreen already) {
             already.update(asked);
             return;
         }
-        client.setScreen(new AnteConsentScreen(asked));
+        client.gui.setScreen(new AnteConsentScreen(asked));
     }
 
     private void update(AnteConsentPayload next) {
@@ -108,14 +108,14 @@ public final class AnteConsentScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panelLeft(), panelTop(), panelWidth(), panelHeight());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         int inner = panelWidth() - PADDING * 2;
         int center = panelLeft() + panelWidth() / 2;
         int line = panelTop() + PADDING;

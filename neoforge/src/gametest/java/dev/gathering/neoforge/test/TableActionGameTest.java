@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableSeats;
 import dev.gathering.block.TableSessions;
 import dev.gathering.core.game.GameSession;
@@ -15,11 +14,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What a client is allowed to say happened.
@@ -28,8 +23,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * legality, but "is that your name on it". Attribution is what makes the permissiveness safe:
  * any seated player may move any public card, and the log says who did.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TableActionGameTest {
 
     private static final UUID ALICE = new UUID(0L, 1L);
@@ -153,7 +146,7 @@ public final class TableActionGameTest {
     public static void everyCardSentUnderAtRandomGoesUnder(GameTestHelper helper) {
         BlockPos origin = place(helper, 1, 2, 1);
         net.minecraft.server.level.ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(origin.getCenter());
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         TableSeats.take(helper.getLevel(), origin, new TableCell(0, 0), Side.NORTH, player.getUUID());
         TableSessions.start(helper.getLevel(), origin, TableSessions.defaultRules());
         GameSession session = TableSessions.sessionAt(helper.getLevel(), origin).orElseThrow();
@@ -196,7 +189,7 @@ public final class TableActionGameTest {
     public static void aLibraryReadIntoTheHandIsNotTakenBackAlone(GameTestHelper helper) {
         BlockPos origin = place(helper, 1, 2, 1);
         net.minecraft.server.level.ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(origin.getCenter());
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         TableSeats.take(helper.getLevel(), origin, new TableCell(0, 0), Side.NORTH, player.getUUID());
         TableSeats.take(helper.getLevel(), origin, new TableCell(0, 0), Side.SOUTH, ACROSS);
         TableSessions.start(helper.getLevel(), origin, TableSessions.defaultRules());
@@ -242,7 +235,7 @@ public final class TableActionGameTest {
     public static void aTablesAnswerToAPressIsShownOnTheBoard(GameTestHelper helper) {
         BlockPos origin = place(helper, 1, 2, 1);
         net.minecraft.server.level.ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(origin.getCenter());
+        player.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         TableSeats.take(helper.getLevel(), origin, new TableCell(0, 0), Side.NORTH, player.getUUID());
         TableSeats.take(helper.getLevel(), origin, new TableCell(0, 0), Side.SOUTH, ACROSS);
         TableSessions.start(helper.getLevel(), origin, TableSessions.defaultRules());
@@ -312,7 +305,7 @@ public final class TableActionGameTest {
             }
             return bytes.toByteArray();
         } catch (IOException e) {
-            throw new GameTestAssertException("Could not encode a test move: " + e);
+            throw Fixtures.failed("Could not encode a test move: " + e);
         }
     }
 

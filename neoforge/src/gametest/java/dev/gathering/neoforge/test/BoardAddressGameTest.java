@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableClusters;
 import dev.gathering.block.TablePart;
@@ -25,12 +24,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Each player at a table is sent the board their own seat is entitled to.
@@ -38,8 +34,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * server asks them about the right seat for the right player: two players with seven cards each,
  * and a third standing by, and each of the three views checked for whose hand it can read.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class BoardAddressGameTest {
 
     private BoardAddressGameTest() {
@@ -71,7 +65,7 @@ public final class BoardAddressGameTest {
         for (ServerPlayer player : List.of(alice, bob)) {
             SeatId seat = player == alice ? aliceSeat : bobSeat;
             session.submit(new GameEvent.SeatTaken(seat,
-                    new PlayerRef(player.getUUID(), player.getGameProfile().getName())));
+                    new PlayerRef(player.getUUID(), player.getGameProfile().name())));
             List<CardIdentity> library = new ArrayList<>();
             for (int index = 0; index < 20; index++) {
                 library.add(CardIdentity.ofPrinting(new UUID(seat.index() + 1L, index), false));

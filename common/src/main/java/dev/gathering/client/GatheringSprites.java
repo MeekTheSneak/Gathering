@@ -1,12 +1,15 @@
 package dev.gathering.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.metadata.gui.GuiMetadataSection;
 import net.minecraft.client.resources.metadata.gui.GuiSpriteScaling;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.data.AtlasIds;
+import net.minecraft.resources.Identifier;
 
 /**
  * Every rectangle the mod draws, as art rather than as arithmetic.
@@ -21,7 +24,7 @@ import net.minecraft.resources.ResourceLocation;
  * and leave the other forty-nine alone - and so a theme can never be half-drawn on screen.
  * <p>Colors live in the PNGs, not here. The one exception is where a color is genuinely data
  * rather than decoration - the light a booster's rarity glows, the ring the pack's own color
- * draws - and those go through {@link #draw(GuiGraphics, Element, int, int, int, int, int)},
+ * draws - and those go through {@link #draw(GuiGraphicsExtractor, Element, int, int, int, int, int)},
  * which tints a neutral sprite. A theme still owns that element's shape and weight.
  * <p>Client thread only.
  */
@@ -347,9 +350,9 @@ public final class GatheringSprites {
      * than the draw call that follows. Nothing is allocated - every file name a theme could
      * name was worked out when the theme was read.
      */
-    public static ResourceLocation of(Element element) {
+    public static Identifier of(Element element) {
         GuiTheme theme = GuiThemes.active();
-        ResourceLocation wanted = theme.spriteOf(element);
+        Identifier wanted = theme.spriteOf(element);
         if (theme.id().equals(GuiThemes.DEFAULT)) {
             return wanted;
         }
@@ -360,7 +363,7 @@ public final class GatheringSprites {
         // Null rather than the missing sprite before the atlas has been stitched, which is
         // not a state a screen can draw in - but this is asked once per drawn rectangle and
         // an exception here would take the whole frame down rather than one panel with it.
-        TextureAtlasSprite drawn = client.getGuiSprites().getSprite(wanted);
+        TextureAtlasSprite drawn = atlas(client).getSprite(wanted);
         if (drawn == null
                 || drawn.contents().name().equals(MissingTextureAtlasSprite.getLocation())) {
             // Straight to the default theme. By name, this built the default's id as a string and
@@ -372,35 +375,45 @@ public final class GatheringSprites {
     }
 
     /** Draws one element into a box. */
-    public static void draw(GuiGraphics graphics, Element element, int x, int y, int width, int height) {
+    public static void draw(GuiGraphicsExtractor graphics, Element element, int x, int y, int width, int height) {
+        draw(graphics, element, x, y, width, height, 0xFFFFFFFF);
+    }
+
+    /**
+     * Draws one element into a box, in a color the game worked out rather than the artist.
+     * <p>For the few things whose color is information - the light a booster's rarity gives
+     * off, the ring in a product's own color. Everything else takes its color from its PNG,
+     * which is the point of this class.
+     *
+     * @param color 0xAARRGGBB
+     */
+    public static void draw(
+            GuiGraphicsExtractor graphics, Element element, int x, int y, int width, int height, int color) {
         if (width <= 0 || height <= 0) {
             return;
         }
-        ResourceLocation sprite = of(element);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
+        Identifier sprite = of(element);
         // Resolved once and passed along. Everything here wants the same stitched sprite, and
         // this runs for every rectangle on every frame of a screen that may have two hundred
         // of them.
         TextureAtlasSprite drawn = drawn(sprite);
         if (drawn == null) {
             // Before the atlas has one: the game's own path, which knows what to draw instead.
-            graphics.blitSprite(sprite, x, y, width, height);
+            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, width, height, color);
             return;
         }
         if (hasRoomForItsBorder(drawn, width, height)) {
-            // The same picture the game's blitSprite draws, in one draw call instead of one per
-            // tile. This was the flat board's lag, and it was not the cards: a seat's ring tiles
-            // every eight pixels, so a ring across a mat was four hundred draw calls and one across
-            // a zoomed-in mat several thousand. See OneCallSprites and SpriteTiles.
-            OneCallSprites.blit(graphics, drawn, x, y, width, height);
+            // The same picture the game's blitSprite draws, handed over as one piece of the screen
+            // rather than nine. The frames were the flat board's lag, and not the cards. See
+            // OneCallSprites and SpriteTiles.
+            OneCallSprites.blit(graphics, drawn, x, y, width, height, color);
             return;
         }
         if (element.whenCramped() == Element.WhenCramped.LEFT_OFF) {
             return;
         }
         noteCramped(element, width, height);
-        graphics.blit(x, y, 0, width, height, drawn);
+        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, drawn, x, y, width, height, color);
     }
 
     /**
@@ -546,18 +559,22 @@ public final class GatheringSprites {
      * panel sliced the wrong way.
      */
     private static GuiSpriteScaling.NineSlice sliced(TextureAtlasSprite drawn) {
-        Minecraft client = Minecraft.getInstance();
-        if (client == null || drawn == null) {
-            return null;
-        }
-        return client.getGuiSprites().getSpriteScaling(drawn)
-                instanceof GuiSpriteScaling.NineSlice nine ? nine : null;
+        return drawn != null && scalingOf(drawn) instanceof GuiSpriteScaling.NineSlice nine ? nine : null;
+    }
+
+    /** How whoever painted this sprite said it stretches, which is "whole" when they did not say. */
+    static GuiSpriteScaling scalingOf(TextureAtlasSprite drawn) {
+        return drawn.contents().getAdditionalMetadata(GuiMetadataSection.TYPE).orElse(GuiMetadataSection.DEFAULT).scaling();
     }
 
     /** The stitched sprite behind a name, or null before the atlas has one. */
-    private static TextureAtlasSprite drawn(ResourceLocation sprite) {
+    private static TextureAtlasSprite drawn(Identifier sprite) {
         Minecraft client = Minecraft.getInstance();
-        return client == null ? null : client.getGuiSprites().getSprite(sprite);
+        return client == null ? null : atlas(client).getSprite(sprite);
+    }
+
+    static TextureAtlas atlas(Minecraft client) {
+        return client.getAtlasManager().getAtlasOrThrow(AtlasIds.GUI);
     }
 
     /**
@@ -586,18 +603,18 @@ public final class GatheringSprites {
 
     private static boolean everyPixelSolid(TextureAtlasSprite drawn) {
         Minecraft client = Minecraft.getInstance();
-        ResourceLocation name = drawn.contents().name();
+        Identifier name = drawn.contents().name();
         if (client == null || name.equals(MissingTextureAtlasSprite.getLocation())) {
             // The game's own picture for a missing one, which is solid - but nothing anybody painted.
             return false;
         }
         // Where the stitched sprite came from: the atlas keeps only what it uploaded, so the file is read again.
-        ResourceLocation file = name.withPath(path -> "textures/gui/sprites/" + path + ".png");
+        Identifier file = name.withPath(path -> "textures/gui/sprites/" + path + ".png");
         try (java.io.InputStream in = client.getResourceManager().open(file);
                 com.mojang.blaze3d.platform.NativeImage picture = com.mojang.blaze3d.platform.NativeImage.read(in)) {
             for (int y = 0; y < picture.getHeight(); y++) {
                 for (int x = 0; x < picture.getWidth(); x++) {
-                    if (picture.getPixelRGBA(x, y) >>> 24 != 0xFF) {
+                    if (picture.getPixel(x, y) >>> 24 != 0xFF) {
                         return false;
                     }
                 }
@@ -607,30 +624,6 @@ public final class GatheringSprites {
             // A picture that cannot be read, or not in a form this can: drawn over a world, as it always was.
             return false;
         }
-    }
-
-    /**
-     * Draws one element into a box, in a color the game worked out rather than the artist.
-     * <p>For the few things whose color is information - the light a booster's rarity gives
-     * off, the ring in a product's own color. Everything else takes its color from its PNG,
-     * which is the point of this class.
-     *
-     * @param color 0xAARRGGBB
-     */
-    public static void draw(
-            GuiGraphics graphics, Element element, int x, int y, int width, int height, int color) {
-        if (width <= 0 || height <= 0) {
-            return;
-        }
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        graphics.setColor(
-                ((color >> 16) & 0xFF) / 255f,
-                ((color >> 8) & 0xFF) / 255f,
-                (color & 0xFF) / 255f,
-                ((color >>> 24) & 0xFF) / 255f);
-        draw(graphics, element, x, y, width, height);
-        graphics.setColor(1f, 1f, 1f, 1f);
     }
 
     /**
@@ -659,8 +652,8 @@ public final class GatheringSprites {
      * that are open while the game is paused - and a spinner that stops whenever the world
      * does says the fetch has stopped too.
      */
-    public static void spinner(GuiGraphics graphics, int x, int y, int width, int height) {
-        int frame = (int) (net.minecraft.Util.getMillis() % SPINNER_TURN_MILLIS
+    public static void spinner(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
+        int frame = (int) (net.minecraft.util.Util.getMillis() % SPINNER_TURN_MILLIS
                 * SPINNER_FRAMES.length / SPINNER_TURN_MILLIS);
         draw(graphics, SPINNER_FRAMES[frame],
                 x + (width - SPINNER) / 2, y + (height - SPINNER) / 2, SPINNER, SPINNER);
@@ -692,7 +685,7 @@ public final class GatheringSprites {
      * <p>Built out of four sprites rather than drawn from one, so a match of any length gets
      * a box that really is that many cells wide.
      */
-    public static void pips(GuiGraphics graphics, int x, int y, int filled, int total) {
+    public static void pips(GuiGraphicsExtractor graphics, int x, int y, int filled, int total) {
         draw(graphics, Element.PIP_LEFT, x, y, PIP_LEFT_WIDE, PIP_HIGH);
         int at = x + PIP_LEFT_WIDE;
         for (int index = 0; index < total; index++) {
@@ -704,34 +697,39 @@ public final class GatheringSprites {
     }
 
     /** One of the four arrows, at its own size, in the middle of the given box. */
-    public static void arrow(GuiGraphics graphics, Element which, int x, int y, int width, int height) {
+    public static void arrow(GuiGraphicsExtractor graphics, Element which, int x, int y, int width, int height) {
+        arrow(graphics, which, x, y, width, height, 0xFFFFFFFF);
+    }
+
+    /** The same, tinted: an arrow on a button that will not do anything is a dimmer one. */
+    static void arrow(GuiGraphicsExtractor graphics, Element which, int x, int y, int width, int height, int color) {
         boolean upright = which == Element.ARROW_LEFT || which == Element.ARROW_RIGHT;
         int wide = upright ? ARROW_ACROSS : ARROW_ALONG;
         int tall = upright ? ARROW_ALONG : ARROW_ACROSS;
-        draw(graphics, which, x + (width - wide) / 2, y + (height - tall) / 2, wide, tall);
+        draw(graphics, which, x + (width - wide) / 2, y + (height - tall) / 2, wide, tall, color);
     }
 
-    public static void panel(GuiGraphics graphics, int x, int y, int width, int height) {
+    public static void panel(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
         draw(graphics, Element.PANEL, x, y, width, height);
     }
 
-    public static void inset(GuiGraphics graphics, int x, int y, int width, int height) {
+    public static void inset(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
         draw(graphics, Element.PANEL_INSET, x, y, width, height);
     }
 
-    public static void highlight(GuiGraphics graphics, int x, int y, int width, int height) {
+    public static void highlight(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
         draw(graphics, Element.ROW_HIGHLIGHT, x, y, width, height);
     }
 
-    public static void deckPanel(GuiGraphics graphics, int x, int y, int width, int height) {
+    public static void deckPanel(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
         draw(graphics, Element.DECK_PANEL, x, y, width, height);
     }
 
-    public static void scrollTrack(GuiGraphics graphics, int x, int y, int width, int height) {
+    public static void scrollTrack(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
         draw(graphics, Element.SCROLL_TRACK, x, y, width, height);
     }
 
-    public static void scrollThumb(GuiGraphics graphics, int x, int y, int width, int height) {
+    public static void scrollThumb(GuiGraphicsExtractor graphics, int x, int y, int width, int height) {
         draw(graphics, Element.SCROLL_THUMB, x, y, width, height);
     }
 }

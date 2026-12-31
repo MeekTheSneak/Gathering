@@ -138,7 +138,7 @@ public final class CardArtPush {
      */
     private static Set<UUID> alreadySentTo(ServerPlayer player) {
         ALREADY_SENT.keySet().removeIf(
-                who -> player.server.getPlayerList().getPlayer(who) == null);
+                who -> player.level().getServer().getPlayerList().getPlayer(who) == null);
         Set<UUID> sent = ALREADY_SENT.computeIfAbsent(
                 player.getUUID(), ignored -> ConcurrentHashMap.newKeySet());
         if (sent.size() > MOST_WORTH_REMEMBERING) {

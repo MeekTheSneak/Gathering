@@ -40,7 +40,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:jungle_collection"
+        "recipes": "gathering:jungle_collection"
       }
     }
   },

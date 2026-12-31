@@ -74,7 +74,7 @@ public final class EventBoard {
         if (!(level.getBlockEntity(desk) instanceof dev.gathering.block.ScorekeepersDeskBlockEntity entity)) {
             return Optional.empty();
         }
-        String dimension = level.dimension().location().toString();
+        String dimension = level.dimension().identifier().toString();
         return entity.event().flatMap(Events::get).filter(state -> dimension.equals(state.dimension))
                 .map(state -> boardOf(state, null));
     }
@@ -95,7 +95,7 @@ public final class EventBoard {
         if (!(level.getBlockEntity(desk) instanceof dev.gathering.block.ScorekeepersDeskBlockEntity entity)) {
             return Optional.empty();
         }
-        String dimension = level.dimension().location().toString();
+        String dimension = level.dimension().identifier().toString();
         return entity.event().flatMap(Events::get).filter(state -> dimension.equals(state.dimension)).map(state -> {
             Tournament tournament = state.tournament;
             String winner = tournament.phase() == Tournament.Phase.FINISHED && !tournament.finalPlaces().isEmpty()
@@ -114,7 +114,7 @@ public final class EventBoard {
         if (running.isPresent()) {
             return running;
         }
-        String dimension = level.dimension().location().toString();
+        String dimension = level.dimension().identifier().toString();
         EventState latest = null;
         for (EventState state : Events.all()) {
             if (state.tournament.phase() == Tournament.Phase.FINISHED && dimension.equals(state.dimension)

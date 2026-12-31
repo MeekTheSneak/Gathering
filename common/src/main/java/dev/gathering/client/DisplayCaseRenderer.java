@@ -1,13 +1,22 @@
 package dev.gathering.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import dev.gathering.block.DisplayCaseBlockEntity;
-import net.minecraft.client.renderer.MultiBufferSource;
+import dev.gathering.core.ui.DisplayCaseRow;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
+import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.core.Direction;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
-import org.joml.Quaternionf;
+import net.minecraft.world.phys.Vec3;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The card in a display case, standing up in the world.
@@ -18,7 +27,8 @@ import org.joml.Quaternionf;
  * an empty case, which is what an empty case looks like.
  * <p>Client-only.
  */
-public final class DisplayCaseRenderer implements BlockEntityRenderer<DisplayCaseBlockEntity> {
+public final class DisplayCaseRenderer
+        implements BlockEntityRenderer<DisplayCaseBlockEntity, DisplayCaseRenderer.Showing> {
 
     /** The middle of the block, and the height a card's own middle sits at. */
     private static final float MIDDLE = 0.5f;
@@ -35,31 +45,46 @@ public final class DisplayCaseRenderer implements BlockEntityRenderer<DisplayCas
     public DisplayCaseRenderer(BlockEntityRendererProvider.Context context) {
     }
 
+    /** The cards in the case as they look this frame, and which way the case faces. */
+    public static final class Showing extends BlockEntityRenderState {
+
+        private final List<CardFaceRenderer.Look> cards = new ArrayList<>();
+        private Direction facing = Direction.SOUTH;
+    }
+
     @Override
-    public void render(DisplayCaseBlockEntity display, float partialTick, PoseStack poseStack,
-            MultiBufferSource buffers, int packedLight, int packedOverlay) {
-        java.util.List<net.minecraft.world.item.ItemStack> showing = display.asStacks();
-        if (showing.isEmpty()) {
-            return;
+    public Showing createRenderState() {
+        return new Showing();
+    }
+
+    @Override
+    public void extractRenderState(DisplayCaseBlockEntity display, Showing showing, float partialTick, Vec3 camera,
+            ModelFeatureRenderer.@Nullable CrumblingOverlay breaking) {
+        BlockEntityRenderer.super.extractRenderState(display, showing, partialTick, camera, breaking);
+        showing.cards.clear();
+        for (ItemStack card : display.asStacks()) {
+            showing.cards.add(CardFaceRenderer.lookOf(card));
         }
-        Direction facing = display.getBlockState().hasProperty(HorizontalDirectionalBlock.FACING)
-                ? display.getBlockState().getValue(HorizontalDirectionalBlock.FACING)
-                : Direction.SOUTH;
-        for (int at = 0; at < showing.size(); at++) {
+        showing.facing = display.getBlockState().getValueOrElse(HorizontalDirectionalBlock.FACING, Direction.SOUTH);
+    }
+
+    @Override
+    public void submit(Showing showing, PoseStack poseStack, SubmitNodeCollector nodes, CameraRenderState camera) {
+        int howMany = showing.cards.size();
+        for (int at = 0; at < howMany; at++) {
             poseStack.pushPose();
             poseStack.translate(MIDDLE, STANDS_AT, MIDDLE);
             // The cards face the way the case does. A card drawn facing north in a case facing south is a
             // case a player has to walk round the back of to read.
-            poseStack.mulPose(new Quaternionf().rotateY((float) Math.toRadians(-facing.toYRot())));
+            poseStack.rotateDegrees(Axis.YP, -showing.facing.toYRot());
             // Spaced by DisplayCaseRow, which checks they fit inside the glass without touching.
-            poseStack.translate(dev.gathering.core.ui.DisplayCaseRow.offsetOf(at, showing.size()), 0f, 0f);
-            poseStack.mulPose(new Quaternionf().rotateX((float) Math.toRadians(LEANS)));
-            float tall = dev.gathering.core.ui.DisplayCaseRow.TALL;
-            poseStack.scale(tall, tall, tall);
+            poseStack.translate(DisplayCaseRow.offsetOf(at, howMany), 0f, 0f);
+            poseStack.rotateDegrees(Axis.XP, LEANS);
+            poseStack.scale(DisplayCaseRow.TALL, DisplayCaseRow.TALL, DisplayCaseRow.TALL);
             // The card renderer draws in a one-by-one space with its origin at a corner, and centers
             // itself within it; undo the centering it is about to do.
             poseStack.translate(-0.5f, -0.5f, -0.5f);
-            CardFaceRenderer.render(showing.get(at), poseStack, buffers, packedLight);
+            CardFaceRenderer.submit(showing.cards.get(at), poseStack, nodes, showing.lightCoords);
             poseStack.popPose();
         }
     }

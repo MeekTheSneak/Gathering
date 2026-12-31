@@ -28,7 +28,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:jungle_chair"
+        "recipes": "gathering:jungle_chair"
       }
     }
   },

@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.DeckColors;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.DeckComponent;
@@ -8,11 +7,8 @@ import dev.gathering.item.DeckItem;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The color a deck box is painted, and that it stays painted.
@@ -21,8 +17,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * the deck, and a box whose color never crosses the wire - the second of which would look
  * perfectly right in single player and be white on every server.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DeckBoxColorGameTest {
 
     private DeckBoxColorGameTest() {

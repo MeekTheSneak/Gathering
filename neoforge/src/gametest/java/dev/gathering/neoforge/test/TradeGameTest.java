@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
@@ -8,12 +7,9 @@ import dev.gathering.item.GatheringContent;
 import dev.gathering.network.TradeActionPayload;
 import dev.gathering.server.TradeSessions;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Trading, in a running world.
@@ -23,8 +19,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>Every test here counts the cards on both sides afterwards. A trade that went through and
  * a trade that fell over should both leave the same number of cards in the world.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TradeGameTest {
 
     /**
@@ -316,7 +310,7 @@ public final class TradeGameTest {
     /** Both of them in the same spot, because a trade is two people standing together. */
     private static ServerPlayer standing(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(helper.absoluteVec(new net.minecraft.core.BlockPos(1, 1, 1).getCenter()));
+        player.setPos(helper.absoluteVec(net.minecraft.world.phys.Vec3.atCenterOf(new net.minecraft.core.BlockPos(1, 1, 1))));
         return player;
     }
 
@@ -332,7 +326,7 @@ public final class TradeGameTest {
 
     private static int count(ServerPlayer player, UUID printing) {
         int found = 0;
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (stack.is(GatheringContent.CARD.get())
                     && CardItem.cardOf(stack)
                             .map(card -> card.scryfallId().map(printing::equals).orElse(false))

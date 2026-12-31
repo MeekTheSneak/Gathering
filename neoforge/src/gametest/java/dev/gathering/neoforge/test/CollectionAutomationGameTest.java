@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.item.CardComponent;
@@ -13,7 +12,6 @@ import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
@@ -21,8 +19,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.HopperBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.capabilities.Capabilities;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What a hopper, a pipe or a comparator makes of a collection block.
@@ -40,8 +36,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * every player will do by accident; both have to be a quiet no rather than a stack trace, and
  * these run the real hopper for long enough to prove it.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CollectionAutomationGameTest {
 
     private static final UUID SOL_RING = UUID.fromString("5805f64c-dd88-4e94-8f0a-a01dae67e3ba");
@@ -135,13 +129,13 @@ public final class CollectionAutomationGameTest {
         boxAt(helper, box).put(CardIdentity.ofPrinting(SOL_RING, false), 3);
 
         for (Direction side : Direction.values()) {
-            if (helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, box, side) != null) {
+            if (helper.getLevel().getCapability(Capabilities.Item.BLOCK, box, side) != null) {
                 helper.fail("a collection hands out an item handler on its " + side
                         + " side, so any pipe can take cards out of it");
                 return;
             }
         }
-        if (helper.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, box, null) != null) {
+        if (helper.getLevel().getCapability(Capabilities.Item.BLOCK, box, null) != null) {
             helper.fail("a collection hands out a sideless item handler, so any pipe can take"
                     + " cards out of it");
             return;
@@ -243,14 +237,14 @@ public final class CollectionAutomationGameTest {
             if (!stack.is(GatheringContent.COLLECTION_ITEM.get())) {
                 continue;
             }
-            net.minecraft.world.item.component.CustomData saved =
+            var saved =
                     stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
             if (saved == null) {
                 helper.fail("a collection broken by a machine dropped a block with nothing"
                         + " inside it - every card in it is gone");
                 return;
             }
-            if (saved.copyTag().getList("Cards", net.minecraft.nbt.Tag.TAG_COMPOUND).isEmpty()) {
+            if (saved.copyTagWithoutId().getListOrEmpty("Cards").isEmpty()) {
                 helper.fail("a collection broken by a machine dropped a block whose card list"
                         + " is empty");
                 return;

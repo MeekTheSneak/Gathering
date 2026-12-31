@@ -55,7 +55,7 @@ public final class ClientTableChat {
         heard(said.table(), said.who(), said.text());
         Minecraft client = Minecraft.getInstance();
         if (client.gui != null) {
-            client.gui.getChat().addMessage(
+            client.gui.hud.getChat().addClientSystemMessage(
                     Component.translatable("chat.gathering.table", said.who(), said.text()));
         }
     }

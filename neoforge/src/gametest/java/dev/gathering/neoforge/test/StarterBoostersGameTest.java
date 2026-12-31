@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.MagicColor;
 import dev.gathering.item.PackComponent;
 import dev.gathering.item.PackItem;
@@ -10,12 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Two boosters for finishing the guided first game, and only two, ever.
@@ -23,14 +19,12 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * matters is not that it works - it is that it cannot be made to work twice. Redoing the
  * tutorial is free and always will be; being paid for redoing it is not.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class StarterBoostersGameTest {
 
     /** How many sealed packs this player is carrying. */
     private static int packsCarriedBy(ServerPlayer player) {
         int found = 0;
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (stack.getItem() instanceof PackItem) {
                 found += stack.getCount();
             }
@@ -159,7 +153,7 @@ public final class StarterBoostersGameTest {
             StarterBoosters.forget(player.getUUID());
             StarterBoosters.give(player, List.of(MagicColor.WHITE, MagicColor.BLUE));
             java.util.Set<String> colors = new java.util.LinkedHashSet<>();
-            for (ItemStack stack : player.getInventory().items) {
+            for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
                 PackComponent pack = PackItem.packOf(stack).orElse(null);
                 if (pack != null) {
                     colors.add(pack.color());

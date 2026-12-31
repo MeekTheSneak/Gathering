@@ -11,7 +11,7 @@ import dev.gathering.network.EventActionPayload;
 import dev.gathering.network.EventViewPayload;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -72,7 +72,7 @@ public final class EventScreen extends Screen {
 
     private void hear(EventViewPayload told) {
         this.view = told;
-        this.toldAtMillis = net.minecraft.Util.getMillis();
+        this.toldAtMillis = net.minecraft.util.Util.getMillis();
     }
 
     /**
@@ -82,7 +82,7 @@ public final class EventScreen extends Screen {
      */
     private int secondsLeft() {
         return view.secondsLeft() < 0 ? -1
-                : (int) Math.max(0, view.secondsLeft() - (net.minecraft.Util.getMillis() - toldAtMillis) / 1000);
+                : (int) Math.max(0, view.secondsLeft() - (net.minecraft.util.Util.getMillis() - toldAtMillis) / 1000);
     }
 
     public static void accept(EventViewPayload payload) {
@@ -90,15 +90,15 @@ public final class EventScreen extends Screen {
         if (payload.youHost()) {
             EventCreateScreen.hostedOne();
         }
-        if (client.screen instanceof EventScreen open && open.view.id().equals(payload.id())) {
+        if (client.gui.screen() instanceof EventScreen open && open.view.id().equals(payload.id())) {
             open.hear(payload);
             open.refresh();
         } else if (payload.show()) {
             // One tournament's screen replaced by another's inherits where the first came from rather
             // than stacking behind it: two of these on top of each other is two presses of Done to
             // leave, and the one underneath is showing a tournament nobody asked about any more.
-            Screen from = client.screen instanceof EventScreen was ? was.openedFrom : client.screen;
-            client.setScreen(new EventScreen(payload, from));
+            Screen from = client.gui.screen() instanceof EventScreen was ? was.openedFrom : client.gui.screen();
+            client.gui.setScreen(new EventScreen(payload, from));
         }
     }
 
@@ -106,7 +106,7 @@ public final class EventScreen extends Screen {
     @Override
     public void onClose() {
         if (openedFrom != null) {
-            this.minecraft.setScreen(openedFrom);
+            this.minecraft.gui.setScreen(openedFrom);
             return;
         }
         super.onClose();
@@ -466,7 +466,7 @@ public final class EventScreen extends Screen {
                 .map(dev.gathering.item.CardComponent::toIdentity).toList();
         java.util.List<dev.gathering.core.card.CardIdentity> commanders = deck.commanders().stream()
                 .map(dev.gathering.item.CardComponent::toIdentity).toList();
-        Minecraft.getInstance().setScreen(TableScreen.practicing(player.blockPosition(), cards, commanders));
+        Minecraft.getInstance().gui.setScreen(TableScreen.practicing(player.blockPosition(), cards, commanders));
     }
 
     // ------------------------------------------------------------------ standings and pairings
@@ -649,7 +649,7 @@ public final class EventScreen extends Screen {
                 new HostCell(labelWidth(prizeLabel) + (stepper + layout.gap()) * 2, (x, y, width) -> prizeStepper(x, y, width, stepper)),
                 // Calling an event off cannot be taken back, so it asks first - and says what it will do.
                 cell(HostActions.Action.CANCEL, "screen.gathering.event.cancel",
-                        () -> Minecraft.getInstance().setScreen(new ConfirmScreen(
+                        () -> Minecraft.getInstance().gui.setScreen(new ConfirmScreen(
                                 Component.translatable("confirm.gathering.call_off", view.name()),
                                 Component.translatable("confirm.gathering.call_off.detail"),
                                 Component.translatable("confirm.gathering.call_off.yes"),
@@ -775,15 +775,15 @@ public final class EventScreen extends Screen {
     // ------------------------------------------------------------------ drawing
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Rect panel = layout.panel();
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         Rect panel = layout.panel();
         int x = layout.left();
         int width = layout.bodyWidth();
@@ -826,7 +826,7 @@ public final class EventScreen extends Screen {
     };
 
     /** Writing over as many lines as it needs at the text size asked, stopping above the bottom row. */
-    private void paragraph(GuiGraphics graphics, Component text, int x, int y, int width, int color) {
+    private void paragraph(GuiGraphicsExtractor graphics, Component text, int x, int y, int width, int color) {
         int wrapAt = Math.max(1, Math.round(width / GuiText.askedScale()));
         for (FormattedCharSequence row : this.font.split(text, wrapAt)) {
             if (y + layout.line() > layout.bodyBottom()) {
@@ -854,7 +854,7 @@ public final class EventScreen extends Screen {
         return Component.translatable("screen.gathering.event.header", kind, view.format(), phase, view.players(), clock);
     }
 
-    private void renderOverview(GuiGraphics graphics, int x, int y, int width) {
+    private void renderOverview(GuiGraphicsExtractor graphics, int x, int y, int width) {
         int line = layout.line();
         EventViewPayload.Mine mine = view.mine();
         if (reporting) {
@@ -927,7 +927,7 @@ public final class EventScreen extends Screen {
      * <p>Laid out by position rather than by padding a string with spaces: this font is not
      * monospaced, so a name one letter wider pushed every number after it out of line.
      */
-    private void renderStandings(GuiGraphics graphics, int x, int y, int width) {
+    private void renderStandings(GuiGraphicsExtractor graphics, int x, int y, int width) {
         int[] rightEdges = standingsColumns(x, width);
         String[] heads = {"rank", "player", "points", "record", "omw", "gw", "ogw"};
         for (int column = 0; column < heads.length; column++) {
@@ -935,7 +935,7 @@ public final class EventScreen extends Screen {
         }
         y += layout.line();
         var me = Minecraft.getInstance().player;
-        String myName = me == null ? "" : me.getGameProfile().getName();
+        String myName = me == null ? "" : me.getGameProfile().name();
         int from = page * perPage();
         for (int index = from; index < Math.min(view.standings().size(), from + perPage()); index++) {
             EventViewPayload.Row row = view.standings().get(index);
@@ -972,7 +972,7 @@ public final class EventScreen extends Screen {
     }
 
     /** One cell: the name column left-aligned and cut to fit, every other column right-aligned. */
-    private void cell(GuiGraphics graphics, Component text, int column, int[] rightEdges, int x, int y, int color) {
+    private void cell(GuiGraphicsExtractor graphics, Component text, int column, int[] rightEdges, int x, int y, int color) {
         if (column == 1) {
             int left = rightEdges[0] + 6;
             GuiText.draw(graphics, this.font, text, left, y, Math.max(8, rightEdges[1] - left - 4), color);
@@ -989,7 +989,7 @@ public final class EventScreen extends Screen {
         return String.format(java.util.Locale.ROOT, "%.1f", tenths / 10.0);
     }
 
-    private void renderPairings(GuiGraphics graphics, int x, int y, int width) {
+    private void renderPairings(GuiGraphicsExtractor graphics, int x, int y, int width) {
         GuiText.draw(graphics, this.font, Component.translatable("screen.gathering.event.pairings_head"), x, y, width, DIM);
         y += layout.line();
         int settleRoom = view.youHost()
@@ -1022,7 +1022,7 @@ public final class EventScreen extends Screen {
     }
 
     @Override
-    protected void renderBlurredBackground(float partialTick) {
+    protected void extractBlurredBackground(GuiGraphicsExtractor graphics) {
     }
 
     @Override

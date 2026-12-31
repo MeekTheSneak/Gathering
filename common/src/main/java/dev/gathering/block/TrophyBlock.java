@@ -1,6 +1,5 @@
 package dev.gathering.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.gathering.item.TrophyComponent;
 import dev.gathering.item.TrophyItem;
 import net.minecraft.core.BlockPos;
@@ -37,19 +36,12 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public class TrophyBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
-    public static final MapCodec<TrophyBlock> CODEC = simpleCodec(TrophyBlock::new);
-
     /** The cup and its plinth, which is the shape the model draws and nothing wider. */
     private static final VoxelShape SHAPE = Block.box(3, 0, 4, 13, 13, 12);
 
     public TrophyBlock(Properties properties) {
         super(properties);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
-    }
-
-    @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
     }
 
     @Override
@@ -168,28 +160,12 @@ public class TrophyBlock extends HorizontalDirectionalBlock implements EntityBlo
      * somebody moving a shelf around is most likely to be.
      */
     @Override
-    public ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader level, BlockPos pos,
-            BlockState state) {
+    protected ItemStack getCloneItemStack(net.minecraft.world.level.LevelReader level, BlockPos pos,
+            BlockState state, boolean includeData) {
         return level.getBlockEntity(pos) instanceof TrophyBlockEntity trophy
                 && trophy.engraved().isEngraved()
                 ? TrophyItem.of(trophy.engraved())
-                : super.getCloneItemStack(level, pos, state);
-    }
-
-    /**
-     * What color to draw a placed trophy, for whichever loader is asking.
-     * <p>The same rule the item uses, reading the same engraving from the block entity instead of
-     * from the stack. A trophy with nothing behind it - the block in a creative preview, or a
-     * moment before its entity has arrived on the client - is the blank cup's color rather than
-     * white, because white through a gray texture is a cup made of nothing.
-     */
-    public static int tintOf(BlockState state, net.minecraft.world.level.BlockAndTintGetter level,
-            BlockPos pos, int layer) {
-        TrophyComponent won = level == null || pos == null ? null
-                : level.getBlockEntity(pos) instanceof TrophyBlockEntity trophy
-                        ? trophy.engraved()
-                        : null;
-        return (won == null ? TrophyComponent.BLANK.tint() : won.tint()) | 0xFF000000;
+                : super.getCloneItemStack(level, pos, state, includeData);
     }
 
     private static void say(Player player, Component line) {

@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.block.TablePart;
@@ -18,14 +17,11 @@ import dev.gathering.server.PracticeTable;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Taking apart a practice game left behind by the design that replaced it.
@@ -38,8 +34,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>These replace the fixtures that tested the old feature's own lifecycle. They keep the
  * thing worth keeping from them: that a deck a player owns is still there afterwards.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PracticeRetirementGameTest {
 
     /** A deck with nothing in it but blank stock, so no card service is ever asked anything. */
@@ -72,7 +66,7 @@ public final class PracticeRetirementGameTest {
     private static int copiesOf(GameTestHelper helper, ServerPlayer player, DeckComponent deck,
             BlockPos origin) {
         int found = 0;
-        for (ItemStack item : player.getInventory().items) {
+        for (ItemStack item : player.getInventory().getNonEquipmentItems()) {
             if (DeckItem.deckOf(item).map(deck::equals).orElse(false)) {
                 found += item.getCount();
             }

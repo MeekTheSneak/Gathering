@@ -1,5 +1,6 @@
 package dev.gathering.command;
 
+import net.minecraft.server.permissions.Permissions;
 import dev.gathering.network.Sending;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
@@ -53,7 +54,7 @@ public final class GatheringCommands {
                 // loot and the shop are how a player comes by it. Three things worth doing
                 // with a pack from a console, so they are named rather than guessed between.
                 .then(Commands.literal("pack")
-                        .requires(source -> source.hasPermission(2))
+                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                         .then(Commands.literal("open")
                                 .then(Commands.argument("set", StringArgumentType.word())
                                         .executes(context -> openPack(
@@ -85,7 +86,7 @@ public final class GatheringCommands {
                 // collecting is turned on, because "would this set be complete if I enabled
                 // it" is the question you ask before enabling it.
                 .then(Commands.literal("coverage")
-                        .requires(source -> source.hasPermission(2))
+                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                         // With no set: the whole server, which is the number the Archive Pack
                         // is built out of. "How many cards can nobody here ever get" is the
                         // question the auditor exists to answer, and it had no way to be
@@ -111,7 +112,7 @@ public final class GatheringCommands {
                                         context.getSource(),
                                         StringArgumentType.getString(context, "setting")))
                                 .then(Commands.argument("value", StringArgumentType.greedyString())
-                                        .requires(source -> source.hasPermission(2))
+                                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                                         .executes(context -> setSetting(
                                                 context.getSource(),
                                                 StringArgumentType.getString(context, "setting"),
@@ -122,10 +123,10 @@ public final class GatheringCommands {
                 .then(Commands.literal("rewards")
                         .executes(context -> listRewards(context.getSource()))
                         .then(Commands.literal("reload")
-                                .requires(source -> source.hasPermission(2))
+                                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                                 .executes(context -> reloadRewards(context.getSource()))))
                 .then(Commands.literal("grant")
-                        .requires(source -> source.hasPermission(2))
+                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                         .then(Commands.argument("reward", StringArgumentType.word())
                                 .suggests((context, builder) -> {
                                     for (String id : dev.gathering.service.Rewards.all().keySet()) {
@@ -148,7 +149,7 @@ public final class GatheringCommands {
                 .then(Commands.literal("profile")
                         .executes(context -> listProfiles(context.getSource()))
                         .then(Commands.literal("restore")
-                                .requires(source -> source.hasPermission(2))
+                                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                                 .executes(context -> restoreProfile(context.getSource())))
                         .then(Commands.argument("profile", StringArgumentType.word())
                                 .suggests((context, builder) -> {
@@ -162,7 +163,7 @@ public final class GatheringCommands {
                                         context.getSource(),
                                         StringArgumentType.getString(context, "profile")))
                                 .then(Commands.literal("apply")
-                                        .requires(source -> source.hasPermission(2))
+                                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                                         .executes(context -> applyProfile(
                                                 context.getSource(),
                                                 StringArgumentType.getString(context, "profile"))))))
@@ -173,7 +174,7 @@ public final class GatheringCommands {
                 .then(Commands.literal("loaners")
                         .executes(context -> listLoaners(context.getSource()))
                         .then(Commands.literal("reload")
-                                .requires(source -> source.hasPermission(2))
+                                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                                 .executes(context -> reloadLoaners(context.getSource()))))
                 // Watching a game back. A command rather than a block, because the game it is
                 // about is over and the table it was played on may well have been broken up
@@ -196,7 +197,7 @@ public final class GatheringCommands {
                         // How a crowded table reads is a question that used to cost forty
                         // clicks to ask.
                         .then(Commands.literal("fill")
-                                .requires(source -> source.hasPermission(2))
+                                .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                                 .executes(context -> fillTable(context.getSource(), 12))
                                 .then(Commands.argument("cards",
                                                 com.mojang.brigadier.arguments.IntegerArgumentType
@@ -243,7 +244,7 @@ public final class GatheringCommands {
         // an IOException's message is usually the absolute path on the server, which is
         // nothing a player standing in the world needs and something a host may not want read.
         java.util.List<String> problems = dev.gathering.service.Rewards.problems();
-        if (!problems.isEmpty() && source.hasPermission(2)) {
+        if (!problems.isEmpty() && source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
             for (String problem : problems) {
                 source.sendSuccess(() -> Component.literal("  ! " + problem), false);
             }
@@ -488,7 +489,7 @@ public final class GatheringCommands {
         if (seat == null) {
             // Operators keep the override, because clearing a stuck table is the reason a
             // server administrator would ever type this at a table they are not sitting at.
-            if (!source.hasPermission(2)) {
+            if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
                 source.sendFailure(net.minecraft.network.chat.Component.translatable(
                         "message.gathering.session_not_your_table"));
                 return 0;
@@ -502,13 +503,13 @@ public final class GatheringCommands {
         boolean potHeld = dev.gathering.block.TableSessions.anchorOf(player.level(), origin)
                 .flatMap(anchor -> dev.gathering.block.TableBlock.entityAt(player.level(), anchor))
                 .map(table -> !table.pot().isEmpty()).orElse(false);
-        if (potHeld && !source.hasPermission(2)) {
+        if (potHeld && !source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
             source.sendFailure(net.minecraft.network.chat.Component.translatable("message.gathering.ante_concede_instead"));
             return 0;
         }
 
         dev.gathering.block.TableSessions.Outcome outcome = dev.gathering.block.TableSessions.end(
-                player.level(), origin, seat, "ended by " + player.getGameProfile().getName());
+                player.level(), origin, seat, "ended by " + player.getGameProfile().name());
         source.sendSuccess(() -> net.minecraft.network.chat.Component.translatable(
                 outcome.messageKey()), true);
         return outcome == dev.gathering.block.TableSessions.Outcome.ENDED ? 1 : 0;
@@ -573,7 +574,7 @@ public final class GatheringCommands {
         // a way round anything. Said out loud instead of hidden behind requires(), because a
         // command that vanishes teaches nobody why.
         if (dev.gathering.service.ServerSettings.get().modes().collectionEnabled()
-                && !source.hasPermission(2)) {
+                && !source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
             source.sendFailure(Component.translatable("message.gathering.card_is_a_grant"));
             return 0;
         }
@@ -611,7 +612,7 @@ public final class GatheringCommands {
             return 0;
         }
         java.util.List<String> lines =
-                dev.gathering.server.TableReport.describe(player.serverLevel(), origin);
+                dev.gathering.server.TableReport.describe(player.level(), origin);
         for (String line : lines) {
             source.sendSuccess(() -> Component.literal(line), false);
         }
@@ -629,7 +630,7 @@ public final class GatheringCommands {
             return 0;
         }
         dev.gathering.server.TableReport.Filled filled =
-                dev.gathering.server.TableReport.fill(player.serverLevel(), origin, player, cards);
+                dev.gathering.server.TableReport.fill(player.level(), origin, player, cards);
         if (!filled.worked()) {
             source.sendFailure(Component.literal(filled.problem()));
             return 0;

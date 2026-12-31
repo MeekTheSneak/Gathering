@@ -23,8 +23,8 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -119,7 +119,7 @@ public final class AwayFromBoard {
         if (seat == null) {
             return;
         }
-        String name = player.getGameProfile().getName();
+        String name = player.getGameProfile().name();
         if (away().containsKey(key(level, table, player.getUUID()))) {
             // Already away - stood up, then left the server - and the clock already running.
             return;
@@ -202,7 +202,7 @@ public final class AwayFromBoard {
         if (table == null) {
             return;
         }
-        ServerLevel level = voter.serverLevel();
+        ServerLevel level = voter.level();
         Map.Entry<Key, Away> kept = entriesAt(level, table).stream()
                 .filter(entry -> entry.getValue().seat == payload.seat()).findFirst().orElse(null);
         if (kept == null || kept.getKey().player().equals(voter.getUUID())) {
@@ -223,7 +223,7 @@ public final class AwayFromBoard {
         Set<UUID> voters = voters(level, table, kept.getKey().player());
         long counted = away.votes.stream().filter(voters::contains).count();
         TableJoining.tellTheTable(level, table, Component.translatable("message.gathering.afb.vote",
-                voter.getGameProfile().getName(), away.name, counted, voters.size()));
+                voter.getGameProfile().name(), away.name, counted, voters.size()));
         if (counted >= voters.size()) {
             release(level, kept.getKey(), away, Component.translatable("message.gathering.afb.voted_free", away.name));
         } else {
@@ -244,7 +244,7 @@ public final class AwayFromBoard {
         for (Iterator<Map.Entry<Key, Away>> it = away().entrySet().iterator(); it.hasNext(); ) {
             Map.Entry<Key, Away> entry = it.next();
             ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION,
-                    ResourceLocation.parse(entry.getKey().dimension())));
+                    Identifier.parse(entry.getKey().dimension())));
             if (level == null) {
                 continue;
             }
@@ -265,7 +265,7 @@ public final class AwayFromBoard {
         }
         for (Map.Entry<Key, Away> entry : due) {
             ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION,
-                    ResourceLocation.parse(entry.getKey().dimension())));
+                    Identifier.parse(entry.getKey().dimension())));
             if (level != null && away().get(entry.getKey()) == entry.getValue()) {
                 release(level, entry.getKey(), entry.getValue(),
                         Component.translatable("message.gathering.afb.expired", entry.getValue().name));
@@ -415,7 +415,7 @@ public final class AwayFromBoard {
     }
 
     private static String dimension(Level level) {
-        return level.dimension().location().toString();
+        return level.dimension().identifier().toString();
     }
 
     private static long now(ServerLevel level) {
@@ -461,23 +461,23 @@ public final class AwayFromBoard {
             net.minecraft.nbt.CompoundTag tag = net.minecraft.nbt.NbtIo.readCompressed(file,
                     net.minecraft.nbt.NbtAccounter.unlimitedHeap());
             long now = clock.applyAsLong(server);
-            net.minecraft.nbt.ListTag seats = tag.getList("away", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            net.minecraft.nbt.ListTag seats = tag.getListOrEmpty("away");
             for (int index = 0; index < seats.size(); index++) {
-                net.minecraft.nbt.CompoundTag entry = seats.getCompound(index);
-                Away kept = new Away(entry.getInt("seat"), entry.getString("name"),
-                        now + Math.max(0, Math.min(KEPT_FOR_TICKS, entry.getLong("left"))));
-                net.minecraft.nbt.ListTag votes = entry.getList("votes", net.minecraft.nbt.Tag.TAG_INT_ARRAY);
+                net.minecraft.nbt.CompoundTag entry = seats.getCompoundOrEmpty(index);
+                Away kept = new Away(entry.getIntOr("seat", 0), entry.getStringOr("name", ""),
+                        now + Math.max(0, Math.min(KEPT_FOR_TICKS, entry.getLongOr("left", 0L))));
+                net.minecraft.nbt.ListTag votes = entry.getListOrEmpty("votes");
                 for (int vote = 0; vote < votes.size(); vote++) {
-                    kept.votes.add(net.minecraft.core.UUIDUtil.uuidFromIntArray(votes.getIntArray(vote)));
+                    kept.votes.add(SavedTags.uuid(votes.get(vote)));
                 }
-                AWAY.put(new Key(entry.getString("dimension"), BlockPos.of(entry.getLong("table")),
-                        entry.getUUID("player")), kept);
+                AWAY.put(new Key(entry.getStringOr("dimension", ""), BlockPos.of(entry.getLongOr("table", 0L)),
+                        SavedTags.uuid(entry, "player")), kept);
             }
-            net.minecraft.nbt.ListTag given = tag.getList("given_up", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            net.minecraft.nbt.ListTag given = tag.getListOrEmpty("given_up");
             for (int index = 0; index < given.size(); index++) {
-                net.minecraft.nbt.CompoundTag entry = given.getCompound(index);
-                GIVEN_UP.add(new GivenUp(entry.getString("dimension"), BlockPos.of(entry.getLong("table")),
-                        entry.getInt("seat"), entry.getUUID("owner")));
+                net.minecraft.nbt.CompoundTag entry = given.getCompoundOrEmpty(index);
+                GIVEN_UP.add(new GivenUp(entry.getStringOr("dimension", ""), BlockPos.of(entry.getLongOr("table", 0L)),
+                        entry.getIntOr("seat", 0), SavedTags.uuid(entry, "owner")));
             }
         } catch (java.io.IOException | RuntimeException unreadable) {
             LOGGER.error("The seats kept for players away from the board will not load: {}", unreadable.toString());
@@ -498,12 +498,12 @@ public final class AwayFromBoard {
             net.minecraft.nbt.CompoundTag entry = new net.minecraft.nbt.CompoundTag();
             entry.putString("dimension", key.dimension());
             entry.putLong("table", key.table().asLong());
-            entry.putUUID("player", key.player());
+            SavedTags.putUuid(entry, "player", key.player());
             entry.putInt("seat", kept.seat);
             entry.putString("name", kept.name);
             entry.putLong("left", Math.max(0, kept.until - now));
             net.minecraft.nbt.ListTag votes = new net.minecraft.nbt.ListTag();
-            kept.votes.forEach(vote -> votes.add(net.minecraft.nbt.NbtUtils.createUUID(vote)));
+            kept.votes.forEach(vote -> votes.add(SavedTags.uuidTag(vote)));
             entry.put("votes", votes);
             seats.add(entry);
         });
@@ -514,7 +514,7 @@ public final class AwayFromBoard {
             entry.putString("dimension", seat.dimension());
             entry.putLong("table", seat.table().asLong());
             entry.putInt("seat", seat.seat());
-            entry.putUUID("owner", seat.owner());
+            SavedTags.putUuid(entry, "owner", seat.owner());
             given.add(entry);
         });
         tag.put("given_up", given);

@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
@@ -240,7 +240,7 @@ public final class PodCreateScreen extends Screen {
         }
         if (chosen != null) {
             chosen.accept(settings);
-            this.minecraft.setScreen(parent);
+            this.minecraft.gui.setScreen(parent);
             return;
         }
         ClientNetworking.send(new CreatePodPayload(table, settings));
@@ -250,7 +250,7 @@ public final class PodCreateScreen extends Screen {
     @Override
     public void onClose() {
         if (parent != null) {
-            this.minecraft.setScreen(parent);
+            this.minecraft.gui.setScreen(parent);
             return;
         }
         super.onClose();
@@ -262,20 +262,20 @@ public final class PodCreateScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         // A sealed event has no picks to time or to take two at once: those buttons stay where
         // they are, so the screen does not jump, and gray out rather than take a press that
         // does nothing.
         for (var widget : draftOnly) {
             widget.active = kind != PodSettings.Kind.SEALED;
         }
-        super.render(graphics, mouseX, mouseY, partialTick);
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         GuiText.drawCentered(graphics, this.font, this.title,
                 panel.x() + panel.width() / 2, panel.y() + 4, panel.width() - MARGIN * 2, LABEL);
         for (int index = 0; index < headings.size(); index++) {
@@ -300,7 +300,7 @@ public final class PodCreateScreen extends Screen {
     }
 
     @Override
-    protected void renderBlurredBackground(float partialTick) {
+    protected void extractBlurredBackground(GuiGraphicsExtractor graphics) {
     }
 
     @Override

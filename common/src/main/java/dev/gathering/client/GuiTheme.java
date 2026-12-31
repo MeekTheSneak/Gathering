@@ -2,7 +2,7 @@ package dev.gathering.client;
 
 import dev.gathering.client.GatheringSprites.Element;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * One set of GUI art the mod can draw itself with.
@@ -12,7 +12,7 @@ import net.minecraft.resources.ResourceLocation;
  * file in a resource pack - see {@link GuiThemes} for where they are read from and
  * {@code docs/themes.md} for how to write one.
  * <p>Every element's file name is worked out once, here, rather than on each draw. Screens ask
- * for elements while drawing, tens of times a frame, and building a {@link ResourceLocation}
+ * for elements while drawing, tens of times a frame, and building a {@link Identifier}
  * per rectangle would be a string concatenation and an allocation for something that never
  * changes.
  * <p>Client-only.
@@ -22,21 +22,21 @@ public final class GuiTheme {
     /** Where a theme that says nothing about its art keeps it. */
     public static final String DEFAULT_FOLDER = "basic";
 
-    private final ResourceLocation id;
+    private final Identifier id;
     private final Component name;
-    private final ResourceLocation sprites;
+    private final Identifier sprites;
     private final int order;
 
     /** This theme's file for each element, made once. Indexed by {@link Element#ordinal()}. */
-    private final ResourceLocation[] byElement;
+    private final Identifier[] byElement;
 
-    public GuiTheme(ResourceLocation id, Component name, ResourceLocation sprites, int order) {
+    public GuiTheme(Identifier id, Component name, Identifier sprites, int order) {
         this.id = id;
         this.name = name;
         this.sprites = sprites;
         this.order = order;
         Element[] elements = Element.all();
-        this.byElement = new ResourceLocation[elements.length];
+        this.byElement = new Identifier[elements.length];
         for (Element element : elements) {
             this.byElement[element.ordinal()] =
                     sprites.withSuffix("/" + element.fileName());
@@ -44,7 +44,7 @@ public final class GuiTheme {
     }
 
     /** What names this theme: {@code gathering:basic}, or a pack's own. */
-    public ResourceLocation id() {
+    public Identifier id() {
         return id;
     }
 
@@ -54,7 +54,7 @@ public final class GuiTheme {
     }
 
     /** The folder its art lives in, as {@code namespace:folder} under {@code gui/sprites}. */
-    public ResourceLocation sprites() {
+    public Identifier sprites() {
         return sprites;
     }
 
@@ -64,7 +64,7 @@ public final class GuiTheme {
     }
 
     /** Where this theme's art for one element lives, whether or not anybody drew it. */
-    public ResourceLocation spriteOf(Element element) {
+    public Identifier spriteOf(Element element) {
         return byElement[element.ordinal()];
     }
 

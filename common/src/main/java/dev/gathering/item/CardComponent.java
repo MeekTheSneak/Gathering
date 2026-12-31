@@ -15,8 +15,7 @@ import net.minecraft.network.codec.StreamCodec;
  * <p>Nothing else. Name, oracle text, mana cost and art are derived data, fetched and cached
  * from Scryfall by whoever needs them. A card item is a pointer, which is what keeps a
  * hundred-card deck cheap to store, cheap to sync, and impossible to desync.
- * <p>On 1.21.1 this is a registered {@code DataComponentType} with a codec, not raw NBT -
- * {@code getOrCreateTag()} has not existed since 1.20.5.
+ * <p>A registered {@code DataComponentType} with a codec, not raw NBT.
  * <p>{@code flipped} is the one piece of per-card state that is not identity: which way up it
  * is sitting. A flipped double-faced card shows its other side; a flipped ordinary card shows
  * its back, which is your sleeve.

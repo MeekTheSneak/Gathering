@@ -1,19 +1,15 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.block.TablePart;
 import dev.gathering.item.GatheringContent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.DyeColor;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Dyeing the felt.
@@ -22,8 +18,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * the corner would pass every test and still do nothing for a player who right-clicked one of
  * the other three.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DyeTableGameTest {
 
     /** Dye goes on from whichever of the four blocks was clicked. */
@@ -84,7 +78,7 @@ public final class DyeTableGameTest {
 
         HolderLookup.Provider registries = helper.getLevel().registryAccess();
         CompoundTag sent = table.getUpdateTag(registries);
-        if (!sent.contains("felt") || !"orange".equals(sent.getString("felt"))) {
+        if (!sent.contains("felt") || !"orange".equals(sent.getStringOr("felt", ""))) {
             helper.fail("the update sent to clients does not carry the felt color");
             return;
         }
@@ -101,7 +95,7 @@ public final class DyeTableGameTest {
         HolderLookup.Provider registries = helper.getLevel().registryAccess();
         CompoundTag written = table.saveWithoutMetadata(registries);
         table.dye(DyeColor.WHITE);
-        table.loadWithComponents(written, registries);
+        Fixtures.load(table, written, registries);
 
         if (table.felt().orElse(null) != DyeColor.PURPLE) {
             helper.fail("a dyed table came back from disk as " + table.felt().orElse(null));

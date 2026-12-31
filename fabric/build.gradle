@@ -3,7 +3,7 @@
 // ---------------------------------------------------------------------------
 plugins {
     id 'java-library'
-    id 'fabric-loom'
+    id 'net.fabricmc.fabric-loom'
 }
 
 // A local, not rootProject.sharedModules used inline: inside a plugin's configuration
@@ -11,13 +11,12 @@ plugins {
 // as a missing property on an unrelated type.
 def sharedModules = rootProject.ext.sharedModules
 
-// Official Mojang mappings, matching :common and :neoforge, so one source of
-// names spans all three modules.
+// No mappings: Minecraft has shipped with its own names since 26.1, so one source of names
+// spans all three modules and nothing is remapped.
 dependencies {
     minecraft "com.mojang:minecraft:${minecraft_version}"
-    mappings loom.officialMojangMappings()
-    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    implementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
 
     sharedModules.each { compileOnly project(it) }
 }
@@ -54,17 +53,6 @@ loom {
 
 tasks.named('jar', Jar) {
     sharedModules.each { from project(it).sourceSets.main.output }
-}
-
-// Loom's remap writes into whatever jar is already at its output and keeps every entry it does not
-// overwrite, so a class deleted from the source stayed in each later jar built in the same tree:
-// FirstDraw.class, deleted in 46a7d8e, was still in the Fabric jar built from 1c39cc8. NeoForge's jar
-// is written new each time and had no such class. So each remap starts from no jar at all, and the
-// release jar check refuses a class that has no source.
-tasks.matching { it.name == 'remapJar' || it.name == 'remapSourcesJar' }.configureEach {
-    doFirst {
-        delete archiveFile.get().asFile
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -110,7 +98,7 @@ loom.mods {
 }
 
 // Dev runs need the shared classes and assets without dragging :common's own Minecraft
-// dependency into Loom's remapped runtime, so take the outputs rather than the projects.
+// dependency into Loom's runtime, so take the outputs rather than the projects.
 sharedModules.each {
     sourceSets.main.runtimeClasspath += project(it).sourceSets.main.output
 }
