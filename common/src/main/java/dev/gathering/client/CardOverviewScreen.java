@@ -108,6 +108,15 @@ public final class CardOverviewScreen extends ChildScreen {
         if (about != null && about.hasAnotherSide()) {
             buttons.add(button("screen.gathering.card_overview.turn_over", () -> flipped = !flipped));
         }
+        // Where somebody is already looking at the one card. The list could be added to from the missing
+        // cards of a set and from nowhere else, so a card nobody was missing from a set could not go on it.
+        card.scryfallId().ifPresent(printing -> buttons.add(button(ClientWants.wants(printing)
+                ? "screen.gathering.card_overview.not_wanted"
+                : "screen.gathering.card_overview.wanted", () -> {
+                    ClientWants.toggle(printing);
+                    GatheringButtons.clickSound();
+                    wantsChanged = true;
+                })));
         Button back = button("gui.back", this::onClose);
         // Left to right from the start of the bar, Back at the far end, each as wide as its word asks
         // and shared out where they do not all fit.
@@ -127,6 +136,19 @@ public final class CardOverviewScreen extends ChildScreen {
         back.setRectangle(Math.min(back.getWidth(), bar.width()), bar.height(), bar.right() - Math.min(back.getWidth(), bar.width()),
                 bar.y());
         addRenderableWidget(back);
+    }
+
+    /** Whether the button about the wants list has to say something else now. */
+    private boolean wantsChanged;
+
+    /** Rebuilt a tick later rather than inside the press, which is still going through these buttons. */
+    @Override
+    public void tick() {
+        super.tick();
+        if (wantsChanged) {
+            wantsChanged = false;
+            rebuildWidgets();
+        }
     }
 
     private Button button(String key, Runnable action) {

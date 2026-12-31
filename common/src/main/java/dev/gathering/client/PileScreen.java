@@ -239,14 +239,43 @@ public final class PileScreen extends ChildScreen {
         // At the bottom, centered, like the Done on every other screen in the mod. Beside the
         // title it was a second thing competing with the heading for the same line, and it
         // was the only screen here that put its way out at the top.
-        addRenderableWidget(GatheringButtons.of(
-                panel.x() + (panel.width() - DONE_WIDTH) / 2,
-                panel.bottom() - MARGIN - BUTTON_HEIGHT, DONE_WIDTH, BUTTON_HEIGHT,
+        //
+        // Two of them over your own library, because looking through it is nearly always followed by
+        // shuffling it, and that was closing this, finding the library and pressing a key. Done on its own
+        // is still there for a look that does not end in one.
+        boolean mayShuffle = searchedMyOwnLibrary();
+        int doneWidth = mayShuffle ? Math.min(DONE_WIDTH, (panel.width() - MARGIN * 2 - GAP) / 3) : DONE_WIDTH;
+        int shuffleWidth = mayShuffle
+                ? Math.min(SHUFFLE_WIDTH, panel.width() - MARGIN * 2 - GAP - doneWidth) : 0;
+        int left = panel.x() + (panel.width() - doneWidth - (mayShuffle ? GAP + shuffleWidth : 0)) / 2;
+        int top = panel.bottom() - MARGIN - BUTTON_HEIGHT;
+        if (mayShuffle) {
+            addRenderableWidget(GatheringButtons.of(left, top, shuffleWidth, BUTTON_HEIGHT,
+                    Component.translatable("screen.gathering.pile.done_and_shuffle"), this::closeAndShuffle));
+            left += shuffleWidth + GAP;
+        }
+        addRenderableWidget(GatheringButtons.of(left, top, doneWidth, BUTTON_HEIGHT,
                 Component.translatable("gui.done"),
                 decision == null ? this::onClose : this::decide));
     }
 
     private static final int DONE_WIDTH = 60;
+    private static final int SHUFFLE_WIDTH = 92;
+
+    /** Whether this is the whole of this player's own library, opened to look through. */
+    private boolean searchedMyOwnLibrary() {
+        return opensALibrary && decision == null && zone == Zone.LIBRARY && mySeat().filter(owner::equals).isPresent();
+    }
+
+    /** Shuts the library and then shuffles it, in that order, so nobody is shown the order it ends up in. */
+    private void closeAndShuffle() {
+        mySeat().ifPresent(me -> {
+            decided = true;
+            ClientTableActions.send(table, new GameEvent.LibraryClosed(me));
+            ClientTableActions.send(table, new GameEvent.LibraryShuffled(me, me));
+        });
+        onClose();
+    }
 
     /** How much of the window a pile being read may take: more than a decision, to show more of it. */
     private static final double MOST_OF_A_WINDOW_TO_READ = 0.86;

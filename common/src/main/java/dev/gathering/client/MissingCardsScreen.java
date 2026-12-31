@@ -3,7 +3,6 @@ package dev.gathering.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.card.CardIdentity;
-import dev.gathering.core.card.Rarity;
 import dev.gathering.core.collection.MissingCards;
 import dev.gathering.core.ui.ListScreenLayout;
 import dev.gathering.core.ui.Rect;
@@ -37,12 +36,6 @@ public final class MissingCardsScreen extends ChildScreen {
 
     private static final int TEXT = 0xFFE8E4DC;
     private static final int DIM = 0xFF9A9690;
-
-    /** A card's rarity, in the colors the game already prints rarities in. */
-    private static final int COMMON = 0xFFB8B8B8;
-    private static final int UNCOMMON = 0xFFB9C7D4;
-    private static final int RARE = 0xFFD9C07A;
-    private static final int MYTHIC = 0xFFD98C4A;
 
     private final MissingCards missing;
     private final int total;
@@ -180,22 +173,15 @@ public final class MissingCardsScreen extends ChildScreen {
         int marked = chasing ? WANTED_MARK : 0;
         if (chasing) {
             GatheringSprites.draw(graphics, Element.WANTED_MARK,
-                    row.x() + numberRoom, row.y() + 2, MARK_WIDTH, this.font.lineHeight - 2);
+                    row.x() + numberRoom, row.y() + 2, CardNameColors.MARK_WIDTH, this.font.lineHeight - 2);
         }
         GuiText.draw(graphics, this.font, Component.literal(card.name()),
                 row.x() + numberRoom + marked, row.y() + 1, row.width() - numberRoom - marked,
-                chasing ? WANTED_TEXT : colorOf(card.rarity()));
+                chasing ? CardNameColors.WANTED : CardNameColors.of(card.rarity()));
     }
 
-    /** How much room the mark beside a wanted card's name takes. */
-    private static final int MARK_WIDTH = 5;
-    private static final int WANTED_MARK = MARK_WIDTH + 3;
-
-    /**
-     * A card on the list is named in the color of the list rather than of its rarity: green, which no
-     * rarity is. It was a warm yellow, and the owner could not tell a wanted card from a rare one.
-     */
-    private static final int WANTED_TEXT = 0xFF7FD67A;
+    /** How much room the mark beside a wanted card's name takes, and the gap after it. */
+    private static final int WANTED_MARK = CardNameColors.MARK_WIDTH + 3;
 
     /**
      * Pressing a card puts it on the wants list, or takes it off.
@@ -213,15 +199,6 @@ public final class MissingCardsScreen extends ChildScreen {
             return true;
         }
         return super.mouseClicked(event, doubled);
-    }
-
-    private static int colorOf(Rarity rarity) {
-        return switch (rarity) {
-            case MYTHIC -> MYTHIC;
-            case RARE -> RARE;
-            case UNCOMMON -> UNCOMMON;
-            default -> COMMON;
-        };
     }
 
     /** The card under the cursor, as an item, which is what the inspect panel reads. */

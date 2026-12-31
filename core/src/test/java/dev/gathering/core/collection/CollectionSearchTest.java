@@ -157,6 +157,30 @@ class CollectionSearchTest {
     }
 
     @Test
+    @DisplayName("by mana value is cheapest first, and a card nobody has looked up yet is still last")
+    void byManaValue() {
+        List<CollectionSearch.Row> rows = List.of(
+                costing("Craw Wurm", 6), new CollectionSearch.Row(CardIdentity.ofPrinting(UUID.randomUUID(), false), 1, null),
+                costing("Forest", 0), costing("Grizzly Bears", 2), costing("Elvish Archers", 2));
+
+        assertThat(names(CollectionSearch.run(rows, CollectionSearch.Query.everything()
+                .orderedBy(CollectionSearch.Sort.MANA_VALUE, false))))
+                .containsExactly("Forest", "Elvish Archers", "Grizzly Bears", "Craw Wurm", "");
+        assertThat(names(CollectionSearch.run(rows, CollectionSearch.Query.everything()
+                .orderedBy(CollectionSearch.Sort.MANA_VALUE, true))))
+                .containsExactly("Craw Wurm", "Elvish Archers", "Grizzly Bears", "Forest", "");
+    }
+
+    private static CollectionSearch.Row costing(String name, double manaValue) {
+        UUID id = UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        CardMetadata about = new CardMetadata(
+                id, id, name, "", manaValue, "Creature", "", Set.of("G"), Set.of("G"), List.of(), "normal",
+                "lea", "Limited Edition Alpha", "1", Rarity.COMMON, false, true, true, false, false,
+                List.of("paper"), Map.of(), Map.of(), "");
+        return new CollectionSearch.Row(CardIdentity.ofPrinting(id, false), 1, about);
+    }
+
+    @Test
     @DisplayName("by set puts a set in its own order, two before ten")
     void bySetThenCollectorNumber() {
         CollectionSearch.Row ten =

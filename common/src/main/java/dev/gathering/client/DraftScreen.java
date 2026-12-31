@@ -198,11 +198,44 @@ public final class DraftScreen extends ChildScreen {
 
     /** The cards the grid is laying out: the pack on offer, or the pool already taken. */
     private List<CardIdentity> onShow() {
-        return showingPool ? view.myPool() : view.myPack().cards();
+        return showingPool ? pool : view.myPack().cards();
+    }
+
+    /**
+     * The pool as it is read: by color, then by what a card costs, then by name.
+     * <p>It came in the order it was picked, which is a diary and not a pool - thirty cards with the
+     * colors shuffled through each other, and the question being asked of them is how many of one color
+     * there are. Only the drawing is in this order; the pool itself is the server's.
+     */
+    private List<CardIdentity> pool = List.of();
+
+    private void sortThePool() {
+        List<CardIdentity> sorted = new ArrayList<>(view.myPool());
+        sorted.sort(java.util.Comparator
+                .comparingInt((CardIdentity card) -> summaryOf(card).map(DraftScreen::colorPlace).orElse(NOT_KNOWN))
+                .thenComparingDouble(card -> summaryOf(card).map(CardSummary::manaValue).orElse(0d))
+                .thenComparing(card -> summaryOf(card).map(CardSummary::name).orElse("")));
+        pool = List.copyOf(sorted);
+    }
+
+    /** Where a card nobody has looked up yet goes, which is after all the ones that have been. */
+    private static final int NOT_KNOWN = 100;
+
+    /** White, blue, black, red, green; then more than one; then none, with lands last of all. */
+    private static int colorPlace(CardSummary card) {
+        if (card.front().typeLine().contains("Land")) {
+            return 7;
+        }
+        return switch (card.colorIdentity().size()) {
+            case 0 -> 6;
+            case 1 -> Math.max(0, "WUBRG".indexOf(card.colorIdentity().iterator().next()));
+            default -> 5;
+        };
     }
 
     private void rebuild() {
         clearWidgets();
+        sortThePool();
         int cards = Math.max(1, onShow().size());
 
         // Sized to fit rather than wrapped at a fixed card size. A pack is a comparison -
@@ -448,6 +481,7 @@ public final class DraftScreen extends ChildScreen {
                     ClientCardCache.get().unnamed(card.scryfallId()),
                     where.x() + 3, where.y() + 3, where.width() - 6, where.height() - 6, LABEL);
         }
+        CardNameColors.mark(graphics, CardComponent.of(card), where.x(), where.y());
         if (taken) {
             GatheringSprites.draw(graphics, Element.CHOSEN_FILL,
                     where.x(), where.y(), where.width(), where.height());

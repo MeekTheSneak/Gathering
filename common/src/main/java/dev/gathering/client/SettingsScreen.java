@@ -55,18 +55,19 @@ public final class SettingsScreen extends ChildScreen {
      * a row whose label belonged to the setting above it would be a settings screen that
      * changes the wrong thing.
      */
-    private record Row(String labelKey, java.util.function.Supplier<Component> says, Runnable step) {
+    private record Row(String labelKey, java.util.function.Supplier<Component> says,
+            java.util.function.IntConsumer step) {
     }
 
-    /** The next value along, wrapping at the end. The whole of what a press does. */
-    private static int next(List<Integer> values, int current) {
+    /** The next value along, or the one before it, wrapping at the ends. The whole of what a press does. */
+    private static int next(List<Integer> values, int current, int by) {
         int at = values.indexOf(current);
         if (at < 0) {
             // A value hand-edited into the file that is not one of the steps. Pressing moves
             // to the first step rather than refusing, so the row is never stuck.
             return values.getFirst();
         }
-        return values.get((at + 1) % values.size());
+        return values.get(Math.floorMod(at + by, values.size()));
     }
 
     private static Component percent(int value) {
@@ -83,43 +84,43 @@ public final class SettingsScreen extends ChildScreen {
         return List.of(
                 new Row("text_scale",
                         () -> percent(ClientSettings.textScale()),
-                        () -> ClientSettings.textScale(next(stepsFor("text_scale"), ClientSettings.textScale()))),
+                        by -> ClientSettings.textScale(next(stepsFor("text_scale"), ClientSettings.textScale(), by))),
                 new Row("control_scale",
                         () -> percent(ClientSettings.controlScale()),
-                        () -> ClientSettings.controlScale(
-                                next(stepsFor("control_scale"), ClientSettings.controlScale()))),
+                        by -> ClientSettings.controlScale(
+                                next(stepsFor("control_scale"), ClientSettings.controlScale(), by))),
                 new Row("reduced_motion",
                         () -> onOrOff(ClientSettings.reducedMotion()),
-                        () -> ClientSettings.reducedMotion(!ClientSettings.reducedMotion())),
+                        by -> ClientSettings.reducedMotion(!ClientSettings.reducedMotion())),
                 new Row("effect_intensity",
                         () -> percent(ClientSettings.effectIntensity()),
-                        () -> ClientSettings.effectIntensity(
-                                next(stepsFor("effect_intensity"), ClientSettings.effectIntensity()))),
+                        by -> ClientSettings.effectIntensity(
+                                next(stepsFor("effect_intensity"), ClientSettings.effectIntensity(), by))),
                 new Row("hold_to_inspect",
                         () -> onOrOff(ClientSettings.holdToInspect()),
-                        () -> ClientSettings.holdToInspect(!ClientSettings.holdToInspect())),
+                        by -> ClientSettings.holdToInspect(!ClientSettings.holdToInspect())),
                 new Row("table_sounds",
                         () -> onOrOff(ClientSettings.tableSounds()),
-                        () -> {
+                        by -> {
                             ClientSettings.tableSounds(!ClientSettings.tableSounds());
                             TableSounds.preview();
                         }),
                 new Row("sound_volume",
                         () -> percent(ClientSettings.tableSoundVolume()),
-                        () -> {
+                        by -> {
                             ClientSettings.tableSoundVolume(
-                                    next(stepsFor("sound_volume"), ClientSettings.tableSoundVolume()));
+                                    next(stepsFor("sound_volume"), ClientSettings.tableSoundVolume(), by));
                             // Heard at the moment it is set, or it is set twice.
                             TableSounds.preview();
                         }),
                 new Row("turn_notification",
                         () -> onOrOff(ClientSettings.turnNotification()),
-                        () -> ClientSettings.turnNotification(!ClientSettings.turnNotification())),
+                        by -> ClientSettings.turnNotification(!ClientSettings.turnNotification())),
                 new Row("waiting_after",
                         () -> Component.translatable("screen.gathering.settings.milliseconds",
                                 ClientSettings.waitingAfterMillis()),
-                        () -> ClientSettings.waitingAfterMillis(
-                                next(stepsFor("waiting_after"), ClientSettings.waitingAfterMillis()))));
+                        by -> ClientSettings.waitingAfterMillis(
+                                next(stepsFor("waiting_after"), ClientSettings.waitingAfterMillis(), by))));
     }
 
     @Override
@@ -131,11 +132,11 @@ public final class SettingsScreen extends ChildScreen {
         for (int index = 0; index < rows.size(); index++) {
             Row row = rows.get(index);
             Rect where = layout.row(index);
-            addRenderableWidget(focus.named("row:" + row.labelKey(), GatheringButtons.of(
+            net.minecraft.client.gui.components.Button pressed = GatheringButtons.of(
                     where.x(), where.y(), where.width(), where.height(),
                     labelFor(row),
                     () -> {
-                        row.step().run();
+                        row.step().accept(1);
                         // Rebuilt, because the control size is one of the things on this
                         // screen: turning it up has to move these very rows, or the setting
                         // would be the one thing it does not apply to. And rebuilt on the next
@@ -145,12 +146,38 @@ public final class SettingsScreen extends ChildScreen {
                         // or a scroll for the same reason. One tick is fifty milliseconds and
                         // nobody can see it.
                         rebuildWanted = true;
-                    })));
+                    });
+            // What it does in a sentence, because "Card effects: 50%" is a name and a number. The name says
+            // which setting this is to somebody who already knows what it is for.
+            pressed.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                    Component.translatable("screen.gathering.settings." + row.labelKey() + ".tip")));
+            addRenderableWidget(focus.named("row:" + row.labelKey(), pressed));
         }
 
         Rect out = layout.wayOut();
         addRenderableWidget(focus.named("done", GatheringButtons.of(out.x(), out.y(), out.width(), out.height(),
                 Component.translatable("gui.done"), this::onClose)));
+    }
+
+    /**
+     * A right-click goes back a step.
+     * <p>One press past the size somebody wanted was seven more presses to come round to it again, with the
+     * whole screen changing size at each.
+     */
+    @Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent event, boolean doubled) {
+        if (event.button() == com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT && layout != null) {
+            List<Row> rows = rows();
+            for (int index = 0; index < rows.size(); index++) {
+                if (layout.row(index).contains((int) event.x(), (int) event.y())) {
+                    rows.get(index).step().accept(-1);
+                    GatheringButtons.clickSound();
+                    rebuildWanted = true;
+                    return true;
+                }
+            }
+        }
+        return super.mouseClicked(event, doubled);
     }
 
     /** "Text size: 125%", as one line, so a narrator reads the setting and its value together. */

@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 class GuideLayoutTest {
 
     private static final int FONT_LINE = 9;
-    private static final int TOPICS = 7;
+    private static final int TOPICS = 9;
 
     @Test
     @DisplayName("everything inside the panel and the window, nothing on top of anything else")

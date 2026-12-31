@@ -233,6 +233,17 @@ class CardSearchTest {
     }
 
     @Test
+    @DisplayName("an equals sign means that set and no other")
+    void anEqualsSignIsTheWholeSet() {
+        // What picking a set off the progress screen types. "s:a" is every set with an a in its name.
+        assertThat(finds("s=lea", BOLT)).isTrue();
+        assertThat(finds("s=ori", HYDRA)).isTrue();
+        assertThat(finds("s:a", BOLT)).isTrue();
+        assertThat(finds("s=a", BOLT)).isFalse();
+        assertThat(finds("s=origins", HYDRA)).isFalse();
+    }
+
+    @Test
     @DisplayName("count asks how many copies are in the box")
     void countAsksTheCollection() {
         assertThat(CardSearch.matches(BOLT, 4, CardSearch.parse("count>=4"))).isTrue();

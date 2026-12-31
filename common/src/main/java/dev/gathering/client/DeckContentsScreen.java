@@ -138,6 +138,13 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
                     () -> this.minecraft.gui.setScreen(new DeckBuilderScreen(this, hand))));
         }
 
+        Rect copy = layout.copy();
+        this.addRenderableWidget(this.copyButton = GatheringButtons.of(
+                copy.x(), copy.y(), copy.width(), copy.height(),
+                Component.translatable("screen.gathering.deck.copy"), this::copyTheList));
+        this.copyButton.setTooltip(net.minecraft.client.gui.components.Tooltip.create(
+                Component.translatable("screen.gathering.deck.copy.tip")));
+
         // The title is the name, and the name is editable. A deck started by putting two
         // cards together has none and had no way to get one, which made starting a deck
         // something you could do and never finish. Borderless and in the title's own color,
@@ -154,6 +161,43 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
         this.nameField.setHint(Component.translatable("screen.gathering.deck.name_hint"));
         this.nameField.setValue(typed);
         this.addRenderableWidget(this.nameField);
+    }
+
+    private Button copyButton;
+
+    /**
+     * Puts the list on the clipboard, in the form deck sites and this mod's own importer read.
+     * <p>Not while a card in it has no name here yet. A list with a hole in it looks like a list, and whoever
+     * pasted it would find out at the other end that it was fifty-eight cards.
+     */
+    private void copyTheList() {
+        DeckComponent deck = deck().orElse(null);
+        if (deck == null) {
+            return;
+        }
+        var commanders = namesOf(deck.commanders());
+        var main = namesOf(deck.entries());
+        var side = namesOf(deck.sideboard());
+        boolean whole = commanders.isPresent() && main.isPresent() && side.isPresent();
+        if (whole) {
+            this.minecraft.keyboardHandler.setClipboard(dev.gathering.core.decklist.DecklistWriter.write(
+                    commanders.get(), main.get(), side.get()));
+        }
+        this.copyButton.setMessage(Component.translatable(whole
+                ? "screen.gathering.deck.copied" : "screen.gathering.deck.copy_wait"));
+    }
+
+    /** What these are called, one name a copy, or nothing where one of them is not known here yet. */
+    private static Optional<List<String>> namesOf(List<CardComponent> cards) {
+        List<String> names = new ArrayList<>();
+        for (CardComponent card : cards) {
+            String name = ClientCardCache.get().summary(card).map(about -> about.front().name()).orElse("");
+            if (name.isBlank()) {
+                return Optional.empty();
+            }
+            names.add(name);
+        }
+        return Optional.of(names);
     }
 
     /**

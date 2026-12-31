@@ -171,6 +171,31 @@ public class CardItem extends Item {
         return net.minecraft.world.InteractionResult.CONSUME;
     }
 
+    /**
+     * The lines somebody sorts a chest of cards by: what it costs, what it is, how big, how rare.
+     * <p>The name was all an item said, so telling a land from a creature in a chest meant holding the read
+     * key over each one. The rules text stays with that key, because it is a paragraph.
+     */
+    private static void sayWhatIsPrinted(
+            dev.gathering.network.CardSummary about, java.util.function.Consumer<Component> tooltip) {
+        var face = about.front();
+        String kind = face.manaCost().isEmpty() ? face.typeLine() : face.manaCost() + "  " + face.typeLine();
+        if (!kind.isBlank()) {
+            tooltip.accept(Component.literal(kind).withStyle(ChatFormatting.GRAY));
+        }
+        Optional<String> rarity = switch (about.rarity()) {
+            case COMMON -> Optional.of("common");
+            case UNCOMMON -> Optional.of("uncommon");
+            case RARE -> Optional.of("rare");
+            case MYTHIC -> Optional.of("mythic");
+            default -> Optional.empty();
+        };
+        rarity.map(word -> Component.translatable("screen.gathering.collection.rarity." + word))
+                .map(word -> face.strength().isEmpty() ? word
+                        : Component.literal(face.strength() + "  ").append(word))
+                .ifPresent(line -> tooltip.accept(line.withStyle(ChatFormatting.GRAY)));
+    }
+
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
             java.util.function.Consumer<Component> tooltip, TooltipFlag flag) {
@@ -178,6 +203,9 @@ public class CardItem extends Item {
             if (card.flipped()) {
                 tooltip.accept(Component.translatable("tooltip." + Gathering.MOD_ID + ".face_down")
                         .withStyle(ChatFormatting.DARK_GRAY));
+            } else {
+                // Not of one lying face down, where the name is as much as an item says.
+                CardNameLookup.Binding.current().printed(card).ifPresent(about -> sayWhatIsPrinted(about, tooltip));
             }
             if (card.foil()) {
                 tooltip.accept(Component.translatable("tooltip." + Gathering.MOD_ID + ".foil")

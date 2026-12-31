@@ -414,10 +414,7 @@ public final class PackOpeningScreen extends Screen {
             // And one somebody has been chasing, marked in the corner. This is the moment a
             // wants list is for: a pack is a handful of names, and the one you have been
             // after for a month looks like all the others until something says so.
-            if (card.scryfallId().filter(ClientWants::wants).isPresent()) {
-                GatheringSprites.draw(graphics, Element.WANTED_MARK,
-                        x + 2, y + 2, MARK_SIDE, MARK_SIDE);
-            }
+            CardNameColors.mark(graphics, card, x, y);
         }
         // The same stack while the cursor stays on the same card, rather than a new one every frame.
         if (over == null) {
@@ -436,7 +433,7 @@ public final class PackOpeningScreen extends Screen {
                         ? Component.translatable(
                                 "screen.gathering.pack_kept_wanted", revealed.size(), chased)
                         : Component.translatable("screen.gathering.pack_kept", revealed.size()),
-                width() / 2, gridTop + gridHeight + 6, chased > 0 ? WANTED : 0xFFBFC7D2);
+                width() / 2, gridTop + gridHeight + 6, chased > 0 ? CardNameColors.WANTED : 0xFFBFC7D2);
     }
 
     /** How much of its turn each card took last frame. For the harness; see {@link #leanOf}. */
@@ -454,17 +451,11 @@ public final class PackOpeningScreen extends Screen {
         return index >= 0 && index < leans.length ? leans[index] : 0f;
     }
 
-    /** How big the mark on a card somebody was chasing is, in the corner of it. */
-    private static final int MARK_SIDE = 5;
-
-    /** The color of the wants list, so the line under the pack matches the marks above it. */
-    private static final int WANTED = 0xFFFFD479;
-
     /** How many of these were on the wants list. */
     private int howManyWereWanted() {
         int chased = 0;
         for (CardComponent card : revealed) {
-            if (card.scryfallId().filter(ClientWants::wants).isPresent()) {
+            if (CardNameColors.isWanted(card)) {
                 chased++;
             }
         }

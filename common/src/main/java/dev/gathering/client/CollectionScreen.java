@@ -152,6 +152,8 @@ public final class CollectionScreen extends Screen {
     private int thumbHeldAt = -1;
     private int ticks;
     private int looksAgain;
+    /** When the search box last changed, or zero when what is in it has been asked for. */
+    private long typedAt;
 
     /** Whether the syntax card is up over the grid. Off by default: it is a reminder, not a page. */
     private boolean showingSyntax;
@@ -219,9 +221,9 @@ public final class CollectionScreen extends Screen {
         searchBox.setMaxLength(CollectionQuery.MOST_CHARACTERS);
         searchBox.setHint(Component.translatable("screen.gathering.collection.search_hint"));
         searchBox.setValue(query.text());
-        // Asked when the search is finished rather than while it is being typed: every
-        // keystroke would be a packet and a pass over the whole collection.
-        searchBox.setResponder(text -> { });
+        // Asked once the typing pauses rather than for every letter of it: every keystroke would be
+        // a packet and a pass over the whole collection.
+        searchBox.setResponder(text -> typedAt = System.currentTimeMillis());
         addRenderableWidget(searchBox);
 
         // The one thing that says the box takes more than a name. A search language nobody is
@@ -449,6 +451,7 @@ public final class CollectionScreen extends Screen {
 
     /** The same search box and buttons, asked from the top: something about the question has changed. */
     private void searchAgain() {
+        typedAt = 0;
         query = query.searchingFor(searchBox == null ? query.text() : searchBox.getValue());
         cards.restart();
         updateButtons();
@@ -471,6 +474,12 @@ public final class CollectionScreen extends Screen {
     public void tick() {
         super.tick();
         ticks++;
+        if (typedAt != 0 && System.currentTimeMillis() - typedAt >= DeckBuilderScreen.SETTLES_AFTER_MILLIS) {
+            typedAt = 0;
+            if (!searchBox.getValue().trim().equals(query.text())) {
+                searchAgain();
+            }
+        }
         // A card the server had never looked up comes without its name, and the server looks it up because it
         // was asked about. So the page is worth asking for again a moment later, a few times over: a card
         // nobody can name is not worth asking about for ever.
@@ -750,6 +759,7 @@ public final class CollectionScreen extends Screen {
             GatheringSprites.draw(graphics, Element.HOVER_RING,
                     cell.x() - 2, cell.y() - 2, cell.width() + 4, cell.height() + 4);
         }
+        CardNameColors.mark(graphics, row.card(), cell.x(), cell.y());
         if (row.card().foil()) {
             GuiText.drawFlushRight(graphics, this.font, Component.literal("\u2726"),
                     cell.right() - 3, cell.y() + 2, 1f, FOIL_MARK);
@@ -1007,12 +1017,15 @@ public final class CollectionScreen extends Screen {
      * <p>What pressing a row of the set-progress screen does. Straight to the first page
      * rather than wherever the last search was: the set being asked for is a different list,
      * and page nine of it is not where anybody wants to arrive.
+     * <p>Said in the search box, the way anybody could type it, so that it can be read and rubbed out.
+     * It was a filter of its own with nothing on the screen for it, and every search after it went on
+     * looking in that one set until the collection was closed and opened again.
      */
     public void showOnly(String setCode) {
-        query = new CollectionQuery(
-                "", setCode == null ? "" : setCode, "", "", null, query.sort());
+        String onlyThat = setCode == null || setCode.isBlank() ? "" : "s=" + setCode;
+        query = CollectionQuery.EVERYTHING.orderedBy(query.sort()).searchingFor(onlyThat);
         if (searchBox != null) {
-            searchBox.setValue("");
+            searchBox.setValue(onlyThat);
         }
         searchAgain();
     }

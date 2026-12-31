@@ -299,8 +299,10 @@ public final class TradeScreen extends Screen {
             // Trimmed to what is left after the count. A long name used to be drawn straight
             // through it, and the number - which is the thing being changed by clicking - was
             // the half that lost.
-            GuiText.draw(graphics, this.font, nameOf(row.card()), x, y + 3,
-                    width - countWidth - GAP - COUNT_INSET, row.up() > 0 ? TEXT : DIM);
+            // In the color of its rarity once it is up, and dim until then: which cards are on the table
+            // is the first thing this side says, and what they are worth is the second.
+            drawName(graphics, row.card(), x, y, width - countWidth - GAP - COUNT_INSET,
+                    row.up() > 0 ? CardNameColors.of(row.card()) : DIM);
             graphics.text(this.font, count, x + width - countWidth - COUNT_INSET, y + 3,
                     row.up() > 0 ? UP : DIM, false);
         }
@@ -329,13 +331,32 @@ public final class TradeScreen extends Screen {
                         x - 2, y, width + 2, ROW_HEIGHT);
                 hovered = CardItem.of(pile.card());
             }
-            GuiText.draw(graphics, this.font, nameOf(pile.card()), x, y + 3,
-                    width - countWidth - GAP - COUNT_INSET, TEXT);
+            drawName(graphics, pile.card(), x, y, width - countWidth - GAP - COUNT_INSET,
+                    CardNameColors.of(pile.card()));
             graphics.text(this.font, count, x + width - countWidth - COUNT_INSET, y + 3,
                     UP, false);
         }
         drawMore(graphics, x, top, width, view.theirs().size(), theirScroll);
         return hovered;
+    }
+
+    /** The mark a foil carries everywhere else it is written down, and the color of it. */
+    private static final Component FOIL = Component.literal(" \u2726");
+    private static final int FOIL_COLOR = 0xFFE8C86A;
+
+    /**
+     * One card's name, in the color of what it is, with a star after a foil one.
+     * <p>Everything somebody weighs a trade on. The names were all one gray, so whether four cards for one
+     * was a good trade was a question for each of the five in turn, with the read key held down.
+     */
+    private void drawName(GuiGraphicsExtractor graphics, CardComponent card, int x, int y, int room, int color) {
+        int star = card.foil() ? this.font.width(FOIL) : 0;
+        Component name = nameOf(card);
+        GuiText.draw(graphics, this.font, name, x, y + 3, room - star, color);
+        if (star > 0) {
+            int after = Math.min(room - star, Math.round(this.font.width(name) * GuiText.askedScale()));
+            graphics.text(this.font, FOIL, x + after, y + 3, FOIL_COLOR, false);
+        }
     }
 
     /** How far down each column is scrolled. */
@@ -406,10 +427,12 @@ public final class TradeScreen extends Screen {
                 && place >= 0 && place < rowsShown(mine.size()) && index < mine.size()) {
             Row row = mine.get(index);
             // Left puts one up, right takes one back down. The same two buttons the deck
-            // screen uses for moving a card between piles, because it is the same gesture.
+            // screen uses for moving a card between piles, because it is the same gesture. Shift does
+            // every copy at once, as it does in the deck builder.
+            int many = event.hasShiftDown() ? row.carried() : 1;
             int wanted = button == InputConstants.MOUSE_BUTTON_LEFT
-                    ? Math.min(row.carried(), row.up() + 1)
-                    : Math.max(0, row.up() - 1);
+                    ? Math.min(row.carried(), row.up() + many)
+                    : Math.max(0, row.up() - many);
             if (wanted != row.up()) {
                 GatheringButtons.clickSound();
                 ClientNetworking.send(TradeActionPayload.put(row.card(), wanted));

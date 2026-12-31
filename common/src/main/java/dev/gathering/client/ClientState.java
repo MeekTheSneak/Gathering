@@ -24,6 +24,7 @@ public final class ClientState {
         // Not something a server told us - it is what somebody typed into the create screen - but it
         // is keyed by a desk in the world we are leaving, so it goes with that world.
         EventDrafts.clear();
+        DeckBuildDrafts.clear();
         ClientCardCache.get().clear();
         ClientCardFlights.clear();
         ClientCardRequests.clear();

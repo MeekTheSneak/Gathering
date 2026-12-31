@@ -39,7 +39,7 @@ public final class GuideScreen extends ChildScreen {
 
     /** The topics, in the order they are listed. Each names its page file and its title. */
     public enum Topic {
-        TABLE, TURN, CARDS, VIEW, EVENTS, KEEPS, DECKS;
+        TABLE, TURN, CARDS, VIEW, DECKS, COLLECTING, TRADING, EVENTS, KEEPS;
 
         String id() {
             return name().toLowerCase(Locale.ROOT);

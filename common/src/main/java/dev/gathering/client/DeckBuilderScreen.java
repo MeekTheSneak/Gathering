@@ -157,13 +157,12 @@ public final class DeckBuilderScreen extends ChildScreen {
 
         List<Section> laidOut = new ArrayList<>();
         grouped.forEach((kind, rows) -> laidOut.add(new Section(
-                Component.translatable(kind.translationKey()), rows,
+                Component.translatable("deck.gathering.kind.counted",
+                        Component.translatable(kind.translationKey()),
+                        rows.stream().mapToInt(DeckBuild.Row::count).sum()), rows,
                 kind == CardKind.COMMANDER ? DeckBuild.Pile.COMMANDERS : DeckBuild.Pile.MAINBOARD)));
         List<DeckBuild.Row> aside = build.sideboardRows();
         if (!aside.isEmpty()) {
-            // Counted in its own heading, the way the deck screen counts its sections. The
-            // piles above it are named and not counted - a curve says how many creatures
-            // there are - but "how many are in the sideboard" is the question a format asks.
             laidOut.add(new Section(
                     Component.translatable("screen.gathering.deck.sideboard", build.sideboard().size()),
                     aside, DeckBuild.Pile.SIDEBOARD));
@@ -199,6 +198,9 @@ public final class DeckBuilderScreen extends ChildScreen {
         this.where = where;
         this.hand = null;
         this.label = label == null ? "" : label;
+        this.kept = DeckBuildDrafts.at(where);
+        this.build = kept.build();
+        this.sleeve = kept.sleeve();
     }
 
     /**
@@ -215,6 +217,7 @@ public final class DeckBuilderScreen extends ChildScreen {
         this.where = null;
         this.hand = hand;
         this.label = "";
+        this.kept = DeckBuildDrafts.Draft.BLANK;
     }
 
     /** Whether this is adding to a deck in hand rather than building one out of a box. */
@@ -257,7 +260,7 @@ public final class DeckBuilderScreen extends ChildScreen {
         // fits, with its rows nowhere near the words on them.
         this.menu = null;
         String searching = searchBox == null ? query.text() : searchBox.getValue();
-        String named = nameBox == null ? "" : nameBox.getValue();
+        String named = nameBox == null ? kept.name() : nameBox.getValue();
         this.nameBox = null;
         this.searchBox = null;
 
@@ -272,6 +275,14 @@ public final class DeckBuilderScreen extends ChildScreen {
             this.nameBox.setMaxLength(BuildDeckPayload.LONGEST_NAME);
             this.nameBox.setValue(named);
             addRenderableWidget(this.nameBox);
+
+            // Over the deck it empties, on the row the name is on. Closing the screen used to be how a deck
+            // was started again; closing keeps it now, so starting again has a button of its own.
+            Rect over = deckPane();
+            int wide = Math.min(START_OVER, over.width());
+            this.startOver = addRenderableWidget(GatheringButtons.of(over.right() - wide, MARGIN + 12, wide, 16,
+                    Component.translatable("screen.gathering.builder.start_over"), this::startOver));
+            sayWhatStartOverDoes();
 
             int searchWidth = Math.max(60, boxWidth - (PAGE_ARROW + PAGE_ARROW_GAP) * 2);
             this.searchBox = new EditBox(this.font, MARGIN, SEARCH_TOP, searchWidth, 16,
@@ -323,6 +334,43 @@ public final class DeckBuilderScreen extends ChildScreen {
 
         sayWhichPagesThereAre();
         askFor(page);
+    }
+
+    // -------------------------------------------------------- closing and starting over
+
+    /** What was being built here the last time this box was open. */
+    private final DeckBuildDrafts.Draft kept;
+
+    /** What Start over threw out, for as long as nothing has been picked since. */
+    private DeckBuild thrownOut = DeckBuild.EMPTY;
+
+    private static final int START_OVER = 74;
+
+    private Button startOver;
+
+    /**
+     * Empties the deck, or puts back what the last press emptied.
+     * <p>One button and no "are you sure". A question before every empty deck is a question in the way; a
+     * press that can be taken back needs none.
+     */
+    private void startOver() {
+        DeckBuild now = build;
+        build = now.total() == 0 ? thrownOut : DeckBuild.EMPTY;
+        thrownOut = now;
+        saidBack = null;
+        sayWhatStartOverDoes();
+    }
+
+    /** Says which of the two it does, and grays it where there is nothing to empty or put back. */
+    private void sayWhatStartOverDoes() {
+        if (startOver == null) {
+            return;
+        }
+        boolean empty = build.total() == 0;
+        startOver.active = !waiting && (!empty || thrownOut.total() > 0);
+        startOver.setMessage(Component.translatable(empty && thrownOut.total() > 0
+                ? "screen.gathering.builder.put_back"
+                : "screen.gathering.builder.start_over"));
     }
 
     // ------------------------------------------------------------------ pages
@@ -484,11 +532,12 @@ public final class DeckBuilderScreen extends ChildScreen {
     private int asked;
 
     /** How long after the last keystroke the search goes, which is about four ticks. */
-    private static final long SETTLES_AFTER_MILLIS = 200;
+    static final long SETTLES_AFTER_MILLIS = 200;
 
     @Override
     public void tick() {
         super.tick();
+        sayWhatStartOverDoes();
         if (typedAt != 0 && System.currentTimeMillis() - typedAt >= SETTLES_AFTER_MILLIS) {
             typedAt = 0;
             askFor(0);
@@ -525,6 +574,10 @@ public final class DeckBuilderScreen extends ChildScreen {
     @Override
     public void removed() {
         ClientHoverState.clear();
+        if (!fromPockets()) {
+            DeckBuildDrafts.keep(where, new DeckBuildDrafts.Draft(
+                    build, nameBox == null ? kept.name() : nameBox.getValue(), sleeve));
+        }
         super.removed();
     }
 
@@ -767,6 +820,8 @@ public final class DeckBuilderScreen extends ChildScreen {
             finishButton.active = true;
         }
         if (result.cardCount() > 0) {
+            // It is a deck now, so there is nothing left to come back to.
+            this.build = DeckBuild.EMPTY;
             this.onClose();
             return;
         }
