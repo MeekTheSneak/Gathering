@@ -2,6 +2,73 @@
 
 What each release changed, for players and server owners.
 
+## 1.1.0
+
+For Minecraft 1.21.1, like 1.0.0. A server and its players all need this version.
+
+**New**
+
+- The collection screen scrolls. Turn the wheel, use a trackpad, or drag the bar at the side; Page
+  Up, Page Down and the arrows still move a screenful.
+- The table's log and the search for an action scroll, and so do long lists of choices, prizes and
+  commander damage that used to run off the window.
+- Packs can be torn open with Space or Enter, and sleeves can be picked with the keyboard.
+- The tournament clock on screen counts down second by second, and the wheel turns the pages of
+  its lists.
+- Decklists are read in more of the ways they are written: a commander set apart by a blank line,
+  "SB:" lines, "//Sideboard", headings such as "Instants (4)", and "# !Commander".
+
+**Changed**
+
+- Searching a collection follows Scryfall more closely. `id:rg` finds every card that may go in a
+  red-green deck. `c<rg` and `c>rg` leave out red-green itself. `c:m`, `c=2`, `is:foil` and
+  `m:2ww` work, accents need not be typed, and a word that is not a color finds nothing.
+- A preconstructed deck or a box is sold whole or not at all. Many decks were missing the cards
+  that came from another set. Some cost more now, because there is more in them. A few products
+  are not sold any more: those with a random part, and a few cases too big to open at once. One
+  you already have still opens.
+- Everything a shop can sell comes round in its turn. Some of it never did.
+- Newer commander pairings are allowed (Friends forever, Survivors and the others of their kind),
+  and so are legendary Vehicles, and legendary Spacecraft with a power and toughness. A Limited
+  deck may hold whatever was opened.
+- A card that goes back to a hand or a library leaves its counters and notes behind.
+
+**Fixed**
+
+- Loaner decks can be borrowed again. Every one of them failed.
+- A table mined by hand in survival drops itself.
+- On Fabric, a villager takes the shopkeeper's job at a shop counter, and a trial chamber's vault
+  pays one find rather than three or four. On NeoForge, a village at the world's spawn can have a
+  card shop.
+- Opening a pack of more than sixty-four cards no longer disconnects you.
+- A finished draft hands out every pool, even when a drafter has gone home.
+- A tournament survives a server restarted between two rounds, and a top eight that is missing a
+  player cuts to a top four rather than ending the event.
+- A table with a draft, a sign-up, a match or a pot on it can no longer be hidden by building
+  another table against it.
+- "1 Demonic Tutor" in a decklist is Demonic Tutor, and not a cheaper card with it on the back.
+- Double-faced cards have the color and cost of their front face, so searches and filters find
+  them.
+- Coming back to a game after a restart or a lost connection shows it on the table at once, and
+  not only once you sit back down.
+- A search finds cards in a collection that nobody has scrolled to since the server started.
+- Set boosters from Zendikar Rising to Wilds of Eldraine have their List cards and are sold.
+- One failed download no longer leaves a server without packs, or a card without its set symbol,
+  until a restart.
+- A setting that cannot be read costs that setting, and not all of them.
+- A name, note or search you are typing is not lost when somebody else does something, and going
+  off to import a list or read the guide brings you back to where you were.
+- A hand put on the bottom of a nearly empty library is not shown to the table.
+
+**For server owners**
+
+- The first start builds the card index again, which downloads Scryfall's card file once, about
+  56 MB. The first look at a set may fetch a few more of MTGJSON's files than before.
+- The mod asks Scryfall for searches at most twice a second and stops asking for as long as it is
+  told to. Card files already on the disk are read without waiting for that.
+- `modes.replays` takes `disabled`, `no` and `never` for off. They used to keep every replay.
+- `table.max_cards_per_session` is enforced now, between 100 and 5000.
+
 ## 1.0.0
 
 The first public release.
