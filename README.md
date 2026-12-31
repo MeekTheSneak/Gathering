@@ -59,7 +59,8 @@ what happens.
   clock, standings, a top-eight cut and prizes.
 - **Replays.** Watch a finished game back, step by step.
 - **Twelve looks.** Every panel and button is a texture, so a resource pack can restyle all of it.
-  Choose a look in **Options > Video Settings**.
+  Choose a look in **Options > Video Settings**, beside the button for the rest of the mod's settings:
+  text size, motion, sound.
 
 ## Screenshots
 
@@ -188,8 +189,19 @@ player owns.
 lend. One sample deck is written on first start. `/gathering loaners reload` reads the folder again.
 
 **Commands.** `/gathering table info` says what the server thinks is at the table you look at.
-`/gathering table end` ends its game. `/gathering replay` lists finished games. Operators also have
-`/gathering pack give <set>` and `/gathering coverage`.
+`/gathering table end` ends its game. `/gathering replay` lists finished games. Operators also have:
+
+| Command | Does |
+|---|---|
+| `/gathering pack give <set> [kind] [player]` | Gives a pack. Set codes complete with Tab |
+| `/gathering collection owner [player]` | Says whose the collection you look at is, or gives it to somebody |
+| `/gathering owed <player>` | Hands over cards or prizes they are still waiting for |
+| `/gathering starter reset <player>` | Lets them have the two starter boosters again |
+| `/gathering coverage` | Says which sets' packs can be made |
+
+**Backups.** Everything about cards is in the world, except the settings and `config/session.key`. That
+file opens the games in progress and is made once, on first start. Back it up with the world and do not
+share it: it is what keeps hands and libraries secret on disk.
 
 **Cost.** Card lookups are batched, rate-limited, cached on disk and done off the main thread. With
 the bulk file, ordinary play makes no card requests at all.

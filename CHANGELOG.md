@@ -4,21 +4,68 @@ What each release changed, for players and server owners.
 
 ## 1.2.0
 
-For Minecraft 26.3: NeoForge 26.3.0.119 or newer, or Fabric Loader 0.20.1 or newer with Fabric API
-0.170.0. A server and its players all need this version. Everything in 1.1.0 is in it.
+For Minecraft 26.3 and for Minecraft 1.21.1, on NeoForge and on Fabric: four jars, one mod. A server and
+its players all need this version. Everything under 1.1.0 is in it.
 
-**Moving a world up from 1.21.1**
+**New**
+
+- A jar for Minecraft 26.3 (NeoForge 26.3.0.119 or newer, or Fabric Loader 0.20.1 with Fabric API 0.170.0).
+- One source builds all four. Run `choose-jar`, say which Minecraft and which loader, and the jar is in
+  the `jars` folder.
+- The collection searches as you type. It sorts by mana value, and marks the cards you want.
+- A deck you closed half built is there when you open the same collection again. **Start over** empties it.
+- The deck screen copies the decklist, to paste into a deck site or import on another server.
+- A card's tooltip says what it costs, what it is, its size and its rarity.
+- In a trade, names are in the color of their rarity, foils have a star and cards on your wants list are
+  green. Hold Shift to put up every copy.
+- A card's details can put it on your wants list, or take it off. Wanted cards are marked in drafts too.
+- The cards you have drafted are laid out by color, then by cost.
+- After looking through your own library, **Done and shuffle** does both.
+- Two more pages in the guide: Collecting, and Trading.
+- The mod's settings open from Options > Video Settings as well as from a table. Each says what it does,
+  and a right-click steps back.
+- A pack opened at once names the rares in it, and anything on your wants list.
+
+**Balance**
+
+- Most villages have a card shop now. The building was a block too deep for where houses go, so plains
+  villages hardly ever had one and desert villages never did.
+- A collector booster costs four Mana Coins, and an old starter or tournament deck three: about the rares
+  each holds. A bundle's basic lands are free.
+- A shopkeeper learns faster from the dearer trades, and one cured of being a zombie no longer sells a
+  deck for a single coin.
+- The shop's chest holds one or two packs and two or three coins.
+
+**Fixed**
+
+- **Shopkeepers take Mana Coins.** One hired while the shop still sold for emeralds went on asking for
+  emeralds, for as long as the same things stood on the counter. All of them ask for coins now.
+- A server that crashes can no longer copy cards or lose them. The player and the block or player they
+  traded with are saved together.
+- A modified game can no longer pull a chosen card out of the middle of its own library.
+- With no internet connection, the mod gives up sooner and fills less of the log.
+
+**Moving a world from 1.21.1 to 26.3**
 
 - Tables, collections, display cases, decks, tournaments, replays and games in progress come along.
   Back the world up first; Minecraft asks.
 - If you make a new installation for 26.3, copy the `config` folder over with the world. The games in
   progress are locked with `config/session.key`. Without it, a table with a game on it says it cannot
   open the game, and crouching and using it gives everybody their deck back.
+- Create's Display Links and Deployers, and tables on Create Aeronautics ships, are in the NeoForge jar
+  for 1.21.1 only. Neither mod is out for 26.3.
 
-**Changed**
+**For server owners**
 
-- Create's Display Links and Deployers, and tables on Create Aeronautics ships, are not supported
-  here. Neither mod is out for 26.3. Version 1.1.0 for Minecraft 1.21.1 still works with both.
+- If `collection.sealed_price_item` in `config/gathering-server.toml` is `minecraft:emerald` because
+  somebody set it so, it stays, and the log says so at the start. `gathering:mana_coin` is the default.
+- New commands: `/gathering collection owner [player]` says whose a collection is, or gives it to
+  somebody; `/gathering owed <player>` hands over what they are waiting for; `/gathering starter reset
+  <player>` lets them have the two starter boosters again. `/gathering pack give` takes a player, and set
+  codes complete with Tab.
+- `collection.village_shop_weight` is 60 by default, and a file still at the old default of 20 follows it.
+- The `casual` and `long_run` profiles are priced in Mana Coins.
+- Less memory: the booster data of at most 32 sets is held at once.
 
 ## 1.1.0
 
