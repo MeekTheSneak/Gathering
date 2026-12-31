@@ -211,6 +211,54 @@ public final class PackOpeningGameTest {
         helper.succeed();
     }
 
+    /**
+     * A pack opened at once says which of its cards were worth opening it for: what is on the wants list
+     * first, then the rares and better, best first, and never more than three.
+     */
+    @GameTest(template = "empty")
+    public static void openingAtOnceNamesTheGoodCards(GameTestHelper helper) {
+        UUID wanted = UUID.randomUUID();
+        UUID rare = UUID.randomUUID();
+        UUID mythic = UUID.randomUUID();
+        UUID common = UUID.randomUUID();
+        List<CardIdentity> giving = List.of(
+                CardIdentity.ofPrinting(common, false),
+                CardIdentity.ofPrinting(rare, true),
+                CardIdentity.ofPrinting(wanted, false),
+                CardIdentity.ofPrinting(mythic, false),
+                CardIdentity.ofPrinting(rare, false));
+        List<CardMetadata> about = List.of(
+                named(common, "A Common", Rarity.COMMON),
+                named(rare, "A Rare", Rarity.RARE),
+                named(wanted, "A Wanted Common", Rarity.COMMON),
+                named(mythic, "A Mythic", Rarity.MYTHIC));
+
+        List<String> said = PackOpening.worthNaming(giving, about,
+                dev.gathering.core.collection.WantsList.EMPTY.with(wanted)).stream()
+                .map(net.minecraft.network.chat.Component::getString).toList();
+        if (!said.equals(List.of("A Wanted Common", "A Mythic", "A Rare \u2726"))) {
+            helper.fail("A pack opened at once named " + said);
+            return;
+        }
+        List<net.minecraft.network.chat.Component> plain = PackOpening.worthNaming(
+                List.of(CardIdentity.ofPrinting(common, false)), about,
+                dev.gathering.core.collection.WantsList.EMPTY);
+        if (!plain.isEmpty()) {
+            helper.fail("A pack with nothing in it named " + plain);
+            return;
+        }
+        helper.succeed();
+    }
+
+    private static CardMetadata named(UUID id, String name, Rarity rarity) {
+        return new CardMetadata(
+                id, id, name, "{1}", 1.0, "Artifact", "",
+                java.util.Set.of(), java.util.Set.of(), List.of(), "normal",
+                "tst", "Test Set", "1", rarity,
+                false, true, true, false, false, List.of("paper"),
+                Map.of(), Map.of(), "https://scryfall.com/card/tst/1");
+    }
+
     private static CardMetadata metadata(UUID id) {
         return metadata(id, Rarity.COMMON);
     }

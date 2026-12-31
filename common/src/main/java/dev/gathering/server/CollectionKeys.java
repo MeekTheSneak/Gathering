@@ -357,12 +357,17 @@ public final class CollectionKeys {
 
     /** What to call a player the owner has let in, or their id where the server has forgotten them. */
     private static String nameOf(ServerPlayer asking, UUID who) {
-        if (asking.level().getServer() != null) {
-            ServerPlayer online = asking.level().getServer().getPlayerList().getPlayer(who);
+        return nameOf(asking.level().getServer(), who);
+    }
+
+    /** The same, for a command, which may have no player behind it. */
+    public static String nameOf(net.minecraft.server.MinecraftServer server, UUID who) {
+        if (server != null) {
+            ServerPlayer online = server.getPlayerList().getPlayer(who);
             if (online != null) {
                 return online.getGameProfile().name();
             }
-            net.minecraft.server.players.UserNameToIdResolver cache = profiles(asking.level().getServer());
+            net.minecraft.server.players.UserNameToIdResolver cache = profiles(server);
             Optional<String> remembered = cache == null ? Optional.empty()
                     : cache.get(who).map(net.minecraft.server.players.NameAndId::name);
             if (remembered.isPresent()) {

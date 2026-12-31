@@ -35,6 +35,10 @@ player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) -> player.ha
 host.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) -> host.hasPermissions(2)
 asking.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) -> asking.hasPermissions(2)
 .permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) -> .hasPermission(2)
+import net.minecraft.server.permissions.LevelBasedPermissionSet; ->
+import net.minecraft.server.permissions.PermissionSet; ->
+.withPermission(PermissionSet.NO_PERMISSIONS) -> .withPermission(0)
+.withPermission(LevelBasedPermissionSet.GAMEMASTER) -> .withPermission(2)
 .getInventory().getNonEquipmentItems() -> .getInventory().items
 .getInventory().getSelectedItem() -> .getInventory().getSelected()
 .getInventory().getSelectedSlot() -> .getInventory().selected

@@ -57,6 +57,7 @@ public final class GatheringCommands {
                         .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                         .then(Commands.literal("open")
                                 .then(Commands.argument("set", StringArgumentType.word())
+                                        .suggests(OperatorCommands::suggestSets)
                                         .executes(context -> openPack(
                                                 context.getSource(),
                                                 StringArgumentType.getString(context, "set"),
@@ -66,22 +67,16 @@ public final class GatheringCommands {
                                                         context.getSource(),
                                                         StringArgumentType.getString(context, "set"),
                                                         StringArgumentType.getString(context, "kind"))))))
-                        .then(Commands.literal("give")
-                                .then(Commands.argument("set", StringArgumentType.word())
-                                        .executes(context -> givePack(
-                                                context.getSource(),
-                                                StringArgumentType.getString(context, "set"),
-                                                ""))
-                                        .then(Commands.argument("kind", StringArgumentType.word())
-                                                .executes(context -> givePack(
-                                                        context.getSource(),
-                                                        StringArgumentType.getString(context, "set"),
-                                                        StringArgumentType.getString(context, "kind"))))))
+                        .then(OperatorCommands.givePack())
                         .then(Commands.literal("list")
                                 .then(Commands.argument("set", StringArgumentType.word())
+                                        .suggests(OperatorCommands::suggestSets)
                                         .executes(context -> listProducts(
                                                 context.getSource(),
                                                 StringArgumentType.getString(context, "set"))))))
+                .then(OperatorCommands.collection())
+                .then(OperatorCommands.owed())
+                .then(OperatorCommands.starter())
                 // Whether a set's own packs can produce all of it. Answered whether or not
                 // collecting is turned on, because "would this set be complete if I enabled
                 // it" is the question you ask before enabling it.
@@ -93,6 +88,7 @@ public final class GatheringCommands {
                         // asked - only one set at a time.
                         .executes(context -> reportTheArchive(context.getSource()))
                         .then(Commands.argument("set", StringArgumentType.word())
+                                        .suggests(OperatorCommands::suggestSets)
                                 .executes(context -> auditSet(
                                         context.getSource(),
                                         StringArgumentType.getString(context, "set")))))
@@ -524,14 +520,6 @@ public final class GatheringCommands {
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         PackOpening.openFor(source.getPlayerOrException(), set, kind, "", null, () -> { }, false,
                 java.util.List.of(dev.gathering.server.CardStories.spawnedBy(source, "pack open")));
-        return 1;
-    }
-
-    /** One sealed pack in the hand, of a product the set really sold. */
-    private static int givePack(CommandSourceStack source, String set, String kind)
-            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        PackGrant.give(source.getPlayerOrException(), set, kind,
-                dev.gathering.server.CardStories.spawnedBy(source, "pack give"));
         return 1;
     }
 
