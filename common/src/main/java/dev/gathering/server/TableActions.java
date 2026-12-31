@@ -4,7 +4,9 @@ import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.block.TableSeats;
 import dev.gathering.block.TableSessions;
+import dev.gathering.core.game.CardInstanceId;
 import dev.gathering.core.game.GameSession;
+import dev.gathering.core.game.LibraryReach;
 import dev.gathering.core.game.SeatId;
 import dev.gathering.core.game.SessionSize;
 import dev.gathering.core.game.event.GameEvent;
@@ -15,6 +17,7 @@ import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.util.Optional;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -69,7 +72,7 @@ public final class TableActions {
         if (origin == null) {
             return;
         }
-        if (apply(level, origin, player, payload.event())) {
+        if (apply(level, origin, player, payload.event(), Set.of())) {
             showTheBoard(level, origin);
         }
     }
@@ -95,9 +98,11 @@ public final class TableActions {
         if (!MOVES.spend(player.getUUID(), limit)) {
             return;
         }
+        // What of a library they could see when they picked: see LibraryReach.
+        Set<CardInstanceId> picked = openTo(level, origin, player);
         boolean unshown = false;
         for (int index = 0; index < limit; index++) {
-            if (!apply(level, origin, player, payload.events().get(index))) {
+            if (!apply(level, origin, player, payload.events().get(index), picked)) {
                 continue;
             }
             unshown = true;
@@ -117,7 +122,8 @@ public final class TableActions {
      * <p>Everything a move does to the table except showing it: the gates, the rules, the
      * refusal, and the seat and deck bookkeeping when somebody stands up.
      */
-    private static boolean apply(ServerLevel level, BlockPos origin, ServerPlayer player, byte[] bytes) {
+    private static boolean apply(ServerLevel level, BlockPos origin, ServerPlayer player, byte[] bytes,
+            Set<CardInstanceId> picked) {
         GameEvent event = accept(level, origin, player.getUUID(), bytes).orElse(null);
         if (event == null) {
             return false;
@@ -127,6 +133,11 @@ public final class TableActions {
         Optional<String> tooBig = tooBigFor(session, event);
         if (tooBig.isPresent()) {
             Refusals.tell(player, tooBig.get());
+            return false;
+        }
+        Optional<String> unseen = LibraryReach.denialFor(session.state(), event, picked);
+        if (unseen.isPresent()) {
+            Refusals.tell(player, unseen.get());
             return false;
         }
         GameSession.Result result = session.submit(event);
@@ -167,6 +178,13 @@ public final class TableActions {
         }
         TableSessions.markDirty(level, origin);
         return true;
+    }
+
+    /** The cards in a library this player can see from their seat, or none for somebody without one. */
+    private static Set<CardInstanceId> openTo(ServerLevel level, BlockPos origin, ServerPlayer player) {
+        SeatId seat = TableSessions.seatIdOf(level, origin, player.getUUID()).orElse(null);
+        return seat == null ? Set.of() : TableSessions.sessionAt(level, origin)
+                .map(session -> LibraryReach.openTo(session.state(), seat)).orElse(Set.of());
     }
 
     /** Why this move would make a game bigger than this server allows, if it would. See {@link SessionSize}. */

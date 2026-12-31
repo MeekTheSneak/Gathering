@@ -160,6 +160,9 @@ public sealed interface GameEvent {
      * to drift apart.
      */
     record CardMoved(SeatId actor, CardInstanceId card, ZoneRef to, Placement placement) implements GameEvent {
+
+        private static final String FROM_A_LIBRARY = "log.gathering.card_moved_from_library";
+
         @Override
         public LogLine describe(GameState before) {
             // The destination decides what may be said, because that is where the card ends
@@ -178,7 +181,11 @@ public sealed interface GameEvent {
             // back on top of their library is a thing that happens to you next turn - so it
             // is in the verb rather than in a trailing note. The spot on a battlefield is not:
             // it is a pair of coordinates, and it is visible on the table anyway.
-            return LogLine.of(placement.logKey(), actor, reference, to.seat(), to.zone());
+            // And out of a library is worth more than either: a card fetched out of a deck and a card picked up
+            // off the table both read "moved a card to their hand", and the first is the one people ask about.
+            boolean fetched = to.zone() != Zone.LIBRARY && before.locationOf(card)
+                    .map(from -> from.zone() == Zone.LIBRARY).orElse(false);
+            return LogLine.of(fetched ? FROM_A_LIBRARY : placement.logKey(), actor, reference, to.seat(), to.zone());
         }
 
         @Override

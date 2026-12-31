@@ -101,6 +101,8 @@
   "log.gathering.card_moved.own": "%1$s moved %2$s to their %4$s",
   "log.gathering.card_moved_bottom": "%1$s put %2$s under %3$s's %4$s",
   "log.gathering.card_moved_bottom.own": "%1$s put %2$s under their %4$s",
+  "log.gathering.card_moved_from_library": "%1$s moved %2$s from a library to %3$s's %4$s",
+  "log.gathering.card_moved_from_library.own": "%1$s moved %2$s from the library to their %4$s",
   "log.gathering.card_moved_top": "%1$s put %2$s on top of %3$s's %4$s",
   "log.gathering.card_moved_top.own": "%1$s put %2$s on top of their %4$s",
   "log.gathering.card_rotated": "%1$s turned %2$s to %3$s degrees",
