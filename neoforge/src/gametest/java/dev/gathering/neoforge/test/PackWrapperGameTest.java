@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.item.CardItem;
 import dev.gathering.item.PackItem;
@@ -8,20 +7,15 @@ import dev.gathering.server.Owed;
 import dev.gathering.server.PackWrappers;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A pack opened by hand: its cards are the player's from the moment they are drawn, and come into the
  * inventory when the wrapper is torn - never twice, never to anybody else, and never lost to a
  * disconnect or a crash in between.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PackWrapperGameTest {
 
     private static final UUID BOLT = UUID.fromString("bbbbbbbb-2222-4222-8222-222222222222");
@@ -124,7 +118,7 @@ public final class PackWrapperGameTest {
 
     private static int countOf(ServerPlayer player, Class<?> kind) {
         int found = 0;
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (!stack.isEmpty() && kind.isInstance(stack.getItem())) {
                 found += stack.getCount();
             }

@@ -7,12 +7,8 @@
     "P P"
   ],
   "key": {
-    "W": {
-      "tag": "minecraft:wool"
-    },
-    "P": {
-      "item": "minecraft:cobblestone"
-    }
+    "W": "#minecraft:wool",
+    "P": "minecraft:cobblestone"
   },
   "result": {
     "id": "gathering:cobblestone_table",

@@ -1,9 +1,8 @@
 package dev.gathering.fabric.test;
 
 import dev.gathering.fabric.GatheringFabric;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.fabricmc.fabric.api.loot.v3.LootTableSource;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 
 /**
@@ -14,9 +13,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
  * every value the enum has - which is what would have caught a hook that asked
  * {@code isBuiltin()} and quietly stopped giving packs from any chest a server had edited.
  */
-public class FabricLootSourceGameTest implements FabricGameTest {
+public class FabricLootSourceGameTest {
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void everySourceButAReplacedTableIsFairGame(GameTestHelper helper) {
         for (LootTableSource source : LootTableSource.values()) {
             boolean wanted = source != LootTableSource.REPLACED;

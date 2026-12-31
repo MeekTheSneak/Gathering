@@ -267,6 +267,48 @@ class MtgjsonCollationTest {
     }
 
     @Test
+    @DisplayName("the sets worth fetching are named with the packs people buy first")
+    void theOrdinaryPacksSourcesComeFirst() throws Exception {
+        // The file lists its kinds by name, so "promo" is before "set" - and a promo pack reaches into a
+        // dozen prerelease sets where the set booster wants one list.
+        MtgjsonCollation.Reading reading = MtgjsonCollation.read(file("""
+                {"data": {
+                  "code": "TST",
+                  "cards": [{"uuid": "a", "identifiers": {"scryfallId": "%s"}}],
+                  "booster": {
+                    "collector":  %s,
+                    "play":       %s,
+                    "play-arena": %s,
+                    "prerelease": %s,
+                    "promo":      %s,
+                    "promo-foil": %s,
+                    "set":        %s
+                  }
+                }}
+                """.formatted(ONE, reachingKind("COL", "SPG"), reachingKind("SPG"), reachingKind("ZZZ", "SPG"),
+                        reachingKind("PTST"), reachingKind("PAAA", "PTST"), reachingKind("PBBB"),
+                        reachingKind("PLST"))));
+
+        assertThat(reading.alsoNeeds())
+                .as("and nothing is fetched for a pack that only exists in Arena")
+                .containsExactly("SPG", "PLST", "COL", "PTST", "PAAA", "PBBB");
+    }
+
+    @Test
+    @DisplayName("a set that only ever existed in Arena still says what its packs reach into")
+    void aSetWithNoPaperPacksNamesItsSources() throws Exception {
+        MtgjsonCollation.Reading reading = MtgjsonCollation.read(file("""
+                {"data": {
+                  "code": "TST",
+                  "cards": [{"uuid": "a", "identifiers": {"scryfallId": "%s"}}],
+                  "booster": {"arena": %s}
+                }}
+                """.formatted(ONE, reachingKind("OTH"))));
+
+        assertThat(reading.alsoNeeds()).containsExactly("OTH");
+    }
+
+    @Test
     @DisplayName("a fixed sheet opens as itself, every copy, every time")
     void aFixedSheetOpensAsItself() throws Exception {
         MtgjsonCollation.Reading reading = MtgjsonCollation.read(file("""
@@ -328,6 +370,16 @@ class MtgjsonCollationTest {
                  "boosters": [{"contents": {"common": 1}, "weight": 1}],
                  "boostersTotalWeight": 1}
                 """;
+    }
+
+    /** A kind with one card of its own and one printed in the sets named. */
+    private static String reachingKind(String... sources) {
+        return """
+                {"sourceSetCodes": ["%s"],
+                 "sheets": {"common": {"foil": false, "totalWeight": 2, "cards": {"a": 1, "elsewhere": 1}}},
+                 "boosters": [{"contents": {"common": 1}, "weight": 1}],
+                 "boostersTotalWeight": 1}
+                """.formatted(String.join("\", \"", sources));
     }
 
     private static byte[] seed() {

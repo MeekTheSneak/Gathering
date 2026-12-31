@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.draft.DraftView;
@@ -16,8 +17,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -131,7 +133,7 @@ public final class DraftScreen extends ChildScreen {
             return;
         }
         Minecraft client = Minecraft.getInstance();
-        if (client.screen instanceof DraftScreen already && already.pod().equals(pod)) {
+        if (client.gui.screen() instanceof DraftScreen already && already.pod().equals(pod)) {
             already.update(view);
             already.clockFrom(secondsLeft);
             return;
@@ -139,9 +141,9 @@ public final class DraftScreen extends ChildScreen {
         if (!open) {
             return;
         }
-        DraftScreen screen = new DraftScreen(pod, view, client.screen);
+        DraftScreen screen = new DraftScreen(pod, view, client.gui.screen());
         screen.clockFrom(secondsLeft);
-        client.setScreen(screen);
+        client.gui.setScreen(screen);
     }
 
     private DraftScreen(BlockPos pod, DraftView view, Screen back) {
@@ -178,7 +180,7 @@ public final class DraftScreen extends ChildScreen {
     private long clockEndsAt;
 
     private void clockFrom(int secondsLeft) {
-        clockEndsAt = secondsLeft < 0 ? 0 : net.minecraft.Util.getMillis() + secondsLeft * 1000L;
+        clockEndsAt = secondsLeft < 0 ? 0 : net.minecraft.util.Util.getMillis() + secondsLeft * 1000L;
     }
 
     /** Whole seconds left on the pick clock, or -1 when it is not counting for this drafter. */
@@ -186,7 +188,7 @@ public final class DraftScreen extends ChildScreen {
         if (clockEndsAt == 0 || view.finished() || !canPick()) {
             return -1;
         }
-        return (int) Math.max(0, (clockEndsAt - net.minecraft.Util.getMillis() + 999) / 1000);
+        return (int) Math.max(0, (clockEndsAt - net.minecraft.util.Util.getMillis() + 999) / 1000);
     }
 
     @Override
@@ -196,11 +198,44 @@ public final class DraftScreen extends ChildScreen {
 
     /** The cards the grid is laying out: the pack on offer, or the pool already taken. */
     private List<CardIdentity> onShow() {
-        return showingPool ? view.myPool() : view.myPack().cards();
+        return showingPool ? pool : view.myPack().cards();
+    }
+
+    /**
+     * The pool as it is read: by color, then by what a card costs, then by name.
+     * <p>It came in the order it was picked, which is a diary and not a pool - thirty cards with the
+     * colors shuffled through each other, and the question being asked of them is how many of one color
+     * there are. Only the drawing is in this order; the pool itself is the server's.
+     */
+    private List<CardIdentity> pool = List.of();
+
+    private void sortThePool() {
+        List<CardIdentity> sorted = new ArrayList<>(view.myPool());
+        sorted.sort(java.util.Comparator
+                .comparingInt((CardIdentity card) -> summaryOf(card).map(DraftScreen::colorPlace).orElse(NOT_KNOWN))
+                .thenComparingDouble(card -> summaryOf(card).map(CardSummary::manaValue).orElse(0d))
+                .thenComparing(card -> summaryOf(card).map(CardSummary::name).orElse("")));
+        pool = List.copyOf(sorted);
+    }
+
+    /** Where a card nobody has looked up yet goes, which is after all the ones that have been. */
+    private static final int NOT_KNOWN = 100;
+
+    /** White, blue, black, red, green; then more than one; then none, with lands last of all. */
+    private static int colorPlace(CardSummary card) {
+        if (card.front().typeLine().contains("Land")) {
+            return 7;
+        }
+        return switch (card.colorIdentity().size()) {
+            case 0 -> 6;
+            case 1 -> Math.max(0, "WUBRG".indexOf(card.colorIdentity().iterator().next()));
+            default -> 5;
+        };
     }
 
     private void rebuild() {
         clearWidgets();
+        sortThePool();
         int cards = Math.max(1, onShow().size());
 
         // Sized to fit rather than wrapped at a fixed card size. A pack is a comparison -
@@ -310,7 +345,7 @@ public final class DraftScreen extends ChildScreen {
     @Override
     public void tick() {
         super.tick();
-        if (pickSent && net.minecraft.Util.getMillis() - pickSentAt >= ANSWER_EXPECTED_WITHIN) {
+        if (pickSent && net.minecraft.util.Util.getMillis() - pickSentAt >= ANSWER_EXPECTED_WITHIN) {
             pickSent = false;
             sayWhetherTakeWouldWork();
         }
@@ -324,7 +359,7 @@ public final class DraftScreen extends ChildScreen {
         // refused rather than taken out of a pack nobody has looked at.
         ClientNetworking.send(new DraftPickPayload(pod, PickClock.turnOf(view), List.copyOf(chosen)));
         pickSent = true;
-        pickSentAt = net.minecraft.Util.getMillis();
+        pickSentAt = net.minecraft.util.Util.getMillis();
         picksSent++;
         GatheringButtons.clickSound();
         sayWhetherTakeWouldWork();
@@ -335,27 +370,27 @@ public final class DraftScreen extends ChildScreen {
 
     /**
      * Behind the widgets, not over them.
-     * <p>Drawn in {@code render} - which runs after {@code super.render} has already drawn
-     * every button - the panel painted over its own buttons, so what was left was the label
+     * <p>Drawn after {@code super.extractRenderState}, which draws
+     * every button, the panel painted over its own buttons, so what was left was the label
      * with no frame under it and no sign it could be pressed. {@code CountersScreen} hit this
      * and fixed it the same way; these two kept the bug.
      */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         int clock = clockShowing();
         int clockRoom = 0;
         if (clock >= 0) {
             Component left = Component.translatable("screen.gathering.draft.clock", clock);
             clockRoom = this.font.width(left) + GAP * 2;
-            graphics.drawString(this.font, left,
+            graphics.text(this.font, left,
                     panel.x() + panel.width() - MARGIN / 2 - this.font.width(left), panel.y() + 5,
                     clock <= 10 ? 0xFFE8766F : ACCENT, false);
         }
@@ -428,7 +463,7 @@ public final class DraftScreen extends ChildScreen {
     }
 
     private void drawCard(
-            GuiGraphics graphics, CardIdentity card, Rect where, boolean hovered, boolean taken) {
+            GuiGraphicsExtractor graphics, CardIdentity card, Rect where, boolean hovered, boolean taken) {
         Optional<CardSummary> summary = summaryOf(card);
         if (summary.isPresent()) {
             CardInspectPanel.renderArt(
@@ -446,6 +481,7 @@ public final class DraftScreen extends ChildScreen {
                     ClientCardCache.get().unnamed(card.scryfallId()),
                     where.x() + 3, where.y() + 3, where.width() - 6, where.height() - 6, LABEL);
         }
+        CardNameColors.mark(graphics, CardComponent.of(card), where.x(), where.y());
         if (taken) {
             GatheringSprites.draw(graphics, Element.CHOSEN_FILL,
                     where.x(), where.y(), where.width(), where.height());
@@ -457,15 +493,18 @@ public final class DraftScreen extends ChildScreen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && canPick() && !showingPool) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && canPick() && !showingPool) {
             int index = cardUnder((int) mouseX, (int) mouseY);
             if (index >= 0) {
                 choose(index);
                 return true;
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubled);
     }
 
     /**

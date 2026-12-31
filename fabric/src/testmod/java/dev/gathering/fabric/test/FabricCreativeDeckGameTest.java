@@ -7,8 +7,7 @@ import dev.gathering.item.DeckItem;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
-import net.minecraft.gametest.framework.GameTest;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket;
@@ -16,9 +15,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 
 /** The Fabric hook on the creative slot packet keeps a moved deck's cards, as NeoForge's does. */
-public class FabricCreativeDeckGameTest implements FabricGameTest {
+public class FabricCreativeDeckGameTest {
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void adeckMovedInTheCreativeInventoryKeepsItsCards(GameTestHelper helper) {
         var player = helper.makeMockServerPlayerInLevel();
         player.setGameMode(GameType.CREATIVE);

@@ -26,7 +26,7 @@ public final class TokenChoices {
     /** Puts the question up over whatever screen is open, and back to it when answered. */
     public static void show(TokenChoicesPayload payload) {
         Minecraft client = Minecraft.getInstance();
-        var back = client.screen;
+        var back = client.gui.screen();
         List<ChoiceScreen.Option> rows = new ArrayList<>();
         for (CardSummary choice : payload.choices()) {
             rows.add(new ChoiceScreen.Option(
@@ -38,7 +38,7 @@ public final class TokenChoices {
                     () -> make(payload.table(), choice.front().name(), choice.scryfallId(),
                             payload.count())));
         }
-        client.setScreen(new ChoiceScreen(
+        client.gui.setScreen(new ChoiceScreen(
                 Component.translatable("screen.gathering.token.which", payload.asked()), rows, back));
     }
 

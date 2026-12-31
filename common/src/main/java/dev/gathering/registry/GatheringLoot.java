@@ -1,7 +1,7 @@
 package dev.gathering.registry;
 
+import com.mojang.serialization.MapCodec;
 import dev.gathering.loot.PackLootEntry;
-import net.minecraft.world.level.storage.loot.entries.LootPoolEntryType;
 
 /**
  * The mod's loot types, bound by the loader bootstrap.
@@ -15,13 +15,13 @@ public final class GatheringLoot {
 
     public static final String SEALED_PRODUCT_ID = "sealed_product";
 
-    public static final Registered<LootPoolEntryType> SEALED_PRODUCT =
+    public static final Registered<MapCodec<PackLootEntry>> SEALED_PRODUCT =
             new Registered<>(SEALED_PRODUCT_ID);
 
     private GatheringLoot() {
     }
 
-    public static LootPoolEntryType createSealedProductType() {
-        return new LootPoolEntryType(PackLootEntry.CODEC);
+    public static MapCodec<PackLootEntry> createSealedProductType() {
+        return PackLootEntry.CODEC;
     }
 }

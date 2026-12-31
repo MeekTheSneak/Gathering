@@ -1,6 +1,5 @@
 package dev.gathering.client;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.game.CardInstanceId;
 import dev.gathering.core.game.SeatId;
 import java.util.ArrayList;
@@ -8,10 +7,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What the cursor is on at one table is not lit at the table next door.
@@ -31,8 +28,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * its {@code render} needs a window besides. That it hands its own block's position to every read is
  * held by the signatures, each of which takes a table, and by nothing that runs.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TableHighlightGameTest {
 
     /** Two tables side by side, somewhere no real table is. */

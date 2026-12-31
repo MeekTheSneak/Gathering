@@ -65,7 +65,7 @@ public final class PackWrappers {
             return null;
         }
         HELD.put(token, new Held(player.getUUID(), set, best, stamps == null ? List.of() : List.copyOf(stamps)));
-        MinecraftServer server = player.getServer();
+        MinecraftServer server = player.level().getServer();
         UUID who = player.getUUID();
         if (server != null) {
             ServerTicks.on(key(token), server.getTickCount() + WAIT_TICKS, () -> {

@@ -2,9 +2,10 @@ package dev.gathering.client;
 
 import dev.gathering.core.ui.Rect;
 import java.util.function.IntConsumer;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -60,10 +61,19 @@ public final class AmountScreen extends ChildScreen {
                 Math.min(height, this.height - MARGIN * 2));
 
         int top = panel.y() + MARGIN + ROW;
+        // What was being typed, for a window resized halfway through; the suggestion, to begin with.
+        String held = amount == null ? Integer.toString(suggested) : amount.getValue();
         amount = new EditBox(this.font, panel.x() + MARGIN, top,
-                panel.width() - MARGIN * 2, ROW, question);
-        amount.setValue(Integer.toString(suggested));
-        amount.setFilter(AmountScreen::looksLikeANumber);
+                panel.width() - MARGIN * 2, ROW, question) {
+            @Override
+            public void insertText(String typed) {
+                // Typed or pasted: a number or nothing, so what is in the box can always be read as one.
+                if (looksLikeANumber(typed)) {
+                    super.insertText(typed);
+                }
+            }
+        };
+        amount.setValue(held);
         amount.setMaxLength(3);
         addRenderableWidget(amount);
         setInitialFocus(amount);
@@ -138,29 +148,30 @@ public final class AmountScreen extends ChildScreen {
     }
 
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
         if (Prompts.confirms(key)) {
             confirmTyped();
             return true;
         }
-        return super.keyPressed(key, scanCode, modifiers);
+        return super.keyPressed(event);
     }
 
     /**
      * The panel goes behind the widgets, not over them.
-     * <p>Drawing it in {@code render} after {@code super.render} paints it straight over every
+     * <p>Drawing it after {@code super.extractRenderState} paints it straight over every
      * button on the screen - which looks like the buttons have vanished, and is exactly the
      * bug it caused.
      */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Prompts.panel(graphics, panel);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         Prompts.question(graphics, this.font, question, panel, MARGIN, LABEL);
     }
 

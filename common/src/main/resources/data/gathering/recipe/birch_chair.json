@@ -7,12 +7,8 @@
     "S S"
   ],
   "key": {
-    "S": {
-      "item": "minecraft:stick"
-    },
-    "P": {
-      "item": "minecraft:birch_planks"
-    }
+    "S": "minecraft:stick",
+    "P": "minecraft:birch_planks"
   },
   "result": {
     "id": "gathering:birch_chair",

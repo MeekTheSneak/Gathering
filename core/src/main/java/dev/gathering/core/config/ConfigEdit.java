@@ -59,11 +59,12 @@ public final class ConfigEdit {
         for (int index = 0; index < lines.size(); index++) {
             String line = lines.get(index);
             String bare = line.strip();
-            if (bare.startsWith("[") && bare.endsWith("]")) {
+            String heading = headingOn(bare);
+            if (heading != null) {
                 if (section.equalsIgnoreCase(inside)) {
                     endOfSection = index;
                 }
-                inside = bare.substring(1, bare.length() - 1).strip();
+                inside = heading;
                 continue;
             }
             if (bare.isEmpty() || bare.startsWith("#")) {
@@ -97,6 +98,20 @@ public final class ConfigEdit {
     }
 
     /**
+     * The section a line opens, or null where it is not a heading.
+     * <p>With whatever is written after it left out. "[table] # house rules" opens a section as much
+     * as "[table]" does, and not seeing it meant a setting under it was written a second time under a
+     * second heading - which the reader refuses, so the server ran on defaults until somebody undid it.
+     */
+    static String headingOn(String line) {
+        String bare = line.strip();
+        int comment = bare.indexOf('#');
+        String heading = (comment < 0 ? bare : bare.substring(0, comment)).strip();
+        return heading.startsWith("[") && heading.endsWith("]")
+                ? heading.substring(1, heading.length() - 1).strip() : null;
+    }
+
+    /**
      * Whatever the owner wrote after the value on this line, comment and all, or nothing.
      * <p>This class promises that everything but the value comes out as it went in, and a note
      * somebody put beside a setting is the part of a config file they are most attached to. It was
@@ -105,16 +120,22 @@ public final class ConfigEdit {
      * <p>A hash inside quotes is part of the value, not the start of a comment.
      */
     private static String trailingComment(String bare, int equals) {
+        int comment = commentAfter(bare, equals);
+        return comment < 0 ? "" : "  " + bare.substring(comment).strip();
+    }
+
+    /** Where the comment after a value on this line starts, or -1 where there is none. */
+    static int commentAfter(String bare, int equals) {
         boolean quoted = false;
         for (int at = equals + 1; at < bare.length(); at++) {
             char here = bare.charAt(at);
             if (here == '"') {
                 quoted = !quoted;
             } else if (here == '#' && !quoted) {
-                return "  " + bare.substring(at).strip();
+                return at;
             }
         }
-        return "";
+        return -1;
     }
 
     private static Edited appended(

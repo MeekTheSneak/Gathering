@@ -101,6 +101,25 @@ class DiskCardMetadataStoreTest {
     }
 
     @Test
+    @DisplayName("the cache can be read into the index a few files at a time")
+    void theIndexIsLoadedInParts(@TempDir Path root) throws IOException {
+        DiskCardMetadataStore store = new DiskCardMetadataStore(root);
+        store(store, "sol_ring");
+        store(store, "delver_of_secrets");
+
+        DiskCardMetadataStore reopened = new DiskCardMetadataStore(root);
+        List<Path> files = reopened.cardFiles();
+        assertThat(files).hasSize(2);
+        assertThat(reopened.loadIndex(files.subList(0, 1))).isEqualTo(1);
+        assertThat(reopened.loadIndex(files.subList(1, 2))).isEqualTo(1);
+
+        assertThat(reopened.find(CardQuery.byName("Sol Ring"))).isPresent();
+        assertThat(reopened.find(CardQuery.byName("Delver of Secrets"))).isPresent();
+        // A file that went between the listing and the reading is passed over, not a failure.
+        assertThat(reopened.loadIndex(List.of(root.resolve("cards").resolve("gone.json")))).isZero();
+    }
+
+    @Test
     @DisplayName("a corrupt cache entry is a miss, never a failed import")
     void corruptEntriesAreMisses(@TempDir Path root) throws IOException {
         DiskCardMetadataStore store = new DiskCardMetadataStore(root);

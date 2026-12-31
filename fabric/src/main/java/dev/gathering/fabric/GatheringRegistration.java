@@ -3,13 +3,12 @@ package dev.gathering.fabric;
 import dev.gathering.Gathering;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.registry.GatheringComponents;
-import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import java.util.List;
 
 /**
  * All Fabric registration, in one class, mirroring the NeoForge bootstrap.
@@ -76,8 +75,6 @@ final class GatheringRegistration {
                 BuiltInRegistries.ITEM, Gathering.id(GatheringContent.CRYING_OBSIDIAN_TABLE_ID),
                 GatheringContent.createCryingObsidianTableItem()));
 
-        // Fabric's own builder, because BlockEntityType.Builder's supplier interface is
-        // package-private in vanilla and only NeoForge access-transforms it.
         // The same furniture in the other woods, from one list rather than fifty registrations. Each is its
         // own block and item, named for its wood; everything that asks "is this a table" answers the same.
         for (GatheringContent.WoodVariant variant : GatheringContent.woodVariants()) {
@@ -201,17 +198,17 @@ final class GatheringRegistration {
         GatheringContent.CHAIR_ITEM.bindValue(Registry.register(
                 BuiltInRegistries.ITEM, Gathering.id(GatheringContent.CHAIR_ID), GatheringContent.createChairItem()));
         GatheringContent.COBBLESTONE_CHAIR.bindValue(Registry.register(BuiltInRegistries.BLOCK, Gathering.id(GatheringContent.COBBLESTONE_CHAIR_ID),
-                GatheringContent.createStoneChair(net.minecraft.world.level.material.MapColor.STONE, 2.0f, net.minecraft.world.level.block.SoundType.STONE)));
+                GatheringContent.createStoneChair(GatheringContent.COBBLESTONE_CHAIR_ID, dev.gathering.block.MaterialChairBlock.Cut.COBBLESTONE, net.minecraft.world.level.material.MapColor.STONE, 2.0f, net.minecraft.world.level.block.SoundType.STONE)));
         GatheringContent.COBBLESTONE_CHAIR_ITEM.bindValue(Registry.register(BuiltInRegistries.ITEM, Gathering.id(GatheringContent.COBBLESTONE_CHAIR_ID),
-                GatheringContent.createStoneChairItem(GatheringContent.COBBLESTONE_CHAIR.get())));
+                GatheringContent.createStoneChairItem(GatheringContent.COBBLESTONE_CHAIR_ID, GatheringContent.COBBLESTONE_CHAIR.get())));
         GatheringContent.BLACKSTONE_CHAIR.bindValue(Registry.register(BuiltInRegistries.BLOCK, Gathering.id(GatheringContent.BLACKSTONE_CHAIR_ID),
-                GatheringContent.createStoneChair(net.minecraft.world.level.material.MapColor.COLOR_BLACK, 2.0f, net.minecraft.world.level.block.SoundType.STONE)));
+                GatheringContent.createStoneChair(GatheringContent.BLACKSTONE_CHAIR_ID, dev.gathering.block.MaterialChairBlock.Cut.BLACKSTONE, net.minecraft.world.level.material.MapColor.COLOR_BLACK, 2.0f, net.minecraft.world.level.block.SoundType.STONE)));
         GatheringContent.BLACKSTONE_CHAIR_ITEM.bindValue(Registry.register(BuiltInRegistries.ITEM, Gathering.id(GatheringContent.BLACKSTONE_CHAIR_ID),
-                GatheringContent.createStoneChairItem(GatheringContent.BLACKSTONE_CHAIR.get())));
+                GatheringContent.createStoneChairItem(GatheringContent.BLACKSTONE_CHAIR_ID, GatheringContent.BLACKSTONE_CHAIR.get())));
         GatheringContent.CRYING_OBSIDIAN_CHAIR.bindValue(Registry.register(BuiltInRegistries.BLOCK, Gathering.id(GatheringContent.CRYING_OBSIDIAN_CHAIR_ID),
-                GatheringContent.createStoneChair(net.minecraft.world.level.material.MapColor.COLOR_PURPLE, 5.0f, net.minecraft.world.level.block.SoundType.STONE)));
+                GatheringContent.createStoneChair(GatheringContent.CRYING_OBSIDIAN_CHAIR_ID, dev.gathering.block.MaterialChairBlock.Cut.CRYING_OBSIDIAN, net.minecraft.world.level.material.MapColor.COLOR_PURPLE, 5.0f, net.minecraft.world.level.block.SoundType.STONE)));
         GatheringContent.CRYING_OBSIDIAN_CHAIR_ITEM.bindValue(Registry.register(BuiltInRegistries.ITEM, Gathering.id(GatheringContent.CRYING_OBSIDIAN_CHAIR_ID),
-                GatheringContent.createStoneChairItem(GatheringContent.CRYING_OBSIDIAN_CHAIR.get())));
+                GatheringContent.createStoneChairItem(GatheringContent.CRYING_OBSIDIAN_CHAIR_ID, GatheringContent.CRYING_OBSIDIAN_CHAIR.get())));
         GatheringContent.CHAIR_SEAT.bindValue(Registry.register(
                 BuiltInRegistries.ENTITY_TYPE, Gathering.id(dev.gathering.block.ChairSeat.ID), GatheringContent.createChairSeat()));
 
@@ -244,21 +241,20 @@ final class GatheringRegistration {
         // Every counter in every wood, which is what GatheringVillagers builds. Passing the one plain
         // block here left a shop built out of spruce or birch a shop no villager on this loader would
         // ever take a job at, while the same shop worked on the other one.
-        dev.gathering.village.GatheringVillagers.COUNTER_POI.bindValue(Registry.register(
-                BuiltInRegistries.POINT_OF_INTEREST_TYPE, Gathering.id(GatheringContent.SHOP_COUNTER_ID),
-                dev.gathering.village.GatheringVillagers.createCounterPoi()));
+        // Through Fabric's helper, and not the registry alone: that names the point of interest and
+        // leaves out the map from a block to its job site, which is the one the world looks in when a
+        // counter is placed. Registered the plain way, no villager here ever worked at any of them.
+        dev.gathering.village.GatheringVillagers.COUNTER_POI.bindValue(
+                net.fabricmc.fabric.api.object.builder.v1.world.poi.PoiHelper.register(
+                        Gathering.id(GatheringContent.SHOP_COUNTER_ID),
+                        dev.gathering.village.GatheringVillagers.COUNTER_TICKETS,
+                        dev.gathering.village.GatheringVillagers.COUNTER_REACH,
+                        dev.gathering.village.GatheringVillagers.counterStates()));
         dev.gathering.village.GatheringVillagers.SHOPKEEPER.bindValue(Registry.register(
                 BuiltInRegistries.VILLAGER_PROFESSION,
                 Gathering.id(dev.gathering.village.GatheringVillagers.SHOPKEEPER_ID),
                 dev.gathering.village.GatheringVillagers.createShopkeeper()));
-        for (int level = 1; level <= dev.gathering.core.sealed.ShopTier.LEVELS; level++) {
-            List<net.minecraft.world.entity.npc.VillagerTrades.ItemListing> listings =
-                    dev.gathering.village.ShopTrades.at(level);
-            net.fabricmc.fabric.api.object.builder.v1.trade.TradeOfferHelper
-                    .registerVillagerOffers(
-                            dev.gathering.village.GatheringVillagers.SHOPKEEPER.get(), level,
-                            factories -> factories.addAll(listings));
-        }
+        VersionExtras.install();
 
         dev.gathering.registry.GatheringLoot.SEALED_PRODUCT.bindValue(Registry.register(
                 BuiltInRegistries.LOOT_POOL_ENTRY_TYPE,
@@ -268,7 +264,7 @@ final class GatheringRegistration {
         Registry.register(
                 BuiltInRegistries.CREATIVE_MODE_TAB,
                 Gathering.id("main"),
-                FabricItemGroup.builder()
+                FabricCreativeModeTab.builder()
                         .title(Component.translatable("itemGroup." + Gathering.MOD_ID + ".main"))
                         .icon(() -> new ItemStack(deck))
                         // One order, shared with NeoForge, with every family whole and no plain

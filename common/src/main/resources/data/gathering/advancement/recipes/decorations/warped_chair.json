@@ -28,7 +28,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:warped_chair"
+        "recipes": "gathering:warped_chair"
       }
     }
   },

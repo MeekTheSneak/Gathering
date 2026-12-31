@@ -18,6 +18,7 @@ import com.google.gson.JsonObject;
 import dev.gathering.core.card.CardMetadata;
 import dev.gathering.core.scryfall.CardQuery;
 import dev.gathering.core.scryfall.DiskCardMetadataStore;
+import dev.gathering.core.testing.Fixtures;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -113,6 +114,33 @@ class BulkCardIndexTest {
                     .map(CardMetadata::scryfallId).contains(DELVER);
             assertThat(ids(index.printingsOf("Insectile Aberration"))).containsExactly(DELVER);
             assertThat(index.find(CardQuery.byName("No Such Card"))).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("a name means the card called that, however much cheaper a card with it on the back is")
+    void aNameMeansTheCardCalledThat(@TempDir Path dir) throws IOException {
+        List<JsonObject> cards = List.of(
+                Fixtures.printing("Demonic Tutor", "cmm", "150", "70.92"),
+                Fixtures.printing("Demonic Tutor", "uma", "93", "60.27"),
+                Fixtures.printing("Emeritus of Woe // Demonic Tutor", "sos", "80", "11.44",
+                        "Emeritus of Woe", "Demonic Tutor"),
+                Fixtures.printing("Doubling Cube", "10e", "321", "30.00"),
+                Fixtures.printing("Doubling Cube // Doubling Cube", "sld", "1099", "28.53",
+                        "Doubling Cube", "Doubling Cube"),
+                Fixtures.printing("SP//dr, Piloted by Peni", "spm", "147", "1.00"),
+                Fixtures.printing("Nazgûl", "ltr", "100", "5.00"),
+                Fixtures.json("fire_ice"));
+        try (BulkCardIndex index = built(dir, BulkFixtures.asArray(cards))) {
+            assertThat(index.find(CardQuery.byName("Demonic Tutor"))).map(CardMetadata::setCode).contains("uma");
+            assertThat(index.printingsOf("Demonic Tutor")).extracting(CardMetadata::setCode).containsExactly("uma", "cmm");
+            assertThat(index.find(CardQuery.byName("Emeritus of Woe"))).map(CardMetadata::setCode).contains("sos");
+            // Both sides of it are Doubling Cube, so it is a printing of Doubling Cube like any other.
+            assertThat(index.printingsOf("Doubling Cube")).extracting(CardMetadata::setCode).containsExactly("sld", "10e");
+
+            for (String written : List.of("SP//dr, Piloted by Peni", "Nazgul", "Nazgûl", "Fire/Ice", "Fire//Ice", "Ice")) {
+                assertThat(index.find(CardQuery.byName(written))).as(written).isPresent();
+            }
         }
     }
 

@@ -3,7 +3,9 @@ package dev.gathering.core.scryfall;
 import com.google.gson.JsonObject;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Matcher;
 
 /**
  * One request for one card, in the shapes Scryfall's collection endpoint accepts.
@@ -54,10 +56,34 @@ public sealed interface CardQuery {
      * either half alone returns the whole card. So every split card, transform card and modal
      * double-faced card in a list would silently fail to import.
      * <p>Verified against the live API rather than inferred; see DIALECT.md.
+     * <p>Only where there is a space beside the slashes, which is how a combined name is written.
+     * "SP//dr, Piloted by Peni" is one card with slashes in its name, and cut at them it was
+     * "SP", which is nobody. A name written "Fire//Ice" or "Fire/Ice" cannot be told from that by
+     * looking, so it goes as it is and {@link #byFirstFace} is asked if nothing answers.
      */
     static String lookupName(String name) {
-        int split = name.indexOf("//");
-        return split < 0 ? name : name.substring(0, split).strip();
+        Matcher split = CardNames.SPACED_SLASHES.matcher(name);
+        return split.find() ? name.substring(0, split.start()).strip() : name;
+    }
+
+    /**
+     * The same question asked by the first face alone, for a name with a slash in it that
+     * {@link #lookupName} left whole. Empty where there is no other way to read the name.
+     */
+    static Optional<CardQuery> byFirstFace(CardQuery query) {
+        return switch (query) {
+            case ByName named -> firstFaceOf(named.name()).map(CardQuery::byName);
+            case ByNameInSet inSet -> firstFaceOf(inSet.name()).map(face -> byNameInSet(face, inSet.setCode()));
+            case ById byId -> Optional.empty();
+            case ByPrinting printing -> Optional.empty();
+        };
+    }
+
+    private static Optional<String> firstFaceOf(String name) {
+        int slash = name.indexOf('/');
+        return slash <= 0 || CardNames.SPACED_SLASHES.matcher(name).find()
+                ? Optional.empty()
+                : Optional.of(name.substring(0, slash).strip()).filter(face -> !face.isEmpty());
     }
 
     record ById(UUID id) implements CardQuery {

@@ -5,10 +5,9 @@ import dev.gathering.core.card.CardIdentity;
 import dev.gathering.item.GatheringContent;
 import java.util.List;
 import java.util.UUID;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.GameType;
@@ -21,11 +20,11 @@ import net.minecraft.world.phys.AABB;
  * is Fabric's own breaking path, which is vanilla's: NeoForge patches the same method, so the rule both
  * share is checked on each.
  */
-public class FabricCreativeBreakGameTest implements FabricGameTest {
+public class FabricCreativeBreakGameTest {
 
     private static final UUID FOREST = UUID.fromString("abababab-6666-4666-8666-666666666666");
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void aCollectionBrokenInCreativeComesUpWithItsCards(GameTestHelper helper) {
         BlockPos at = new BlockPos(1, 1, 1);
         BlockPos where = helper.absolutePos(at);

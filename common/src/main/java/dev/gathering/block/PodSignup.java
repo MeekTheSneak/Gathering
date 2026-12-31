@@ -4,6 +4,7 @@ import dev.gathering.core.draft.PodLobby;
 import dev.gathering.core.draft.PodSettings;
 import dev.gathering.item.PackComponent;
 import dev.gathering.registry.GatheringComponents;
+import dev.gathering.server.SavedTags;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -11,7 +12,6 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -111,7 +111,7 @@ public record PodSignup(UUID host, PodSettings settings, List<Held> held) {
 
     public CompoundTag write(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
-        tag.putUUID(HOST, host);
+        SavedTags.putUuid(tag, HOST, host);
         tag.putString(KIND, settings.kind().name());
         tag.putString(SOURCE, settings.source().name());
         tag.putString(SET_MODE, settings.sets().mode().name());
@@ -127,8 +127,8 @@ public record PodSignup(UUID host, PodSettings settings, List<Held> held) {
         ListTag packs = new ListTag();
         for (Held pack : held) {
             CompoundTag entry = new CompoundTag();
-            entry.putUUID(CONTRIBUTOR, pack.contributor());
-            entry.put(PACK, pack.pack().save(registries));
+            SavedTags.putUuid(entry, CONTRIBUTOR, pack.contributor());
+            entry.put(PACK, SavedTags.stack(pack.pack(), registries));
             packs.add(entry);
         }
         tag.put(HELD, packs);
@@ -153,34 +153,34 @@ public record PodSignup(UUID host, PodSettings settings, List<Held> held) {
      */
     public static Loaded read(
             CompoundTag tag, HolderLookup.Provider registries, java.util.function.Consumer<UUID> unreadable) {
-        UUID host = tag.getUUID(HOST);
+        UUID host = SavedTags.uuid(tag, HOST);
         PodSettings settings;
         boolean broken = false;
         try {
             List<String> named = new ArrayList<>();
-            ListTag sets = tag.getList(SETS, Tag.TAG_STRING);
+            ListTag sets = tag.getListOrEmpty(SETS);
             for (int index = 0; index < sets.size(); index++) {
-                named.add(sets.getString(index));
+                named.add(sets.getStringOr(index, ""));
             }
             settings = new PodSettings(
-                    PodSettings.Kind.valueOf(tag.getString(KIND)),
-                    PodSettings.Source.valueOf(tag.getString(SOURCE)),
-                    new PodSettings.SetRule(PodSettings.SetRule.Mode.valueOf(tag.getString(SET_MODE)), named),
-                    tag.getInt(PACKS_EACH),
-                    tag.getInt(PICKS),
-                    PodSettings.CardsGo.valueOf(tag.getString(CARDS_GO)),
-                    tag.getInt(PICK_SECONDS));
+                    PodSettings.Kind.valueOf(tag.getStringOr(KIND, "")),
+                    PodSettings.Source.valueOf(tag.getStringOr(SOURCE, "")),
+                    new PodSettings.SetRule(PodSettings.SetRule.Mode.valueOf(tag.getStringOr(SET_MODE, "")), named),
+                    tag.getIntOr(PACKS_EACH, 0),
+                    tag.getIntOr(PICKS, 0),
+                    PodSettings.CardsGo.valueOf(tag.getStringOr(CARDS_GO, "")),
+                    tag.getIntOr(PICK_SECONDS, 0));
             broken = settings.problem().isPresent();
         } catch (IllegalArgumentException unreadableSettings) {
             settings = PodSettings.usual(PodSettings.Kind.DRAFT);
             broken = true;
         }
         List<Held> held = new ArrayList<>();
-        ListTag packs = tag.getList(HELD, Tag.TAG_COMPOUND);
+        ListTag packs = tag.getListOrEmpty(HELD);
         for (int index = 0; index < packs.size(); index++) {
-            CompoundTag entry = packs.getCompound(index);
-            UUID contributor = entry.hasUUID(CONTRIBUTOR) ? entry.getUUID(CONTRIBUTOR) : null;
-            ItemStack pack = ItemStack.parse(registries, entry.getCompound(PACK)).orElse(ItemStack.EMPTY);
+            CompoundTag entry = packs.getCompoundOrEmpty(index);
+            UUID contributor = SavedTags.hasUuid(entry, CONTRIBUTOR) ? SavedTags.uuid(entry, CONTRIBUTOR) : null;
+            ItemStack pack = SavedTags.readStack(registries, entry.getCompoundOrEmpty(PACK)).orElse(ItemStack.EMPTY);
             if (contributor == null || pack.isEmpty()) {
                 if (contributor != null) {
                     unreadable.accept(contributor);

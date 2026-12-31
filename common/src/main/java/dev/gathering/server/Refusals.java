@@ -67,7 +67,7 @@ public final class Refusals {
         if (player == null || reason == null || reason.isBlank()) {
             return;
         }
-        int now = player.server.getTickCount();
+        int now = player.level().getServer().getTickCount();
         UUID who = player.getUUID();
         Run run = RUNS.get(who);
 
@@ -103,8 +103,8 @@ public final class Refusals {
      * burst had arrived.
      */
     private static void armTheTally(ServerPlayer player, UUID who) {
-        ServerTicks.on(key(who), player.server.getTickCount() + FOLDING_TICKS + 1, () -> {
-            ServerPlayer still = player.server.getPlayerList().getPlayer(who);
+        ServerTicks.on(key(who), player.level().getServer().getTickCount() + FOLDING_TICKS + 1, () -> {
+            ServerPlayer still = player.level().getServer().getPlayerList().getPlayer(who);
             if (still != null) {
                 settle(still, who);
             } else {

@@ -3,7 +3,7 @@ package dev.gathering.sound;
 import dev.gathering.Gathering;
 import dev.gathering.registry.Registered;
 import java.util.List;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 
 /**
@@ -57,6 +57,6 @@ public final class GatheringSounds {
     /** The event to register for one of these, built the same way on either loader. */
     public static SoundEvent create(String id) {
         return SoundEvent.createVariableRangeEvent(
-                ResourceLocation.fromNamespaceAndPath(Gathering.MOD_ID, id));
+                Identifier.fromNamespaceAndPath(Gathering.MOD_ID, id));
     }
 }

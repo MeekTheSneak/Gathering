@@ -1,10 +1,8 @@
 package dev.gathering.client;
 
 import dev.gathering.core.ui.Rect;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Where a turned card actually lands, for the things drawn around it that cannot turn with it.
@@ -15,8 +13,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * edge that had turned away.
  * <p>What is checked is the arithmetic behind the fix: the box the card really occupies.
  */
-@GameTestHolder("gathering")
-@PrefixGameTestTemplate(false)
 public final class CardLensBoundsGameTest {
 
     private static final Rect CARD = new Rect(100, 40, 120, 168);

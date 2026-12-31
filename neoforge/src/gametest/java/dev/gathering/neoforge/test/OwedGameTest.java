@@ -1,18 +1,14 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.item.CardItem;
 import dev.gathering.item.PackItem;
 import dev.gathering.server.Owed;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What the server owes somebody who was not there to take it.
@@ -21,8 +17,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * were handed to nobody. Now what they are owed is written down and given to them when they
  * next join.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class OwedGameTest {
 
     private static final UUID BOLT = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111");
@@ -373,7 +367,7 @@ public final class OwedGameTest {
 
     private static int countOf(ServerPlayer player, Class<?> kind) {
         int found = 0;
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (!stack.isEmpty() && kind.isInstance(stack.getItem())) {
                 found += stack.getCount();
             }

@@ -1,9 +1,12 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.card.Rarity;
 import dev.gathering.core.collection.CollectionSearch;
-import dev.gathering.core.ui.CardShape;
+import dev.gathering.core.ui.CardGridLayout;
+import dev.gathering.core.ui.ListScroll;
+import dev.gathering.core.ui.PagedRows;
 import dev.gathering.core.ui.Rect;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
@@ -14,10 +17,13 @@ import dev.gathering.network.CollectionSearchPayload;
 import dev.gathering.network.CollectionTakePayload;
 import dev.gathering.network.OpenCollectionPayload;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -29,8 +35,8 @@ import net.minecraft.network.chat.Component;
  * {@link ClientHoverState}, so the read key opens the panel it opens everywhere else.
  * <p>Searching happens on the server, so nothing here filters: the box and the buttons ask
  * and a page comes back, which makes the screen behave the same on ten cards and ten
- * thousand. The page is sized from what this window has room for, so the server never sends a
- * card nobody can see.
+ * thousand. The grid scrolls over the whole answer and only the pages scrolled to are ever
+ * sent - see {@link PagedRows}, which says which one is worth asking for next.
  * <p>Deliberately <b>not</b> a {@link CardPreviewHost}: that marker tells the read overlay to
  * stay out of a screen drawing its own preview, and this one draws none. Claiming it stopped
  * the read key working in one of the two places somebody most wants to read a card.
@@ -88,10 +94,19 @@ public final class CollectionScreen extends Screen {
      * reads as the box being the wrong size rather than as the cards being drawn outside it.
      */
     private static final int HOVER_REACH = 2;
-    private static final int ROOM_ABOVE = STACK_DEEPEST * STACK_STEP;
-    private static final int ROOM_RIGHT = STACK_DEEPEST * STACK_STEP;
-    private static final int ROOM_LEFT = HOVER_REACH;
-    private static final int ROOM_BELOW = HOVER_REACH;
+    private static final CardGridLayout.Reach REACH = new CardGridLayout.Reach(
+            STACK_DEEPEST * STACK_STEP, STACK_DEEPEST * STACK_STEP, HOVER_REACH, HOVER_REACH);
+
+    /**
+     * How many cards are asked for at once.
+     * <p>More than most windows show, so an ordinary turn of the wheel lands on cards that are already
+     * here, and few enough that opening a collection does not send a hundred cards' rules text.
+     */
+    private static final int CARDS_A_PAGE = 48;
+
+    /** How often a card the server had no name for is asked about again, and how many times. */
+    private static final int LOOK_AGAIN_EVERY = 40;
+    private static final int LOOKS_AGAIN = 5;
 
     private static final int COUNT_TEXT = 0xFFFFF0D0;
     private static final int FOIL_MARK = 0xFFE8C86A;
@@ -128,10 +143,17 @@ public final class CollectionScreen extends Screen {
 
     private CollectionQuery query = CollectionQuery.EVERYTHING;
     private boolean descending;
-    private int page;
-    private int pages = 1;
-    private int matched;
-    private List<CollectionPagePayload.Row> rows = List.of();
+    private final PagedRows<CollectionPagePayload.Row> cards = new PagedRows<>(CARDS_A_PAGE);
+    /** How far down the grid is scrolled, in pixels. Read through {@link #scrolled()}, which keeps it in reach. */
+    private int scroll;
+    /** What is left of a turn of the wheel too small to move a whole pixel, which a trackpad sends plenty of. */
+    private double scrollOwed;
+    /** How far down its thumb the scrollbar was taken hold of, or -1 while nobody has hold of it. */
+    private int thumbHeldAt = -1;
+    private int ticks;
+    private int looksAgain;
+    /** When the search box last changed, or zero when what is in it has been asked for. */
+    private long typedAt;
 
     /** Whether the syntax card is up over the grid. Off by default: it is a reminder, not a page. */
     private boolean showingSyntax;
@@ -156,7 +178,7 @@ public final class CollectionScreen extends Screen {
 
     /** Opens one, replacing whatever collection was open before. */
     public static void show(OpenCollectionPayload opened) {
-        net.minecraft.client.Minecraft.getInstance().setScreen(new CollectionScreen(opened));
+        net.minecraft.client.Minecraft.getInstance().gui.setScreen(new CollectionScreen(opened));
     }
 
     /**
@@ -168,7 +190,7 @@ public final class CollectionScreen extends Screen {
      */
     public static void accept(CollectionPagePayload payload) {
         net.minecraft.client.gui.screens.Screen open =
-                net.minecraft.client.Minecraft.getInstance().screen;
+                net.minecraft.client.Minecraft.getInstance().gui.screen();
         if (open instanceof CollectionScreen screen && screen.where.equals(payload.where())) {
             screen.take(payload);
         } else if (open instanceof DeckBuilderScreen builder) {
@@ -177,13 +199,19 @@ public final class CollectionScreen extends Screen {
     }
 
     private void take(CollectionPagePayload payload) {
-        this.page = payload.page();
-        this.pages = Math.max(1, payload.pages());
+        boolean newSearch = cards.answered(
+                payload.revision(), payload.page(), payload.counts().matched(), payload.rows());
         this.total = payload.counts().total();
         this.distinct = payload.counts().distinct();
-        this.matched = payload.counts().matched();
-        this.rows = payload.rows();
-        updateButtons();
+        if (newSearch) {
+            // At the top of the new answer, and not before it: moving when the question was asked would
+            // jump the old answer to its top for the moment it is still up.
+            scrollTo(0);
+            this.looksAgain = 0;
+        } else {
+            scrollTo(scroll);
+        }
+        askForWhatIsMissing();
     }
 
     @Override
@@ -193,9 +221,9 @@ public final class CollectionScreen extends Screen {
         searchBox.setMaxLength(CollectionQuery.MOST_CHARACTERS);
         searchBox.setHint(Component.translatable("screen.gathering.collection.search_hint"));
         searchBox.setValue(query.text());
-        // Asked when the search is finished rather than while it is being typed: every
-        // keystroke would be a packet and a pass over the whole collection.
-        searchBox.setResponder(text -> { });
+        // Asked once the typing pauses rather than for every letter of it: every keystroke would be
+        // a packet and a pass over the whole collection.
+        searchBox.setResponder(text -> typedAt = System.currentTimeMillis());
         addRenderableWidget(searchBox);
 
         // The one thing that says the box takes more than a name. A search language nobody is
@@ -222,12 +250,12 @@ public final class CollectionScreen extends Screen {
         previousButton = GatheringButtons.arrow(this.width - MARGIN - 52, MARGIN + 20, 24, 18,
                 GatheringSprites.Element.ARROW_LEFT,
                 Component.translatable("screen.gathering.collection.previous_page"),
-                () -> turnTo(page - 1));
+                () -> turnAPage(-1));
         addRenderableWidget(previousButton);
         nextButton = GatheringButtons.arrow(this.width - MARGIN - 26, MARGIN + 20, 26, 18,
                 GatheringSprites.Element.ARROW_RIGHT,
                 Component.translatable("screen.gathering.collection.next_page"),
-                () -> turnTo(page + 1));
+                () -> turnAPage(1));
         addRenderableWidget(nextButton);
 
         // Color and rarity are buttons rather than something to type, because a search box
@@ -256,7 +284,7 @@ public final class CollectionScreen extends Screen {
         addRenderableWidget(rarityButton);
         addRenderableWidget(GatheringButtons.of(row.build(),
                 Component.translatable("screen.gathering.collection.build_deck"),
-                () -> this.minecraft.setScreen(new DeckBuilderScreen(this, where, label))));
+                () -> this.minecraft.gui.setScreen(new DeckBuilderScreen(this, where, label))));
 
         // Laid out right to left from the corner, each one off the end of the last.
         int cornerTop = this.height - BOTTOM_BAR + 8;
@@ -286,7 +314,7 @@ public final class CollectionScreen extends Screen {
             addRenderableWidget(GatheringButtons.of(
                     shareLeft, cornerTop, SHARE_WIDE, CORNER_BUTTON,
                     Component.translatable("screen.gathering.collection.share"),
-                    () -> CollectionKeysScreen.show(where)));
+                    () -> CollectionKeysScreen.show(where, this)));
         }
 
         // A way out somebody can see. Every other panel in the mod has one, and this one
@@ -297,11 +325,13 @@ public final class CollectionScreen extends Screen {
                 Component.translatable("gui.done"), this::onClose));
 
         setInitialFocus(searchBox);
-        updateButtons();
-        // Here rather than when the collection opened: this is the first moment anything
-        // knows how tall the window is, and it runs again on every resize, so the page always
-        // fits the box it is drawn in.
-        askFor(page);
+        thumbHeldAt = -1;
+        // Where it was, as near as a window of another size allows. Asked for again rather than trusted,
+        // because this also runs on the way back from another screen: the overview takes cards out, and a
+        // deck built from here takes a hundred. With nothing read yet, this is the first question.
+        scrollTo(scroll);
+        cards.changed();
+        askForWhatIsMissing();
     }
 
     /** WUBRG and colorless, in the order a player reads them. */
@@ -343,7 +373,7 @@ public final class CollectionScreen extends Screen {
         query = query.inColors(now.contains(color)
                 ? now.replace(color, "")
                 : now + color);
-        askFor(0);
+        searchAgain();
     }
 
     private void nextRarity() {
@@ -355,7 +385,7 @@ public final class CollectionScreen extends Screen {
             }
         }
         query = query.ofRarity(RARITIES[(at + 1) % RARITIES.length]);
-        askFor(0);
+        searchAgain();
     }
 
     private Component rarityLabel() {
@@ -376,11 +406,12 @@ public final class CollectionScreen extends Screen {
         if (rarityButton != null) {
             rarityButton.setMessage(rarityLabel());
         }
+        int at = scrolled();
         if (previousButton != null) {
-            previousButton.active = page > 0;
+            previousButton.active = at > 0;
         }
         if (nextButton != null) {
-            nextButton.active = page + 1 < pages;
+            nextButton.active = at < grid().deepest();
         }
     }
 
@@ -410,49 +441,156 @@ public final class CollectionScreen extends Screen {
     private void nextSort() {
         CollectionSearch.Sort[] all = CollectionSearch.Sort.values();
         query = query.orderedBy(all[(query.sort().ordinal() + 1) % all.length]);
-        askFor(0);
+        searchAgain();
     }
 
     private void flipDirection() {
         descending = !descending;
-        askFor(0);
+        searchAgain();
     }
 
-    private void turnTo(int newPage) {
-        askFor(Math.clamp(newPage, 0, pages - 1));
-    }
-
-    private void askFor(int wanted) {
+    /** The same search box and buttons, asked from the top: something about the question has changed. */
+    private void searchAgain() {
+        typedAt = 0;
         query = query.searchingFor(searchBox == null ? query.text() : searchBox.getValue());
-        ClientNetworking.send(
-                new CollectionSearchPayload(
-                        where, query, descending, wanted, cellsThatFit(), false));
+        cards.restart();
+        updateButtons();
+        askForWhatIsMissing();
     }
 
     /**
-     * The grid this window has room for: how wide a card is, and how many fit across and down.
-     * <p>Worked out once and asked for by everything, because the click test and the drawing
-     * have to agree exactly - a grid drawn to one rule and hit-tested against another is a
-     * screen that takes the card next to the one you pointed at.
-     * <p>Cards are fitted to a wanted width rather than a fixed column count, so a wide window
-     * shows more of the collection rather than the same nine cards blown up, and a narrow one
-     * falls to a single column rather than to slivers.
+     * Asks for the next page the grid wants, if it wants one.
+     * <p>Called whenever that could have changed - a scroll, an answer, a card taken - and once a tick, for a
+     * page whose answer never came. Nothing is sent while one is still being waited for.
      */
-    private record Grid(int cardWidth, int cardHeight, int columns, int rows, int left, int top) {
-
-        int cells() {
-            return Math.max(1, columns * rows);
-        }
-
-        Rect cellAt(int index) {
-            int column = index % columns;
-            int row = index / columns;
-            return new Rect(
-                    left + column * (cardWidth + GRID_GAP),
-                    top + row * (cardHeight + GRID_GAP),
-                    cardWidth, cardHeight);
-        }
+    private void askForWhatIsMissing() {
+        CardGridLayout grid = grid();
+        cards.next(grid.firstShowing(scrolled()), grid.lastShowing(scrolled()), ticks).ifPresent(ask ->
+                ClientNetworking.send(new CollectionSearchPayload(
+                        where, query, descending, ask.page(), cards.perPage(), false, ask.revision())));
     }
+
+    @Override
+    public void tick() {
+        super.tick();
+        ticks++;
+        if (typedAt != 0 && System.currentTimeMillis() - typedAt >= DeckBuilderScreen.SETTLES_AFTER_MILLIS) {
+            typedAt = 0;
+            if (!searchBox.getValue().trim().equals(query.text())) {
+                searchAgain();
+            }
+        }
+        // A card the server had never looked up comes without its name, and the server looks it up because it
+        // was asked about. So the page is worth asking for again a moment later, a few times over: a card
+        // nobody can name is not worth asking about for ever.
+        if (ticks % LOOK_AGAIN_EVERY == 0 && looksAgain < LOOKS_AGAIN) {
+            int unnamed = firstUnnamedShowing();
+            if (unnamed >= 0) {
+                looksAgain++;
+                cards.lookAgain(unnamed);
+            }
+        }
+        askForWhatIsMissing();
+    }
+
+    private int firstUnnamedShowing() {
+        CardGridLayout grid = grid();
+        for (int index = grid.firstShowing(scrolled()); index <= grid.lastShowing(scrolled()); index++) {
+            if (cards.at(index).filter(row -> row.about().isEmpty()).isPresent()) {
+                return index;
+            }
+        }
+        return -1;
+    }
+
+    // -------------------------------------------------------------- scrolling
+
+    /** How far down the grid is, kept to where a window of this size can be. */
+    private int scrolled() {
+        return grid().within(scroll);
+    }
+
+    private void scrollTo(int wanted) {
+        int now = grid().within(wanted);
+        if (now != scroll) {
+            scroll = now;
+            // More to look up where somebody has moved to.
+            looksAgain = 0;
+        }
+        updateButtons();
+    }
+
+    /** One boxful up or down, which is what the arrows and the page keys do. */
+    private void turnAPage(int way) {
+        CardGridLayout grid = grid();
+        scrollTo(scrolled() + way * grid.rowsWhole() * grid.rowPitch());
+        askForWhatIsMissing();
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        CardGridLayout grid = grid();
+        if (showingSyntax || !grid.scrolls() || !boxOnScreen().contains((int) mouseX, (int) mouseY)) {
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        // A row for each notch of a wheel, so the grid comes to rest on whole rows, and as much of one as a
+        // trackpad asks for. What is under a pixel is owed to the next one rather than dropped, or a slow
+        // drag of two fingers would never move it at all.
+        double by = -scrollY * grid.rowPitch() + (Math.signum(scrollOwed) == -Math.signum(scrollY) ? scrollOwed : 0);
+        scrollOwed = by - (int) by;
+        scrollTo(scrolled() + (int) by);
+        askForWhatIsMissing();
+        return true;
+    }
+
+    @Override
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseY = event.y();
+        if (thumbHeldAt < 0) {
+            return super.mouseDragged(event, dragX, dragY);
+        }
+        dragThumbTo((int) mouseY - thumbHeldAt);
+        return true;
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        thumbHeldAt = -1;
+        return super.mouseReleased(event);
+    }
+
+    private void dragThumbTo(int thumbTop) {
+        CardGridLayout grid = grid();
+        Rect track = grid.scrollbar();
+        scrollTo(ListScroll.dragged(
+                track.y(), track.height(), thumbTop, grid.contentHeight() - grid.deepest(), grid.contentHeight()));
+        askForWhatIsMissing();
+    }
+
+    /**
+     * Takes hold of the scrollbar, if that is where this press landed.
+     * <p>On the thumb it is held where it was caught; anywhere else on the track the thumb comes to the
+     * cursor and is held by its middle, so one press goes straight to that part of the collection.
+     */
+    private boolean takeHoldOfTheBar(double mouseX, double mouseY) {
+        CardGridLayout grid = grid();
+        Rect track = grid.scrollbar();
+        if (!grid.scrolls() || !track.contains((int) mouseX, (int) mouseY)) {
+            return false;
+        }
+        int[] thumb = thumb(grid);
+        int down = (int) mouseY - thumb[0];
+        thumbHeldAt = down >= 0 && down < thumb[1] ? down : thumb[1] / 2;
+        dragThumbTo((int) mouseY - thumbHeldAt);
+        return true;
+    }
+
+    private int[] thumb(CardGridLayout grid) {
+        return ListScroll.thumb(grid.scrollbar().y(), grid.scrollbar().height(),
+                scrolled(), grid.contentHeight() - grid.deepest(), grid.contentHeight());
+    }
+
+    // -------------------------------------------------------------- the grid
 
     /** The recessed box the grid is drawn in, which is the thing nothing may spill out of. */
     Rect boxOnScreen() {
@@ -462,84 +600,60 @@ public final class CollectionScreen extends Screen {
     }
 
     /**
-     * Everything one cell's card really covers: the stack leaning off it and the hover ring.
+     * Everything one card on the screen really covers: the stack leaning off it and the hover ring.
      * <p>Package-private, for the scripted run. A cell's own rectangle says nothing about
      * this, and the one thing worth checking is that the two agree about staying inside the
      * box.
      */
     Rect drawnAt(int index) {
-        Rect cell = grid().cellAt(index);
-        return new Rect(cell.x() - ROOM_LEFT, cell.y() - ROOM_ABOVE,
-                cell.width() + ROOM_LEFT + ROOM_RIGHT,
-                cell.height() + ROOM_ABOVE + ROOM_BELOW);
-    }
-
-    private Grid grid() {
-        // The room the cards get, not the room the box has: what a stack leans into and what
-        // a hover ring reaches into are taken off first, so a cell laid out here can be drawn
-        // in full without any of it landing outside the box.
-        int room = Math.max(CARD_WIDTH_LEAST,
-                this.width - MARGIN * 2 - ROOM_LEFT - ROOM_RIGHT);
-        int down = Math.max(1,
-                this.height - BOTTOM_BAR - TOP_BAR - ROOM_ABOVE - ROOM_BELOW);
-
-        int cardWidth = Math.min(CARD_WIDTH_WANTED, room);
-        int cardHeight = CardShape.heightFor(cardWidth);
-        // Never taller than the whole grid, whatever the width says.
-        if (cardHeight > down) {
-            cardHeight = down;
-            cardWidth = CardShape.widthFor(cardHeight);
-        }
-        // And small enough for two rows wherever a card that size is still a card. A
-        // collection showing one row of four is a page turn every four cards, which is the
-        // list this replaced with extra steps. Height drives the width here rather than the
-        // other way round, because the vertical room is what is short - deriving the height
-        // from a width fitted to fill the row grows the card straight back past the budget.
-        int forTwoRows = (down - GRID_GAP) / 2;
-        if (cardHeight > forTwoRows && CardShape.heightFor(CARD_WIDTH_LEAST) <= forTwoRows) {
-            cardHeight = forTwoRows;
-            cardWidth = CardShape.widthFor(cardHeight);
-        }
-
-        int columns = Math.max(1, (room + GRID_GAP) / (cardWidth + GRID_GAP));
-        int rows = Math.max(1, (down + GRID_GAP) / (cardHeight + GRID_GAP));
-
-        // Centered in what is left over, so the grid sits in its panel rather than against one
-        // edge of it with a wide gutter down the other.
-        int usedAcross = columns * cardWidth + GRID_GAP * (columns - 1);
-        return new Grid(cardWidth, cardHeight, columns, rows,
-                MARGIN + ROOM_LEFT + (room - usedAcross) / 2, TOP_BAR + ROOM_ABOVE);
+        Rect cell = grid().cellAt(index, scrolled());
+        return new Rect(cell.x() - REACH.left(), cell.y() - REACH.above(),
+                cell.width() + REACH.left() + REACH.right(),
+                cell.height() + REACH.above() + REACH.below());
     }
 
     /**
-     * How many cards this window has room for.
-     * <p>Sent with every search, because a page bigger than the grid is cards nobody can see -
-     * and, worse, cards somebody can click on without seeing, since a click is a position and
-     * anything below the fold is still under the cursor.
+     * Where every card is, for the drawing and the clicking both.
+     * <p>Cards are fitted to a wanted width rather than a fixed column count, so a wide window shows more of
+     * the collection rather than the same nine cards blown up. Checked at every window size in the pure
+     * module.
      */
+    private CardGridLayout grid() {
+        return CardGridLayout.of(
+                new Rect(MARGIN, TOP_BAR, this.width - MARGIN * 2, this.height - BOTTOM_BAR - TOP_BAR),
+                REACH, CARD_WIDTH_WANTED, CARD_WIDTH_LEAST, GRID_GAP, cards.count());
+    }
+
+    /** How many cards this window shows whole at once. */
     int cellsThatFit() {
-        return grid().cells();
+        CardGridLayout grid = grid();
+        return grid.columns() * grid.rowsWhole();
     }
 
     @Override
-    public boolean keyPressed(int key, int scan, int modifiers) {
-        if (key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER
-                || key == org.lwjgl.glfw.GLFW.GLFW_KEY_KP_ENTER) {
-            askFor(0);
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        if (key == InputConstants.KEY_RETURN
+                || key == InputConstants.KEY_NUMPADENTER) {
+            searchAgain();
             return true;
         }
-        return super.keyPressed(key, scan, modifiers);
+        // The search box has the keyboard from the moment this opens, and a text box has no use for these two.
+        if (key == InputConstants.KEY_PAGEUP || key == InputConstants.KEY_PAGEDOWN) {
+            turnAPage(key == InputConstants.KEY_PAGEUP ? -1 : 1);
+            return true;
+        }
+        return super.keyPressed(event);
     }
 
     /**
      * The felt and the panel, under the widgets.
-     * <p>Drawn here rather than in {@code render} because {@code super.render} paints the
-     * menu background and then the widgets: anything drawn before it is blurred over, and
-     * anything drawn after it sits on top of the buttons.
+     * <p>Drawn here because the game finishes everything drawn here before it starts on the
+     * widgets: drawn after {@code super.extractRenderState}, it would sit on top of the buttons.
      */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.draw(graphics, Element.SCREEN_BACKDROP,
                 0, 0, this.width, this.height);
         Rect box = boxOnScreen();
@@ -547,14 +661,14 @@ public final class CollectionScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         Component title = label.isEmpty()
                 ? Component.translatable("screen.gathering.collection")
                 : Component.literal(label);
-        graphics.drawString(this.font, title, MARGIN, MARGIN, TEXT, false);
-        graphics.drawString(this.font,
+        graphics.text(this.font, title, MARGIN, MARGIN, TEXT, false);
+        graphics.text(this.font,
                 Component.translatable("screen.gathering.collection.holding", total, distinct),
                 MARGIN + this.font.width(title) + 8, MARGIN, DIM, false);
 
@@ -565,36 +679,47 @@ public final class CollectionScreen extends Screen {
         }
     }
 
-    private void drawRows(GuiGraphics graphics, int mouseX, int mouseY) {
-        int top = TOP_BAR;
-        int bottom = this.height - BOTTOM_BAR;
-        if (rows.isEmpty()) {
-            graphics.drawCenteredString(this.font,
-                    Component.translatable(total == 0
-                            ? "screen.gathering.collection.empty"
-                            : "screen.gathering.collection.nothing_found"),
-                    this.width / 2, (top + bottom) / 2 - 4, DIM);
+    private void drawRows(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
+        CardGridLayout grid = grid();
+        Rect box = grid.box();
+        if (cards.count() == 0) {
+            // Nothing said until there is an answer: "nothing found" for the moment before the first page
+            // lands is a collection telling its owner it is empty.
+            if (cards.answered()) {
+                graphics.centeredText(this.font,
+                        Component.translatable(total == 0
+                                ? "screen.gathering.collection.empty"
+                                : "screen.gathering.collection.nothing_found"),
+                        this.width / 2, (box.y() + box.bottom()) / 2 - 4, DIM);
+            }
             ClientHoverState.clear();
             return;
         }
 
-        Grid grid = grid();
-        CollectionPagePayload.Row over = null;
-        int shown = Math.min(rows.size(), grid.cells());
-        for (int index = 0; index < shown; index++) {
-            CollectionPagePayload.Row row = rows.get(index);
-            Rect cell = grid.cellAt(index);
-            boolean hovered = cell.contains(mouseX, mouseY);
-            drawCard(graphics, row, cell, hovered);
-            if (hovered) {
-                over = row;
+        int at = scrolled();
+        int pointed = grid.cardAt(mouseX, mouseY, at);
+        graphics.enableScissor(box.x(), box.y(), box.right(), box.bottom());
+        for (int index = grid.firstShowing(at); index <= grid.lastShowing(at); index++) {
+            Rect cell = grid.cellAt(index, at);
+            CollectionPagePayload.Row row = cards.at(index).orElse(null);
+            if (row == null) {
+                // On its way. A card back is what a card nobody has seen yet looks like everywhere else.
+                graphics.blit(RenderPipelines.GUI_TEXTURED, CardFaceRenderer.CARD_BACK, cell.x(), cell.y(), 0f, 0f,
+                        cell.width(), cell.height(), cell.width(), cell.height());
+            } else {
+                drawCard(graphics, row, cell, index == pointed);
             }
+        }
+        graphics.disableScissor();
+        if (grid.scrolls()) {
+            ListScrollbar.draw(graphics, grid.scrollbar(), at,
+                    grid.contentHeight() - grid.deepest(), grid.contentHeight());
         }
         // Whatever the cursor is on, offered to the read key - the same door every other
         // screen in the mod puts a card through, so Alt opens the panel here too.
-        ClientHoverState.setHovered(over == null
-                ? net.minecraft.world.item.ItemStack.EMPTY
-                : CardItem.of(over.card()));
+        ClientHoverState.setHovered(cards.at(pointed)
+                .map(row -> CardItem.of(row.card()))
+                .orElse(net.minecraft.world.item.ItemStack.EMPTY));
     }
 
     /**
@@ -606,11 +731,11 @@ public final class CollectionScreen extends Screen {
      * than one, since "1" on every card in a collection is noise on every card.
      */
     private void drawCard(
-            GuiGraphics graphics, CollectionPagePayload.Row row, Rect cell, boolean hovered) {
+            GuiGraphicsExtractor graphics, CollectionPagePayload.Row row, Rect cell, boolean hovered) {
         int behind = Math.min(STACK_DEEPEST, Math.max(0, row.count() - 1));
         for (int depth = behind; depth >= 1; depth--) {
             int offset = depth * STACK_STEP;
-            graphics.blit(CardFaceRenderer.CARD_BACK,
+            graphics.blit(RenderPipelines.GUI_TEXTURED, CardFaceRenderer.CARD_BACK,
                     cell.x() + offset, cell.y() - offset, 0f, 0f,
                     cell.width(), cell.height(), cell.width(), cell.height());
         }
@@ -620,7 +745,7 @@ public final class CollectionScreen extends Screen {
             // The server has the card and this client has never looked it up. Its own sleeve
             // rather than an empty box, and the word for it, so a collection that is still
             // fetching reads as one that is still fetching.
-            graphics.blit(CardFaceRenderer.CARD_BACK, cell.x(), cell.y(), 0f, 0f,
+            graphics.blit(RenderPipelines.GUI_TEXTURED, CardFaceRenderer.CARD_BACK, cell.x(), cell.y(), 0f, 0f,
                     cell.width(), cell.height(), cell.width(), cell.height());
             GuiText.drawCentered(graphics, this.font,
                     Component.translatable("screen.gathering.collection.unnamed"),
@@ -634,6 +759,7 @@ public final class CollectionScreen extends Screen {
             GatheringSprites.draw(graphics, Element.HOVER_RING,
                     cell.x() - 2, cell.y() - 2, cell.width() + 4, cell.height() + 4);
         }
+        CardNameColors.mark(graphics, row.card(), cell.x(), cell.y());
         if (row.card().foil()) {
             GuiText.drawFlushRight(graphics, this.font, Component.literal("\u2726"),
                     cell.right() - 3, cell.y() + 2, 1f, FOIL_MARK);
@@ -655,7 +781,7 @@ public final class CollectionScreen extends Screen {
      * copying a line that looks like the question being asked and changing a word. The list is
      * short on purpose: these are the ones worth knowing, and the box takes more.
      */
-    private void drawSyntax(GuiGraphics graphics) {
+    private void drawSyntax(GuiGraphicsExtractor graphics) {
         int line = this.font.lineHeight + 2;
         int wide = 0;
         for (int at = 0; at < SYNTAX_LINES; at++) {
@@ -680,7 +806,7 @@ public final class CollectionScreen extends Screen {
     /** How many lines the syntax card has. Written out so the strings and the loop agree. */
     private static final int SYNTAX_LINES = 10;
 
-    private void drawFooter(GuiGraphics graphics) {
+    private void drawFooter(GuiGraphicsExtractor graphics) {
         // Below the grid's wall, which reaches WALL past the grid: at +6 the first line was drawn
         // over the frame's bottom edge. Two lines of text still end inside the bar.
         int y = this.height - BOTTOM_BAR + WALL + 2;
@@ -694,16 +820,22 @@ public final class CollectionScreen extends Screen {
         int hintRight = cornerLeft - 8;
         int row = Math.max(0, hintRight - MARGIN);
 
-        // How many were found and which page of them this is, said as fully as the row allows.
-        // The page number is the part worth losing first - the pager below already shows which
-        // page is lit - and the last way is a number and a word.
-        Component found = Component.translatable(
-                "screen.gathering.collection.page", matched, page + 1, pages);
-        if (!GuiText.fitsWhole(this.font, found, row)) {
-            Component shorter = Component.translatable(
-                    "screen.gathering.collection.page_short", matched, page + 1, pages);
-            found = GuiText.fitsWhole(this.font, shorter, row) ? shorter
-                    : Component.translatable("screen.gathering.collection.found", matched);
+        // How many were found and which of them these are, said as fully as the row allows. Which ones is the
+        // part worth losing first - the scrollbar shows it too - and the last way is a number and a word.
+        CardGridLayout grid = grid();
+        int matched = cards.count();
+        Component found = Component.translatable("screen.gathering.collection.found", matched);
+        if (grid.scrolls()) {
+            int from = grid.firstShowing(scrolled()) + 1;
+            int to = grid.lastShowing(scrolled()) + 1;
+            for (String way : List.of(
+                    "screen.gathering.collection.showing", "screen.gathering.collection.showing_short")) {
+                Component fuller = Component.translatable(way, matched, from, to);
+                if (GuiText.fitsWhole(this.font, fuller, row)) {
+                    found = fuller;
+                    break;
+                }
+            }
         }
         GuiText.draw(graphics, this.font, found, MARGIN, y, row, DIM);
 
@@ -737,7 +869,7 @@ public final class CollectionScreen extends Screen {
         // state and two lines drawn at the same height would be one line on top of another.
         Component onTheBlock = blockGestureHint();
         if (onTheBlock != null) {
-            graphics.drawString(this.font, onTheBlock,
+            graphics.text(this.font, onTheBlock,
                     hintRight - this.font.width(onTheBlock), y + 11, DIM, false);
         }
     }
@@ -800,7 +932,7 @@ public final class CollectionScreen extends Screen {
         if (player == null) {
             return false;
         }
-        for (net.minecraft.world.item.ItemStack stack : player.getInventory().items) {
+        for (net.minecraft.world.item.ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (!stack.isEmpty() && stack.getItem() instanceof CardItem) {
                 return true;
             }
@@ -822,8 +954,11 @@ public final class CollectionScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (super.mouseClicked(mouseX, mouseY, button)) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
+        if (super.mouseClicked(event, doubled)) {
             return true;
         }
         // The syntax card is drawn over the grid, and the grid takes cards out of the box on
@@ -835,42 +970,35 @@ public final class CollectionScreen extends Screen {
             GatheringButtons.clickSound();
             return true;
         }
-        int index = cardUnder(mouseX, mouseY);
-        // Bounded by what is drawn, not only by what the page holds: between a window shrink
-        // and the re-asked page arriving, cards past the grid exist but are not on the
-        // screen, and a click in the blank strip below took an unseen card.
-        if (index < 0 || index >= rows.size()) {
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && takeHoldOfTheBar(mouseX, mouseY)) {
+            return true;
+        }
+        // Only a card that is on the screen and has arrived: a click on one still on its way is a click on
+        // a card back, and nobody has been shown what it would take.
+        CollectionPagePayload.Row row =
+                cards.at(grid().cardAt((int) mouseX, (int) mouseY, scrolled())).orElse(null);
+        if (row == null) {
             return false;
         }
-        CardComponent card = rows.get(index).card();
+        CardComponent card = row.card();
         // Shift-click looks at the card - every copy, and where the ones with a history have been -
         // and so does any click where there is nothing to take.
-        if (hasShiftDown() || !mayTake) {
-            CardOverviewScreen.open(this, where, card, rows.get(index).about().orElse(null), mayTake);
+        if (event.hasShiftDown() || !mayTake) {
+            CardOverviewScreen.open(this, where, card, row.about().orElse(null), mayTake);
             GatheringButtons.clickSound();
             return true;
         }
         // Left takes one, right takes four - a playset, which is what anybody taking more
         // than one card out of a binder is taking.
-        int howMany = button == 1 ? 4 : 1;
+        int howMany = button == InputConstants.MOUSE_BUTTON_RIGHT ? 4 : 1;
         ClientNetworking.send(new CollectionTakePayload(where, card, howMany));
-        // And then ask for the page again. Same connection, so the take is dealt with first;
-        // asking from here rather than being told keeps the search somebody is looking at in
-        // the one place that knows it.
-        askFor(page);
+        // And then ask for what is showing again. Same connection, so the take is dealt with
+        // first; asking from here rather than being told keeps the search somebody is looking
+        // at in the one place that knows it.
+        cards.changed();
+        askForWhatIsMissing();
         GatheringButtons.clickSound();
         return true;
-    }
-
-    /** Which card of the grid this point is on, or -1 for the gaps and the margins. */
-    private int cardUnder(double mouseX, double mouseY) {
-        Grid grid = grid();
-        for (int index = 0; index < grid.cells(); index++) {
-            if (grid.cellAt(index).contains((int) mouseX, (int) mouseY)) {
-                return index;
-            }
-        }
-        return -1;
     }
 
     @Override
@@ -889,14 +1017,17 @@ public final class CollectionScreen extends Screen {
      * <p>What pressing a row of the set-progress screen does. Straight to the first page
      * rather than wherever the last search was: the set being asked for is a different list,
      * and page nine of it is not where anybody wants to arrive.
+     * <p>Said in the search box, the way anybody could type it, so that it can be read and rubbed out.
+     * It was a filter of its own with nothing on the screen for it, and every search after it went on
+     * looking in that one set until the collection was closed and opened again.
      */
     public void showOnly(String setCode) {
-        query = new CollectionQuery(
-                "", setCode == null ? "" : setCode, "", "", null, query.sort());
+        String onlyThat = setCode == null || setCode.isBlank() ? "" : "s=" + setCode;
+        query = CollectionQuery.EVERYTHING.orderedBy(query.sort()).searchingFor(onlyThat);
         if (searchBox != null) {
-            searchBox.setValue("");
+            searchBox.setValue(onlyThat);
         }
-        askFor(0);
+        searchAgain();
     }
 
     /** What the screen is looking for, for the scripted run. */
@@ -904,9 +1035,12 @@ public final class CollectionScreen extends Screen {
         return query;
     }
 
-    /** What is on the page, for the scripted run. */
+    /** The cards on the screen that have arrived, in order, for the scripted run. */
     public List<CollectionPagePayload.Row> shown() {
-        return rows;
+        CardGridLayout grid = grid();
+        return java.util.stream.IntStream
+                .rangeClosed(grid.firstShowing(scrolled()), grid.lastShowing(scrolled()))
+                .mapToObj(cards::at).flatMap(java.util.Optional::stream).toList();
     }
 
     /** Where the footer's writing went, so the tour can check nothing was drawn over. */
@@ -924,6 +1058,6 @@ public final class CollectionScreen extends Screen {
         if (searchBox != null) {
             searchBox.setValue(text == null ? "" : text);
         }
-        askFor(0);
+        searchAgain();
     }
 }

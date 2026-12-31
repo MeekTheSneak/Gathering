@@ -40,7 +40,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:crimson_collection"
+        "recipes": "gathering:crimson_collection"
       }
     }
   },

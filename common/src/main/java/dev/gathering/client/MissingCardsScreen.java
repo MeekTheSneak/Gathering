@@ -1,8 +1,8 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.card.CardIdentity;
-import dev.gathering.core.card.Rarity;
 import dev.gathering.core.collection.MissingCards;
 import dev.gathering.core.ui.ListScreenLayout;
 import dev.gathering.core.ui.Rect;
@@ -10,7 +10,8 @@ import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
 import dev.gathering.network.SetMissingPayload;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -35,12 +36,6 @@ public final class MissingCardsScreen extends ChildScreen {
 
     private static final int TEXT = 0xFFE8E4DC;
     private static final int DIM = 0xFF9A9690;
-
-    /** A card's rarity, in the colors the game already prints rarities in. */
-    private static final int COMMON = 0xFFB8B8B8;
-    private static final int UNCOMMON = 0xFFB9C7D4;
-    private static final int RARE = 0xFFD9C07A;
-    private static final int MYTHIC = 0xFFD98C4A;
 
     private final MissingCards missing;
     private final int total;
@@ -70,12 +65,12 @@ public final class MissingCardsScreen extends ChildScreen {
     /** Opens it on the answer that was asked for, and ignores any other. */
     public static void accept(SetMissingPayload payload) {
         Minecraft client = Minecraft.getInstance();
-        if (!(client.screen instanceof SetProgressScreen sets)
+        if (!(client.gui.screen() instanceof SetProgressScreen sets)
                 || !payload.code().equals(waitingFor)) {
             return;
         }
         waitingFor = null;
-        client.setScreen(new MissingCardsScreen(sets, payload.asMissing(), payload.missing()));
+        client.gui.setScreen(new MissingCardsScreen(sets, payload.asMissing(), payload.missing()));
     }
 
     @Override
@@ -107,16 +102,16 @@ public final class MissingCardsScreen extends ChildScreen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.draw(graphics, Element.SETS_BACKDROP, 0, 0, this.width, this.height);
         GatheringSprites.panel(graphics, MARGIN - 8, MARGIN - 8,
                 this.width - (MARGIN - 8) * 2, this.height - (MARGIN - 8) * 2);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         GuiText.draw(graphics, this.font,
                 Component.translatable("screen.gathering.missing.heading", missing.name(), total),
@@ -169,7 +164,7 @@ public final class MissingCardsScreen extends ChildScreen {
      * than a word, because it is a column of three hundred and a word would be a column of
      * three hundred words nobody reads.
      */
-    private void drawRow(GuiGraphics graphics, MissingCards.Card card, Rect row) {
+    private void drawRow(GuiGraphicsExtractor graphics, MissingCards.Card card, Rect row) {
         int numberRoom = 34;
         GuiText.drawFlushRight(graphics, this.font,
                 Component.literal(Integer.toString(card.number())),
@@ -178,22 +173,15 @@ public final class MissingCardsScreen extends ChildScreen {
         int marked = chasing ? WANTED_MARK : 0;
         if (chasing) {
             GatheringSprites.draw(graphics, Element.WANTED_MARK,
-                    row.x() + numberRoom, row.y() + 2, MARK_WIDTH, this.font.lineHeight - 2);
+                    row.x() + numberRoom, row.y() + 2, CardNameColors.MARK_WIDTH, this.font.lineHeight - 2);
         }
         GuiText.draw(graphics, this.font, Component.literal(card.name()),
                 row.x() + numberRoom + marked, row.y() + 1, row.width() - numberRoom - marked,
-                chasing ? WANTED_TEXT : colorOf(card.rarity()));
+                chasing ? CardNameColors.WANTED : CardNameColors.of(card.rarity()));
     }
 
-    /** How much room the mark beside a wanted card's name takes. */
-    private static final int MARK_WIDTH = 5;
-    private static final int WANTED_MARK = MARK_WIDTH + 3;
-
-    /**
-     * A card on the list is named in the color of the list rather than of its rarity: green, which no
-     * rarity is. It was a warm yellow, and the owner could not tell a wanted card from a rare one.
-     */
-    private static final int WANTED_TEXT = 0xFF7FD67A;
+    /** How much room the mark beside a wanted card's name takes, and the gap after it. */
+    private static final int WANTED_MARK = CardNameColors.MARK_WIDTH + 3;
 
     /**
      * Pressing a card puts it on the wants list, or takes it off.
@@ -203,22 +191,14 @@ public final class MissingCardsScreen extends ChildScreen {
      * looking at the names.
      */
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && hovered >= 0 && hovered < missing.count()) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        int button = event.button();
+        if (button == InputConstants.MOUSE_BUTTON_LEFT && hovered >= 0 && hovered < missing.count()) {
             GatheringButtons.clickSound();
             ClientWants.toggle(missing.cards().get(hovered).printing());
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
-    }
-
-    private static int colorOf(Rarity rarity) {
-        return switch (rarity) {
-            case MYTHIC -> MYTHIC;
-            case RARE -> RARE;
-            case UNCOMMON -> UNCOMMON;
-            default -> COMMON;
-        };
+        return super.mouseClicked(event, doubled);
     }
 
     /** The card under the cursor, as an item, which is what the inspect panel reads. */

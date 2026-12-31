@@ -1,6 +1,5 @@
 package dev.gathering.server.events;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TablePart;
 import dev.gathering.core.card.CardIdentity;
@@ -23,22 +22,18 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The cases around the tournament audit's findings that its own guards leave open: the pool that
  * should be accepted, both chairs' view of a report, a newer event's labels, a payout whose save
  * fails, a pod too big for its table, and the real-time clock's cap.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class EventsIntegrityGameTest {
 
     private record Fixture(EventState state, ServerPlayer host, ServerPlayer other, BlockPos table) {
@@ -87,14 +82,14 @@ public final class EventsIntegrityGameTest {
             Events.allocateForTesting(fixture.state, fixture.host.getUUID(), cards);
             ItemStack stack = DeckItem.of(new DeckComponent("Pool", "", Optional.of(fixture.host.getUUID()), cards, List.of(), List.of()));
             stack.set(GatheringComponents.POOL.get(), new DraftedPool(cards, fixture.state.podName()));
-            fixture.host.getInventory().setItem(fixture.host.getInventory().selected, stack);
+            fixture.host.getInventory().setItem(fixture.host.getInventory().getSelectedSlot(), stack);
             EventViews.act(fixture.host, EventActionPayload.of(fixture.state.tournament.id(), EventActionPayload.Action.READY));
             if (!fixture.state.tournament.ready().contains(fixture.host.getUUID())) {
                 helper.fail("the pool this event handed out was refused");
                 return;
             }
             // And somebody else holding a copy of it is not them.
-            fixture.other.getInventory().setItem(fixture.other.getInventory().selected, stack.copy());
+            fixture.other.getInventory().setItem(fixture.other.getInventory().getSelectedSlot(), stack.copy());
             EventViews.act(fixture.other, EventActionPayload.of(fixture.state.tournament.id(), EventActionPayload.Action.READY));
             if (fixture.state.tournament.ready().contains(fixture.other.getUUID())) {
                 helper.fail("another player's pool made somebody ready");
@@ -159,7 +154,7 @@ public final class EventsIntegrityGameTest {
         Path target = folder.resolve(fixture.state.tournament.id() + ".dat");
         Path temporary = folder.resolve(fixture.state.tournament.id() + ".dat.tmp");
         try {
-            fixture.host.getInventory().setItem(fixture.host.getInventory().selected, new ItemStack(Items.EMERALD, 4));
+            fixture.host.getInventory().setItem(fixture.host.getInventory().getSelectedSlot(), new ItemStack(Items.EMERALD, 4));
             EventPrizes.put(fixture.host, fixture.state.tournament.id(), 1);
             Tournament tournament = fixture.state.tournament;
             while (!tournament.isOver()) {

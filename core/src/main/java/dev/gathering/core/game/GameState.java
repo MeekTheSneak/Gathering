@@ -195,7 +195,9 @@ public record GameState(
      * it was dropped on, or one fanned out beside what is already down when a verb rather
      * than a hand put it there - so a card always has a definite place and every client draws
      * the same board instead of each inventing a layout. A card going back into a pile
-     * forgets where it sat, because a pile is an order rather than a place.
+     * forgets where it sat, because a pile is an order rather than a place. One going back into
+     * a hand or a library forgets everything that was done to it as well: see
+     * {@link CardInstance#putAway}.
      * <p>Silently a no-op-with-a-move if the card was nowhere: adding a token straight to the
      * battlefield goes through the same path as moving one, and both should work.
      */
@@ -207,9 +209,12 @@ public record GameState(
             return this;
         }
         LinkedHashMap<ZoneRef, List<CardInstanceId>> updated = new LinkedHashMap<>();
+        boolean alreadyThere = false;
         for (Map.Entry<ZoneRef, List<CardInstanceId>> entry : zones.entrySet()) {
             List<CardInstanceId> contents = entry.getValue();
-            updated.put(entry.getKey(), contents.contains(id) ? without(contents, id) : contents);
+            boolean holdsIt = contents.contains(id);
+            alreadyThere |= holdsIt && entry.getKey().equals(into);
+            updated.put(entry.getKey(), holdsIt ? without(contents, id) : contents);
         }
         List<CardInstanceId> destination = new ArrayList<>(updated.getOrDefault(into, List.of()));
         if (placement.isTop()) {
@@ -221,6 +226,10 @@ public record GameState(
 
         GameState moved = new GameState(
                 seats, cards, FrozenMap.adopt(updated), seatStates, peeks, revealed, turn, nextCardId, shuffleOrdinal, markerOrdinal, ended);
+        if (into.isHidden() && !alreadyThere) {
+            CardInstance card = cards.get(id);
+            moved = moved.withCard(card.putAway(into.seat().equals(card.owner())));
+        }
         return moved.settlePosition(id, into, placement).withAttachmentsFollowing(id, into);
     }
 

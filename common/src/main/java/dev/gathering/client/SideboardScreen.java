@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.core.ui.Rect;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
@@ -12,8 +13,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -61,7 +63,7 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
 
     /**
      * The two columns, grouped by card, worked out when the deck changes.
-     * <p>Not per frame. Both columns were grouped inside {@code render}, which meant a map and
+     * <p>Not per frame. Both columns were grouped as they were drawn, which meant a map and
      * a list built twice a frame off a deck that only changes when the server says a card
      * moved - a hundred and twenty allocations a second to draw a list that had not moved.
      */
@@ -79,14 +81,14 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
      */
     public static void open(BlockPos table, DeckComponent deck, int gameNumber, int bestOf) {
         Minecraft client = Minecraft.getInstance();
-        if (client.screen instanceof SideboardScreen already) {
+        if (client.gui.screen() instanceof SideboardScreen already) {
             already.update(deck, gameNumber, bestOf);
             return;
         }
-        Screen back = client.screen instanceof TableScreen board && board.isAbout(table)
-                ? client.screen
+        Screen back = client.gui.screen() instanceof TableScreen board && board.isAbout(table)
+                ? client.gui.screen()
                 : null;
-        client.setScreen(new SideboardScreen(table, deck, gameNumber, bestOf, back));
+        client.gui.setScreen(new SideboardScreen(table, deck, gameNumber, bestOf, back));
     }
 
     private SideboardScreen(BlockPos table, DeckComponent deck, int gameNumber, int bestOf,
@@ -218,21 +220,21 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
     // ---------------------------------------------------------------- render
 
     /**
-     * The panel goes here, not in {@link #render}.
-     * <p>{@code Screen#render} applies a full-screen blur itself, so anything drawn before
-     * {@code super.render} is blurred with the world. Without one - which is how this screen
-     * shipped - the three columns floated on the sky with chat showing between them.
+     * The panel goes here, not in {@link #extractRenderState}: over the blurred world and under
+     * every widget.
+     * <p>Without one - which is how this screen shipped - the three columns floated on the sky
+     * with chat showing between them.
      */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, MARGIN - 6, MARGIN - 6,
                 this.width - (MARGIN - 6) * 2, this.height - (MARGIN - 6) * 2);
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         hovered = null;
         ClientHoverState.clear();
 
@@ -284,7 +286,7 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
     }
 
     private void drawColumn(
-            GuiGraphics graphics, Rect area, DeckComponent.Section section, int scroll,
+            GuiGraphicsExtractor graphics, Rect area, DeckComponent.Section section, int scroll,
             int mouseX, int mouseY, Component heading) {
         // A recess, not a panel. The screen itself is the panel now, and a panel drawn on a
         // panel is a raised box on a raised box - the columns read as three loose slabs.
@@ -295,10 +297,7 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
         List<Entry> entries = rowsOf(section);
         for (int index = 0; index < entries.size(); index++) {
             int line = top + index * ROW_HEIGHT - scroll;
-            // Strictly inside the list: the scroll moves in whole rows, so the slack of one
-            // ROW_HEIGHT the old test allowed was exactly one scrolled-out row, drawn - with
-            // its hover highlight - straight over the column heading.
-            if (line < top || line + ROW_HEIGHT > area.bottom()) {
+            if (!showsRow(area, top, line)) {
                 continue;
             }
             Entry entry = entries.get(index);
@@ -315,6 +314,16 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
         }
     }
 
+    /**
+     * Whether a row at this height is drawn, and so whether it can be clicked.
+     * <p>Strictly inside the list: the scroll moves in whole rows, so the slack of one
+     * ROW_HEIGHT the old test allowed was exactly one scrolled-out row, drawn - with
+     * its hover highlight - straight over the column heading.
+     */
+    private static boolean showsRow(Rect area, int top, int line) {
+        return line >= top && line + ROW_HEIGHT <= area.bottom();
+    }
+
     private Component nameOf(CardComponent card) {
         return summaryOf(card)
                 .map(summary -> Component.literal(summary.name()))
@@ -325,14 +334,17 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
     // ----------------------------------------------------------------- input
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         // Left-click moves a card across - unlike the deck screen, where it takes the card out of the
         // deck; see DeckContentsScreen#mouseClicked. Any button used to: a
         // right-click or a side button on a mouse moved a card between the deck and the sideboard
         // too, which is not a gesture anybody expects to change a deck between games.
-        if (button != 0) {
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) {
             return mainboard.contains((int) mouseX, (int) mouseY) || sideboard.contains((int) mouseX, (int) mouseY)
-                    || super.mouseClicked(mouseX, mouseY, button);
+                    || super.mouseClicked(event, doubled);
         }
         if (clickColumn(mainboard, DeckComponent.Section.MAINBOARD, DeckComponent.Section.SIDEBOARD,
                 mainScroll, (int) mouseX, (int) mouseY)) {
@@ -342,7 +354,7 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
                 sideScroll, (int) mouseX, (int) mouseY)) {
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubled);
     }
 
     private boolean clickColumn(
@@ -358,9 +370,10 @@ public final class SideboardScreen extends ChildScreen implements CardPreviewHos
         }
         int index = (y - top + scroll) / ROW_HEIGHT;
         List<Entry> entries = rowsOf(from);
-        if (index < 0 || index >= entries.size()) {
+        if (index < 0 || index >= entries.size() || !showsRow(area, top, top + index * ROW_HEIGHT - scroll)) {
             // Still ours: a click on a column's empty space should not fall through to
-            // whatever is underneath.
+            // whatever is underneath. The strip under the last whole row is empty space too: the
+            // next row starts in it and is not drawn, so a click there moved a card nobody could see.
             return true;
         }
         GatheringButtons.clickSound();

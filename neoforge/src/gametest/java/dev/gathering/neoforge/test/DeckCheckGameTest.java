@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardMetadata;
 import dev.gathering.core.card.Legality;
 import dev.gathering.core.card.Rarity;
@@ -17,12 +16,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The one referee this mod permits, checked where it is actually called from.
@@ -34,8 +30,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * Turning "I do not know what this card is" into "your deck is illegal" would be the mod
  * inventing a rules violation, which is the one thing it promises never to do.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DeckCheckGameTest {
 
     @GameTest(template = "empty")

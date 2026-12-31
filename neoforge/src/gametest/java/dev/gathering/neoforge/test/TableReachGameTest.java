@@ -1,15 +1,11 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.server.TableReach;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Who is close enough to a table to be playing at it.
@@ -21,8 +17,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>What is checked here is the boundary and the two answers either side of it, because a
  * reach rule that is off by a block is a rule nobody notices is wrong.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TableReachGameTest {
 
     @GameTest(template = "empty")

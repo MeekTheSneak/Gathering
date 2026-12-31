@@ -58,6 +58,38 @@ class RateLimiterTest {
         assertThat(time.now).isEqualTo(400);
     }
 
+    @Test
+    @DisplayName("requests that need more room get it from each other, and hold nothing else up")
+    void slowRequestsAreSpacedFurtherApart() throws Exception {
+        FakeTime time = new FakeTime(0);
+        RateLimiter limiter = new RateLimiter(100, time, time);
+
+        limiter.acquire(500, Long.MAX_VALUE);
+        limiter.acquire(100, Long.MAX_VALUE);
+        limiter.acquire(0, Long.MAX_VALUE);
+        assertThat(time.now).isEqualTo(200);
+        limiter.acquire(500, Long.MAX_VALUE);
+        assertThat(time.now).isEqualTo(500);
+        limiter.acquire();
+        assertThat(time.now).isEqualTo(600);
+        limiter.acquire(500, Long.MAX_VALUE);
+        assertThat(time.now).isEqualTo(1_000);
+    }
+
+    @Test
+    @DisplayName("a hold-off longer than somebody will wait is not waited for and not a turn taken")
+    void aLongHoldOffIsAnsweredRatherThanWaitedOut() throws Exception {
+        FakeTime time = new FakeTime(1_000);
+        RateLimiter limiter = new RateLimiter(100, time, time);
+        limiter.holdOff(30_000);
+
+        assertThat(limiter.acquire(0, 5_000)).isEqualTo(30_000L);
+        assertThat(time.sleeps).isEmpty();
+        time.advance(26_000);
+        assertThat(limiter.acquire(0, 5_000)).isZero();
+        assertThat(time.sleeps).containsExactly(4_000L);
+    }
+
     /** A clock and a sleeper that agree with each other, so elapsed time is deterministic. */
     @Test
     @DisplayName("a place that has asked to be left alone is left alone")

@@ -10,6 +10,13 @@
 // ---------------------------------------------------------------------------
 plugins {
     id 'java-library'
+    // So Loom can be told where this module's classes and assets are: see loom.mods in :fabric.
+    id 'net.fabricmc.fabric-loom-companion'
+}
+
+// The same classes go into the jar for every Minecraft, so they are written for the oldest Java any of them runs on.
+tasks.withType(JavaCompile).configureEach {
+    options.release = project.core_java_version as int
 }
 
 dependencies {

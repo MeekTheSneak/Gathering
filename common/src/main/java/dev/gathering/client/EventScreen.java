@@ -4,12 +4,14 @@ import dev.gathering.core.tournament.HostActions;
 import dev.gathering.core.tournament.ResultTally;
 import dev.gathering.core.ui.EventScreenLayout;
 import dev.gathering.core.ui.InterfaceScale;
+import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.Rect;
+import dev.gathering.core.ui.WheelNotches;
 import dev.gathering.network.EventActionPayload;
 import dev.gathering.network.EventViewPayload;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
@@ -43,8 +45,11 @@ public final class EventScreen extends Screen {
     }
 
     private EventViewPayload view;
+    /** When {@link #view} arrived, so its clock can go on counting down until the next one does. */
+    private long toldAtMillis;
     private Tab tab = Tab.OVERVIEW;
     private int page;
+    private final WheelNotches wheel = new WheelNotches();
     private int selectedTable = -1;
     private int prizePlace = 1;
     /** Whether the overview is showing a match's result buttons on their own, where they did not fit beside it. */
@@ -61,8 +66,23 @@ public final class EventScreen extends Screen {
 
     private EventScreen(EventViewPayload view, Screen openedFrom) {
         super(Component.literal(view.name()));
-        this.view = view;
+        hear(view);
         this.openedFrom = openedFrom;
+    }
+
+    private void hear(EventViewPayload told) {
+        this.view = told;
+        this.toldAtMillis = net.minecraft.util.Util.getMillis();
+    }
+
+    /**
+     * What is on the round or build clock now, or below zero when no clock is running.
+     * <p>Counted down here from what the server last said. It speaks when something changes and every
+     * half minute besides, so the clock as sent stood still and then dropped by thirty at once.
+     */
+    private int secondsLeft() {
+        return view.secondsLeft() < 0 ? -1
+                : (int) Math.max(0, view.secondsLeft() - (net.minecraft.util.Util.getMillis() - toldAtMillis) / 1000);
     }
 
     public static void accept(EventViewPayload payload) {
@@ -70,15 +90,15 @@ public final class EventScreen extends Screen {
         if (payload.youHost()) {
             EventCreateScreen.hostedOne();
         }
-        if (client.screen instanceof EventScreen open && open.view.id().equals(payload.id())) {
-            open.view = payload;
+        if (client.gui.screen() instanceof EventScreen open && open.view.id().equals(payload.id())) {
+            open.hear(payload);
             open.refresh();
         } else if (payload.show()) {
             // One tournament's screen replaced by another's inherits where the first came from rather
             // than stacking behind it: two of these on top of each other is two presses of Done to
             // leave, and the one underneath is showing a tournament nobody asked about any more.
-            Screen from = client.screen instanceof EventScreen was ? was.openedFrom : client.screen;
-            client.setScreen(new EventScreen(payload, from));
+            Screen from = client.gui.screen() instanceof EventScreen was ? was.openedFrom : client.gui.screen();
+            client.gui.setScreen(new EventScreen(payload, from));
         }
     }
 
@@ -86,7 +106,7 @@ public final class EventScreen extends Screen {
     @Override
     public void onClose() {
         if (openedFrom != null) {
-            this.minecraft.setScreen(openedFrom);
+            this.minecraft.gui.setScreen(openedFrom);
             return;
         }
         super.onClose();
@@ -333,9 +353,14 @@ public final class EventScreen extends Screen {
     private ResultTally tally = ResultTally.NONE;
     private String tallyFor = "";
 
-    /** The counts the host is entering for the table they picked, and which table that was. */
+    /**
+     * The counts the host is entering for the table they picked, and what they were started from.
+     * <p>The round and what stands recorded, as well as the table: tables are numbered from one again
+     * every round, so counts left on table 3 in one round were waiting on table 3 in the next, one
+     * press from being recorded for two other people.
+     */
     private ResultTally settling = ResultTally.NONE;
-    private int settlingTable = -1;
+    private String settlingFor = "";
 
     /** How wide one count's button is: square to a row, or as wide as its digit asks at the text size. */
     private int countWidth() {
@@ -441,31 +466,50 @@ public final class EventScreen extends Screen {
                 .map(dev.gathering.item.CardComponent::toIdentity).toList();
         java.util.List<dev.gathering.core.card.CardIdentity> commanders = deck.commanders().stream()
                 .map(dev.gathering.item.CardComponent::toIdentity).toList();
-        Minecraft.getInstance().setScreen(TableScreen.practicing(player.blockPosition(), cards, commanders));
+        Minecraft.getInstance().gui.setScreen(TableScreen.practicing(player.blockPosition(), cards, commanders));
     }
 
     // ------------------------------------------------------------------ standings and pairings
 
+    /** How many rows the standings or the pairings have, whichever is up. */
+    private int listed() {
+        return tab == Tab.STANDINGS ? view.standings().size() : view.pairings().size();
+    }
+
+    private void turnPage(int by) {
+        int wanted = ListScroll.pageWithin(page + by, listed(), perPage());
+        if (wanted != page) {
+            page = wanted;
+            refresh();
+        }
+    }
+
+    /** The wheel turns the standings and the pairings, wherever in the window it is. */
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if ((tab == Tab.STANDINGS || tab == Tab.PAIRINGS) && ListScroll.scrolls(listed(), perPage()) && perPage() > 0) {
+            turnPage(-wheel.turned(scrollY));
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+    }
+
     private void paging(int doneX) {
         int x = layout.left();
         int y = layout.bottomRow();
-        int count = tab == Tab.STANDINGS ? view.standings().size() : view.pairings().size();
-        int arrow = Math.max(layout.row(), Math.round(24 * InterfaceScale.asFraction(ClientSettings.controlScale())));
-        var back = add("page:back", GatheringButtons.of(x, y, arrow, layout.row(), Component.literal("<"), () -> {
-            page = Math.max(0, page - 1);
-            refresh();
-        }));
-        var forward = add("page:forward", GatheringButtons.of(x + arrow + layout.gap(), y, arrow, layout.row(),
-                Component.literal(">"), () -> {
-                    if ((page + 1) * Math.max(1, perPage()) < count) {
-                        page++;
-                        refresh();
-                    }
-                }));
+        // Kept to a page the list has. A round can be paired with fewer matches than the last, and the
+        // page is not turned back when it is: page four of a list of two drew nothing at all.
+        page = ListScroll.pageWithin(page, listed(), perPage());
+        int arrow = arrowWidth();
+        var back = add("page:back", GatheringButtons.arrow(x, y, arrow, layout.row(), GatheringSprites.Element.ARROW_LEFT,
+                Component.translatable("screen.gathering.events.earlier"), () -> turnPage(-1)));
+        var forward = add("page:forward", GatheringButtons.arrow(x + arrow + layout.gap(), y, arrow, layout.row(),
+                GatheringSprites.Element.ARROW_RIGHT, Component.translatable("screen.gathering.events.later"),
+                () -> turnPage(1)));
         // Grayed where there is no page to go to, as the event list's are: a button that does
         // nothing when pressed reads as a button that is broken.
         back.active = page > 0;
-        forward.active = (page + 1) * Math.max(1, perPage()) < count;
+        forward.active = perPage() > 0 && (page + 1) * perPage() < listed();
         if (tab != Tab.PAIRINGS || !view.youHost()) {
             return;
         }
@@ -478,10 +522,7 @@ public final class EventScreen extends Screen {
                 int width = widthFor(settle, 40);
                 add("settle:" + match.table(), GatheringButtons.toggle(layout.panel().right() - EventScreenLayout.MARGIN - width,
                         rowY, width, layout.row(), settle, () -> selectedTable == match.table(),
-                        () -> {
-                            selectedTable = selectedTable == match.table() ? -1 : match.table();
-                            refresh();
-                        }));
+                        () -> pick(selectedTable == match.table() ? -1 : match.table())));
             }
             rowY += listLine();
         }
@@ -494,15 +535,13 @@ public final class EventScreen extends Screen {
             Component settle = Component.translatable("screen.gathering.event.select");
             int width = widthFor(settle, 40);
             add("settle:" + chosen.table(), GatheringButtons.toggle(layout.panel().right() - EventScreenLayout.MARGIN - width,
-                    listTop(), width, layout.row(), settle, () -> true, () -> {
-                        selectedTable = -1;
-                        refresh();
-                    }));
+                    listTop(), width, layout.row(), settle, () -> true, () -> pick(-1)));
         }
         // The match's counts, as the players enter theirs, from the first player's chair: on rows of
         // their own above the page buttons, or under the picked match where the list has no room.
-        if (settlingTable != chosen.table()) {
-            settlingTable = chosen.table();
+        String key = view.round() + "|" + chosen.table() + "|" + chosen.result();
+        if (!key.equals(settlingFor)) {
+            settlingFor = key;
             settling = ResultTally.of(chosen.result()).orElse(ResultTally.NONE);
         }
         Component record = Component.translatable("screen.gathering.event.record");
@@ -526,6 +565,24 @@ public final class EventScreen extends Screen {
                 () -> send(EventActionPayload.Action.DROP_PLAYER, 0, 0, 0, 0, chosen.idA())));
         add("drop:b:" + chosen.table(), GatheringButtons.of(dropsX + dropAWidth + layout.gap(), y, dropBWidth, layout.row(), dropB,
                 () -> send(EventActionPayload.Action.DROP_PLAYER, 0, 0, 0, 0, chosen.idB())));
+    }
+
+    /**
+     * Picks a table to settle, or none, and turns to the page it is on.
+     * <p>The counts take room from the list, so a page holds fewer rows with a table picked than without
+     * one - and page three of the short pages is not page three of the long ones. The table just pressed
+     * went off the list with its Settle button on it.
+     */
+    private void pick(int table) {
+        int first = page * Math.max(1, perPage());
+        for (int index = 0; index < view.pairings().size(); index++) {
+            if (view.pairings().get(index).table() == (table > 0 ? table : selectedTable)) {
+                first = index;
+            }
+        }
+        selectedTable = table;
+        page = perPage() > 0 ? first / perPage() : 0;
+        refresh();
     }
 
     private EventViewPayload.Match chosenMatch() {
@@ -592,7 +649,7 @@ public final class EventScreen extends Screen {
                 new HostCell(labelWidth(prizeLabel) + (stepper + layout.gap()) * 2, (x, y, width) -> prizeStepper(x, y, width, stepper)),
                 // Calling an event off cannot be taken back, so it asks first - and says what it will do.
                 cell(HostActions.Action.CANCEL, "screen.gathering.event.cancel",
-                        () -> Minecraft.getInstance().setScreen(new ConfirmScreen(
+                        () -> Minecraft.getInstance().gui.setScreen(new ConfirmScreen(
                                 Component.translatable("confirm.gathering.call_off", view.name()),
                                 Component.translatable("confirm.gathering.call_off.detail"),
                                 Component.translatable("confirm.gathering.call_off.yes"),
@@ -718,15 +775,15 @@ public final class EventScreen extends Screen {
     // ------------------------------------------------------------------ drawing
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         Rect panel = layout.panel();
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         Rect panel = layout.panel();
         int x = layout.left();
         int width = layout.bodyWidth();
@@ -769,7 +826,7 @@ public final class EventScreen extends Screen {
     };
 
     /** Writing over as many lines as it needs at the text size asked, stopping above the bottom row. */
-    private void paragraph(GuiGraphics graphics, Component text, int x, int y, int width, int color) {
+    private void paragraph(GuiGraphicsExtractor graphics, Component text, int x, int y, int width, int color) {
         int wrapAt = Math.max(1, Math.round(width / GuiText.askedScale()));
         for (FormattedCharSequence row : this.font.split(text, wrapAt)) {
             if (y + layout.line() > layout.bodyBottom()) {
@@ -788,8 +845,8 @@ public final class EventScreen extends Screen {
     private Component header() {
         Component phase = Component.translatable("screen.gathering.event.phase." + view.phase());
         Component kind = Component.translatable("screen.gathering.event.kind." + view.kind());
-        String clock = view.secondsLeft() < 0 ? "" : String.format(java.util.Locale.ROOT, " · %d:%02d",
-                view.secondsLeft() / 60, view.secondsLeft() % 60);
+        int left = secondsLeft();
+        String clock = left < 0 ? "" : String.format(java.util.Locale.ROOT, " · %d:%02d", left / 60, left % 60);
         if (view.round() > 0) {
             return Component.translatable("screen.gathering.event.header_round", kind, view.format(), phase, view.round(),
                     Math.max(view.round(), view.plannedRounds()), view.players(), clock);
@@ -797,7 +854,7 @@ public final class EventScreen extends Screen {
         return Component.translatable("screen.gathering.event.header", kind, view.format(), phase, view.players(), clock);
     }
 
-    private void renderOverview(GuiGraphics graphics, int x, int y, int width) {
+    private void renderOverview(GuiGraphicsExtractor graphics, int x, int y, int width) {
         int line = layout.line();
         EventViewPayload.Mine mine = view.mine();
         if (reporting) {
@@ -870,7 +927,7 @@ public final class EventScreen extends Screen {
      * <p>Laid out by position rather than by padding a string with spaces: this font is not
      * monospaced, so a name one letter wider pushed every number after it out of line.
      */
-    private void renderStandings(GuiGraphics graphics, int x, int y, int width) {
+    private void renderStandings(GuiGraphicsExtractor graphics, int x, int y, int width) {
         int[] rightEdges = standingsColumns(x, width);
         String[] heads = {"rank", "player", "points", "record", "omw", "gw", "ogw"};
         for (int column = 0; column < heads.length; column++) {
@@ -878,7 +935,7 @@ public final class EventScreen extends Screen {
         }
         y += layout.line();
         var me = Minecraft.getInstance().player;
-        String myName = me == null ? "" : me.getGameProfile().getName();
+        String myName = me == null ? "" : me.getGameProfile().name();
         int from = page * perPage();
         for (int index = from; index < Math.min(view.standings().size(), from + perPage()); index++) {
             EventViewPayload.Row row = view.standings().get(index);
@@ -915,7 +972,7 @@ public final class EventScreen extends Screen {
     }
 
     /** One cell: the name column left-aligned and cut to fit, every other column right-aligned. */
-    private void cell(GuiGraphics graphics, Component text, int column, int[] rightEdges, int x, int y, int color) {
+    private void cell(GuiGraphicsExtractor graphics, Component text, int column, int[] rightEdges, int x, int y, int color) {
         if (column == 1) {
             int left = rightEdges[0] + 6;
             GuiText.draw(graphics, this.font, text, left, y, Math.max(8, rightEdges[1] - left - 4), color);
@@ -932,7 +989,7 @@ public final class EventScreen extends Screen {
         return String.format(java.util.Locale.ROOT, "%.1f", tenths / 10.0);
     }
 
-    private void renderPairings(GuiGraphics graphics, int x, int y, int width) {
+    private void renderPairings(GuiGraphicsExtractor graphics, int x, int y, int width) {
         GuiText.draw(graphics, this.font, Component.translatable("screen.gathering.event.pairings_head"), x, y, width, DIM);
         y += layout.line();
         int settleRoom = view.youHost()
@@ -965,7 +1022,7 @@ public final class EventScreen extends Screen {
     }
 
     @Override
-    protected void renderBlurredBackground(float partialTick) {
+    protected void extractBlurredBackground(GuiGraphicsExtractor graphics) {
     }
 
     @Override

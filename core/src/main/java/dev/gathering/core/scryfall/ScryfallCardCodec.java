@@ -92,13 +92,13 @@ public final class ScryfallCardCodec {
 
         return Optional.of(new CardMetadata(
                 id,
-                uuid(json, "oracle_id"),
+                uuid(whoSays("oracle_id", json), "oracle_id"),
                 string(json, "name"),
-                shared(string(json, "mana_cost")),
-                number(json, "cmc"),
-                shared(string(json, "type_line")),
+                shared(string(whoSays("mana_cost", json), "mana_cost")),
+                number(whoSays("cmc", json), "cmc"),
+                shared(string(whoSays("type_line", json), "type_line")),
                 string(json, "oracle_text"),
-                stringSet(json, "colors"),
+                stringSet(whoSays("colors", json), "colors"),
                 stringSet(json, "color_identity"),
                 faces,
                 shared(string(json, "layout")),
@@ -119,6 +119,26 @@ public final class ScryfallCardCodec {
                 specialTreatment(json),
                 string(json, "lang"),
                 illustrationOf(json)));
+    }
+
+    /**
+     * The card, where it says this about itself, and its front face where only its faces do.
+     * <p>Scryfall gives a card with two pictures no color and no mana cost of its own: each face has
+     * one. Read off the card alone, every transform and modal card was colorless and cost nothing, so
+     * a search for red cards missed them and the color filter filed them under colorless. The front
+     * face answers for the card, as it does for its types: it is what the card is everywhere but the
+     * battlefield (CR 712.4a).
+     * <p>A reversible card - the same card printed on both sides - says nothing at all at the top,
+     * not even which card it is. Without that, a copy limit counted it as some other card.
+     */
+    private static JsonObject whoSays(String key, JsonObject card) {
+        JsonElement own = card.get(key);
+        if (own != null && !own.isJsonNull()) {
+            return card;
+        }
+        JsonArray faces = array(card, "card_faces");
+        return faces != null && !faces.isEmpty() && faces.get(0).isJsonObject()
+                ? faces.get(0).getAsJsonObject() : card;
     }
 
     /**

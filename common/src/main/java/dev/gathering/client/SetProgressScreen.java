@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.collection.SetCompletion;
 import dev.gathering.core.ui.ListScreenLayout;
@@ -8,7 +9,8 @@ import dev.gathering.network.SetProgressPayload;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -96,7 +98,7 @@ public final class SetProgressScreen extends ChildScreen {
         for (SetProgressPayload.Row row : payload.sets()) {
             rows.add(row.asProgress());
         }
-        if (client.screen instanceof SetProgressScreen open
+        if (client.gui.screen() instanceof SetProgressScreen open
                 && open.where.equals(payload.collection())) {
             // The same screen with new numbers in it, rather than a new screen. Building a
             // fresh one lost the scroll and the row under the cursor every time an answer
@@ -107,10 +109,10 @@ public final class SetProgressScreen extends ChildScreen {
             open.scroll = Math.clamp(open.scroll, 0, open.hiddenBelow());
             return;
         }
-        if (client.screen instanceof CollectionScreen showing
+        if (client.gui.screen() instanceof CollectionScreen showing
                 && payload.collection().equals(waitingFor)) {
             waitingFor = null;
-            client.setScreen(new SetProgressScreen(
+            client.gui.setScreen(new SetProgressScreen(
                     showing, payload.collection(), List.copyOf(rows), payload.stillLooking()));
         }
     }
@@ -153,13 +155,13 @@ public final class SetProgressScreen extends ChildScreen {
      * is a full window of rows: on a scrim, the list underneath showed straight through it
      * and neither list could be read. A detour is allowed to cover what it was opened from
      * when the detour is the size of the thing behind it.
-     * <p>Here rather than in {@link #render}, which is where the first attempt put it - and
-     * a panel drawn after the screen renders is a panel drawn over this screen's own buttons.
+     * <p>Here rather than after the widgets, which is where the first attempt put it - and
+     * a panel drawn after the widgets is a panel drawn over this screen's own buttons.
      * The way out was underneath it, which is the one control that must never be.
      */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.draw(graphics, Element.SETS_BACKDROP,
                 0, 0, this.width, this.height);
         GatheringSprites.panel(graphics, MARGIN - 8, MARGIN - 8,
@@ -167,8 +169,8 @@ public final class SetProgressScreen extends ChildScreen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         GuiText.draw(graphics, this.font, Component.translatable(
                         "screen.gathering.sets.heading", sets.size()),
@@ -221,7 +223,7 @@ public final class SetProgressScreen extends ChildScreen {
      * a column of those does. A bar under both rather than beside them, so the shape of the
      * whole list reads at a glance and the eye can skip the numbers entirely.
      */
-    private void drawRow(GuiGraphics graphics, SetCompletion set, Rect row) {
+    private void drawRow(GuiGraphicsExtractor graphics, SetCompletion set, Rect row) {
         int numbers = 96;
         int nameRoom = Math.max(20, row.width() - numbers - 8);
         GuiText.draw(graphics, this.font, Component.literal(set.name()),
@@ -289,16 +291,19 @@ public final class SetProgressScreen extends ChildScreen {
      * which is what you own rather than what you do not.
      */
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         // The row under the press, worked out now. It was the row under the cursor when the last
         // frame was drawn, and a list that refreshed or scrolled between that frame and the click
         // opened a different set than the one pointed at.
         int under = rowUnder(mouseX, mouseY);
-        if (under >= 0 && (button == 0 || button == 1)) {
+        if (under >= 0 && (button == InputConstants.MOUSE_BUTTON_LEFT || button == InputConstants.MOUSE_BUTTON_RIGHT)) {
             GatheringButtons.clickSound();
             SetCompletion set = sets.get(under);
-            if (button == 1) {
-                Minecraft.getInstance().setScreen(collection);
+            if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
+                Minecraft.getInstance().gui.setScreen(collection);
                 collection.showOnly(set.code());
                 return true;
             }
@@ -309,7 +314,7 @@ public final class SetProgressScreen extends ChildScreen {
                     new dev.gathering.network.AskSetMissingPayload(where, set.code()));
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubled);
     }
 
     @Override

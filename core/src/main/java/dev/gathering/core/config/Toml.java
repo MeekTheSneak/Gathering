@@ -7,6 +7,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * A config file, read.
@@ -39,7 +40,31 @@ public final class Toml {
     }
 
     public static Toml read(String text) throws TomlException {
+        return read(text, null);
+    }
+
+    /**
+     * Reads every line it can, and says which it could not.
+     * <p>For a file whose owner is one player on their own machine, where the answer to one mistyped line
+     * is the other fourteen settings as they were. A server's file is {@link #read(String) read whole or
+     * not at all}, because half of a server's rules is a server nobody chose.
+     * <p>The settings under a heading that cannot be read go with it. They belong to a section and nothing
+     * says which, and a guess would set something they never named.
+     *
+     * @param refused given each line that was left out, in the order they come
+     */
+    public static Toml readWhatItCan(String text, Consumer<TomlException> refused) {
+        try {
+            return read(text, refused);
+        } catch (TomlException handedOver) {
+            throw new IllegalStateException("A refused line was thrown rather than handed over", handedOver);
+        }
+    }
+
+    /** Both of the above: throws at the first line it cannot read, or hands it over and goes on. */
+    private static Toml read(String text, Consumer<TomlException> refused) throws TomlException {
         Map<String, Object> values = new LinkedHashMap<>();
+        // Null under a heading that could not be read.
         String section = "";
         int line = 0;
         for (String raw : (text == null ? "" : text).split("\n", -1)) {
@@ -48,28 +73,45 @@ public final class Toml {
             if (trimmed.isEmpty()) {
                 continue;
             }
-            if (trimmed.startsWith("[")) {
-                section = section(trimmed, line);
-                continue;
+            boolean heading = trimmed.startsWith("[");
+            try {
+                if (heading) {
+                    section = section(trimmed, line);
+                } else if (section != null) {
+                    setting(trimmed, section, line, values);
+                }
+            } catch (TomlException unreadable) {
+                if (refused == null) {
+                    throw unreadable;
+                }
+                refused.accept(unreadable);
+                if (heading) {
+                    section = null;
+                }
             }
-            int equals = trimmed.indexOf('=');
-            if (equals <= 0) {
-                throw new TomlException(line, "'" + trimmed + "' is neither a section nor a setting");
-            }
-            String key = trimmed.substring(0, equals).trim();
-            if (!isKey(key)) {
-                throw new TomlException(line, "'" + key + "' is not a setting name");
-            }
-            // A dotted key is a path of its own - "modes.import_enabled = true" outside any
-            // section says exactly what "[modes]" then "import_enabled = true" says, and
-            // somebody quoting one line of the file at somebody else will write it that way.
-            String path = section.isEmpty() ? key : section + "." + key;
-            if (values.containsKey(path)) {
-                throw new TomlException(line, "'" + path + "' is set twice");
-            }
-            values.put(path, value(trimmed.substring(equals + 1).trim(), path, line));
         }
         return new Toml(values);
+    }
+
+    /** One "name = value" line, put where it belongs. */
+    private static void setting(String trimmed, String section, int line, Map<String, Object> values)
+            throws TomlException {
+        int equals = trimmed.indexOf('=');
+        if (equals <= 0) {
+            throw new TomlException(line, "'" + trimmed + "' is neither a section nor a setting");
+        }
+        String key = trimmed.substring(0, equals).trim();
+        if (!isKey(key)) {
+            throw new TomlException(line, "'" + key + "' is not a setting name");
+        }
+        // A dotted key is a path of its own - "modes.import_enabled = true" outside any
+        // section says exactly what "[modes]" then "import_enabled = true" says, and
+        // somebody quoting one line of the file at somebody else will write it that way.
+        String path = section.isEmpty() ? key : section + "." + key;
+        if (values.containsKey(path)) {
+            throw new TomlException(line, "'" + path + "' is set twice");
+        }
+        values.put(path, value(trimmed.substring(equals + 1).trim(), path, line));
     }
 
     /** Whether the file mentions this setting at all, which is not whether it is true. */

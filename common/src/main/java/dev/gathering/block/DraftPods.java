@@ -54,7 +54,7 @@ public final class DraftPods {
                 continue;
             }
             Player player = level.getPlayerByUUID(occupant.get());
-            String name = player == null ? "Player" : player.getGameProfile().getName();
+            String name = player == null ? "Player" : player.getGameProfile().name();
             drafters.add(new PlayerRef(occupant.get(), name));
         }
         return List.copyOf(drafters);

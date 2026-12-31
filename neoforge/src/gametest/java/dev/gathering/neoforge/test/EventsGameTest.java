@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableSeats;
 import dev.gathering.block.TableSessions;
@@ -34,14 +33,11 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Tournaments in a world: seating, the clock, decks, results, records and prizes.
@@ -50,8 +46,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * table and starts their match, that a locked deck is refused at the table, that the clock and
  * extra turns end a match on games won, and that property put up as a prize reaches its winner.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class EventsGameTest {
 
     private static final UUID CARD = UUID.fromString("5805f64c-dd88-4e94-8f0a-a01dae67e3ba");
@@ -424,6 +418,51 @@ public final class EventsGameTest {
         }
     }
 
+    /**
+     * Nobody is dropped for not being back yet when the next round is paired.
+     * <p>A server restarted in the few seconds between two rounds has nobody on it. Everybody absent
+     * was dropped then, so a tournament of any size finished itself - rated, with its prizes paid -
+     * while its players were still on the title screen. Somebody gone as long as a match would have
+     * waited for them is still dropped.
+     */
+    @GameTest(template = "tables")
+    public static void aRestartBetweenRoundsDropsNobody(GameTestHelper helper) {
+        List<UUID> players = sixPlayers();
+        EventSettings usual = EventSettings.usual(EventSettings.Kind.CONSTRUCTED, "modern");
+        Tournament tournament = Tournament.create(UUID.randomUUID(), "Restarted", players.get(0), usual);
+        for (UUID player : players) {
+            tournament = tournament.register(Entrant.registering(player, "P", 1500));
+        }
+        tournament = tournament.beginPreparing();
+        for (UUID player : players) {
+            tournament = tournament.markReady(player);
+        }
+        tournament = tournament.startSwiss();
+        for (Pairing pairing : tournament.currentRound().orElseThrow().pairings()) {
+            tournament = tournament.settle(pairing.table(), new MatchResult(2, 0, 0));
+        }
+        EventState state = Events.stateForTesting(tournament, helper.getLevel(), List.of());
+        Events.putForTesting(state);
+        UUID longGone = players.get(5);
+        Events.goneForTesting(longGone, Events.wallClockForTesting() - 6L * 60_000L);
+        try {
+            // The pause between rounds, and a tick to spare.
+            Events.runClockForTesting(helper.getLevel().getServer(), state, 20L * 16);
+            if (state.tournament().rounds().size() != 2) {
+                helper.fail("the second round was not paired: " + state.tournament().phase());
+                return;
+            }
+            if (state.tournament().stillIn().size() != 5
+                    || state.tournament().stillIn().stream().anyMatch(entrant -> entrant.id().equals(longGone))) {
+                helper.fail("still in after a restart between rounds: " + state.tournament().stillIn().size() + " of 6");
+                return;
+            }
+        } finally {
+            Events.removeForTesting(state);
+        }
+        helper.succeed();
+    }
+
     /** Gone for five minutes of a round: the match is conceded. */
     @GameTest(template = "tables")
     public static void aplayerGoneFiveMinutesConcedesTheirMatch(GameTestHelper helper) {
@@ -791,11 +830,11 @@ public final class EventsGameTest {
         ServerPlayer winning = fixture.players.stream().filter(player -> player.getUUID().equals(winner)).findFirst().orElseThrow();
         // Creative, no free slot anywhere, and one stack of the prize with room for four on it.
         winning.setGameMode(GameType.CREATIVE);
-        for (int slot = 0; slot < winning.getInventory().items.size(); slot++) {
-            winning.getInventory().items.set(slot, new ItemStack(Items.BEDROCK, 64));
+        for (int slot = 0; slot < winning.getInventory().getNonEquipmentItems().size(); slot++) {
+            winning.getInventory().getNonEquipmentItems().set(slot, new ItemStack(Items.BEDROCK, 64));
         }
-        winning.getInventory().items.set(9, new ItemStack(Items.DIAMOND, 60));
-        winning.getInventory().offhand.set(0, new ItemStack(Items.BEDROCK, 64));
+        winning.getInventory().getNonEquipmentItems().set(9, new ItemStack(Items.DIAMOND, 60));
+        winning.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, new ItemStack(Items.BEDROCK, 64));
         helper.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                 winning.getBoundingBox().inflate(6.0)).forEach(net.minecraft.world.entity.item.ItemEntity::discard);
 
@@ -1105,6 +1144,37 @@ public final class EventsGameTest {
         }
         if (!offered.contains(free)) {
             helper.fail("a desk stopped offering the empty table beside the busy one: " + offered);
+            return;
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Nor any other table of the line that game is on.
+     * <p>A game at a long table is kept on the first of its tables. Asked one at a time, the second
+     * said it had nothing on it, and a desk took it - and the draft it then began stood up the people
+     * playing.
+     */
+    @GameTest(template = "tables")
+    public static void adeskDoesNotClaimTheOtherEndOfALineInUse(GameTestHelper helper) {
+        BlockPos first = place(helper, 1, 2, 1);
+        BlockPos second = place(helper, 4, 2, 1);
+        BlockPos desk = helper.absolutePos(new BlockPos(8, 2, 1));
+        if (!Events.freeTablesNear(helper.getLevel(), desk).containsAll(List.of(first, second))) {
+            helper.fail("two empty tables in a line were not both offered");
+            return;
+        }
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        var chair = dev.gathering.block.TableClusters.at(helper.getLevel(), first).seats().get(0);
+        TableSeats.take(helper.getLevel(), first, chair.cell(), chair.side(), player.getUUID());
+        TableSessions.start(helper.getLevel(), first, new MatchRules(FormatPresets.MODERN, 1));
+        if (TableSessions.sessionAt(helper.getLevel(), second).isEmpty()) {
+            helper.fail("the line this test needs busy is not busy");
+            return;
+        }
+        List<BlockPos> offered = Events.freeTablesNear(helper.getLevel(), desk);
+        if (offered.contains(first) || offered.contains(second)) {
+            helper.fail("a desk claimed part of a line with a game on it: " + offered);
             return;
         }
         helper.succeed();

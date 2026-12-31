@@ -5,12 +5,11 @@ import dev.gathering.Gathering;
 import dev.gathering.core.sealed.ArchiveDrops;
 import dev.gathering.core.sealed.LootSource;
 import dev.gathering.registry.GatheringLoot;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.storage.loot.LootTable;
 
 /**
@@ -30,7 +29,7 @@ import net.minecraft.world.level.storage.loot.LootTable;
  * somebody warmed a cache. The table is encoded through its own codec instead and read for the
  * mod's entry type, which is exactly the thing the hook puts there and nothing else does.
  */
-public class FabricLootGameTest implements FabricGameTest {
+public class FabricLootGameTest {
 
     /** A chest the mod calls a pack source, and one of the bosses the archive drops from. */
     private static final String CHEST = "minecraft:chests/simple_dungeon";
@@ -39,7 +38,7 @@ public class FabricLootGameTest implements FabricGameTest {
     /** A table the mod has no business in: not a chest, not a boss, not fishing. */
     private static final String NOT_OURS = "minecraft:blocks/dirt";
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void aPackSourceChestCarriesTheModsPool(GameTestHelper helper) {
         if (LootSource.of(CHEST).isEmpty()) {
             helper.fail(CHEST + " is no longer a pack source, so this test checks nothing");
@@ -52,7 +51,7 @@ public class FabricLootGameTest implements FabricGameTest {
         helper.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void aBossCarriesTheArchivePool(GameTestHelper helper) {
         if (ArchiveDrops.of(BOSS).isEmpty()) {
             helper.fail(BOSS + " no longer drops the archive, so this test checks nothing");
@@ -73,7 +72,7 @@ public class FabricLootGameTest implements FabricGameTest {
      * And the other half of the rule, which a hook that touched everything would fail: a table
      * the mod has nothing to do with is left exactly as the game shipped it.
      */
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void anUnrelatedTableIsLeftAlone(GameTestHelper helper) {
         if (carriesOurPool(helper, NOT_OURS)) {
             helper.fail("The loot hook added a pool to " + NOT_OURS);
@@ -86,7 +85,7 @@ public class FabricLootGameTest implements FabricGameTest {
     private static boolean carriesOurPool(GameTestHelper helper, String tableId) {
         LootTable table = helper.getLevel().getServer().reloadableRegistries()
                 .getLootTable(ResourceKey.create(
-                        Registries.LOOT_TABLE, ResourceLocation.parse(tableId)));
+                        Registries.LOOT_TABLE, Identifier.parse(tableId)));
         // Registry-aware ops, not plain JSON. A dungeon chest holds enchanted books, and an
         // enchantment is a registry reference the plain ops cannot resolve - so encoding it
         // fails, the result is empty, and a table carrying the pool reads as one that does not.

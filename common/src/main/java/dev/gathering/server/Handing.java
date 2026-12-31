@@ -1,6 +1,11 @@
 package dev.gathering.server;
 
+import java.util.UUID;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Prediction;
+import net.minecraft.world.Containers;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
@@ -62,7 +67,37 @@ public final class Handing {
         // their feet: vanilla's own way of putting a stack back. Handing add the whole stack
         // whenever any one slot had room was the creative branch above again, a step removed -
         // a stack of sixty-four with room for four kept the four and deleted the sixty.
-        to.getInventory().placeItemBackInInventory(stack.copyAndClear());
+        to.getInventory().placeItemBackInInventory(stack.copyAndClear(), Prediction.SERVER_ONLY);
+        WorldSaves.soon(to);
+    }
+
+    /**
+     * Gives this stack to a player who may not be here at all: into their hands if they are, and
+     * otherwise written down in {@link Owed}, whole, and handed over when they next join.
+     * <p>For what a table owes somebody - a drafted pool, an event's cards, a pack held for a signup
+     * that was called off - where the table knows who by name and not whether they are online. Whole,
+     * rather than as a list of cards, because what is owed is often more than its cards: a pool that
+     * came back as loose cards could not be registered for the event it was opened in.
+     * <p>On the ground at the table only if it cannot be written down. That is the one ending somebody
+     * else can walk off with it, and it is still better than the stack being nowhere.
+     *
+     * @return whether they were here to take it
+     */
+    public static boolean giveOrOwe(ServerLevel level, BlockPos table, UUID who, ItemStack stack) {
+        ServerPlayer player = level.getServer().getPlayerList().getPlayer(who);
+        if (player != null) {
+            give(player, stack);
+            return true;
+        }
+        if (Owed.anItem(who, stack)) {
+            stack.setCount(0);
+            return false;
+        }
+        LOGGER.error("Could not write down {} owed to {}, who is away, so it is on the ground at {}",
+                stack, who, table);
+        Containers.dropItemStack(level,
+                table.getX() + 0.5, table.getY() + 1.0, table.getZ() + 0.5, stack.copyAndClear());
+        return false;
     }
 
     /**
@@ -81,10 +116,10 @@ public final class Handing {
      * things: the player after a respawn, or after logging out and back in. Null otherwise.
      */
     private static Player stillHere(Player player) {
-        if (!(player instanceof ServerPlayer old) || old.getServer() == null) {
+        if (!(player instanceof ServerPlayer old) || old.level().getServer() == null) {
             return null;
         }
-        ServerPlayer now = old.getServer().getPlayerList().getPlayer(old.getUUID());
+        ServerPlayer now = old.level().getServer().getPlayerList().getPlayer(old.getUUID());
         return now != null && now != old && canReceive(now) ? now : null;
     }
 
@@ -101,6 +136,6 @@ public final class Handing {
         }
         LOGGER.error("Could not keep {} for {}, who cannot be handed anything now, so it is on the ground where"
                 + " they are", stack, player.getUUID());
-        player.drop(stack.copyAndClear(), false);
+        player.drop(stack.copyAndClear(), false, Prediction.SERVER_ONLY);
     }
 }

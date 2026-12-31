@@ -3,17 +3,12 @@ package dev.gathering.neoforge.test;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import dev.gathering.Gathering;
 import dev.gathering.core.text.ManaSymbols;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The symbol font and the code that writes into it, checked against each other.
@@ -24,8 +19,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>So the font file is read back here and matched against the list, which is the one thing
  * that catches a glyph inserted rather than appended.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ManaFontGameTest {
 
     private static final String FONT = "/assets/gathering/font/mana.json";
@@ -69,7 +62,7 @@ public final class ManaFontGameTest {
                     return;
                 }
             } catch (IOException e) {
-                throw new GameTestAssertException("Could not read " + path + ": " + e);
+                throw Fixtures.failed("Could not read " + path + ": " + e);
             }
         }
         helper.succeed();
@@ -78,14 +71,14 @@ public final class ManaFontGameTest {
     private static JsonArray providers() {
         try (InputStream stream = ManaFontGameTest.class.getResourceAsStream(FONT)) {
             if (stream == null) {
-                throw new GameTestAssertException("The mana font definition is not on the classpath");
+                throw Fixtures.failed("The mana font definition is not on the classpath");
             }
             JsonObject root = JsonParser
                     .parseReader(new InputStreamReader(stream, StandardCharsets.UTF_8))
                     .getAsJsonObject();
             return root.getAsJsonArray("providers");
         } catch (IOException e) {
-            throw new GameTestAssertException("Could not read the mana font definition: " + e);
+            throw Fixtures.failed("Could not read the mana font definition: " + e);
         }
     }
 }

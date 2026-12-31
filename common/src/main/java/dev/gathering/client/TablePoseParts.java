@@ -2,10 +2,10 @@ package dev.gathering.client;
 
 import dev.gathering.core.ui.TablePose;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -18,7 +18,7 @@ import net.minecraft.world.entity.player.Player;
  * about parts, mirrored between left and right. This is the translation, and it is the part that
  * had to be settled with the game open rather than reasoned about.
  * <p><b>Nothing is remembered.</b> One {@code PlayerModel} draws every player in the frame, so
- * every answer comes from the entity handed in.
+ * every answer comes from what is handed in.
  * <p>Client-only.
  */
 public final class TablePoseParts {
@@ -27,12 +27,13 @@ public final class TablePoseParts {
     }
 
     /**
-     * Poses this model for this entity, if it is a seated player, and otherwise leaves it alone.
+     * Poses this model for whoever is being drawn, if it is a seated player, and otherwise leaves it alone.
      * <p>Runs for every drawn player in every frame, so the cheap refusal comes first.
      */
-    public static void pose(PlayerModel<?> model, LivingEntity entity) {
-        PoseProbe.sawHook(entity);
-        if (model == null || !(entity instanceof Player player) || !TableBodyPose.poses(player)) {
+    public static void pose(PlayerModel model, AvatarRenderState drawn) {
+        Player player = playerOf(drawn);
+        PoseProbe.sawHook(player);
+        if (model == null || player == null || !TableBodyPose.poses(player)) {
             return;
         }
         TablePose.Aim aim = TableBodyPose.aimOf(player, partialTick());
@@ -64,13 +65,7 @@ public final class TablePoseParts {
         // facing and a seated player's body has stopped turning.
         model.head.yRot = (float) Math.toRadians(aim.headYaw());
         model.head.xRot = (float) Math.toRadians(aim.headPitch());
-
-        // And the clothes. PlayerModel#setupAnim copies every arm onto its sleeve as the last
-        // thing it does, and this runs after that - so a part moved here leaves its jacket behind,
-        // floating where the arm used to be. Every part touched above is re-copied.
-        model.leftSleeve.copyFrom(model.leftArm);
-        model.rightSleeve.copyFrom(model.rightArm);
-        model.hat.copyFrom(model.head);
+        // The sleeves and the hat hang off the arms and the head, so they come along by themselves.
     }
 
     /**
@@ -95,7 +90,17 @@ public final class TablePoseParts {
      * something running on its own clock while the game is paused.
      */
     private static float partialTick() {
-        Minecraft client = Minecraft.getInstance();
-        return client.getTimer() == null ? 0f : client.getTimer().getGameTimeDeltaPartialTick(false);
+        return Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+    }
+
+    /**
+     * Whose body is being drawn, or null when it is nobody who could be sitting at a table.
+     * <p>The game takes down what a player looks like and draws from that afterwards, and what it takes
+     * down says nothing about where they are sitting - only which entity it was. Everything here is asked
+     * about the player, so this finds them again; a mannequin drawn by the same model is not one.
+     */
+    public static Player playerOf(net.minecraft.client.renderer.entity.state.AvatarRenderState drawn) {
+        net.minecraft.client.multiplayer.ClientLevel level = net.minecraft.client.Minecraft.getInstance().level;
+        return level != null && drawn != null && level.getEntity(drawn.id) instanceof Player player ? player : null;
     }
 }

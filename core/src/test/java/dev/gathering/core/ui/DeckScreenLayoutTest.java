@@ -88,6 +88,21 @@ class DeckScreenLayoutTest {
         }
     }
 
+    @Property(tries = 3000)
+    void theCopyButtonIsBesideTheNameAndInsideTheEdge(
+            @ForAll @IntRange(min = 320, max = 3840) int width,
+            @ForAll @IntRange(min = 240, max = 2160) int height) {
+        DeckScreenLayout layout = DeckScreenLayout.of(width, height, LINE_HEIGHT);
+        Rect copy = layout.copy();
+
+        assertThat(copy.x()).isGreaterThan(layout.title().right());
+        assertThat(copy.right()).isLessThan(layout.edgeAt(copy.bottom()));
+        assertThat(copy.bottom()).isLessThanOrEqualTo(layout.scrollbar().y());
+        assertThat(copy.y()).isGreaterThanOrEqualTo(0);
+        // Wide enough to read the word on it, in the narrowest panel there is.
+        assertThat(copy.width()).isGreaterThanOrEqualTo(24);
+    }
+
     @Property(tries = 2000)
     void theScrollbarSitsOnTheTaperedEdgeAllTheWayDown(
             @ForAll @IntRange(min = 320, max = 3840) int width,

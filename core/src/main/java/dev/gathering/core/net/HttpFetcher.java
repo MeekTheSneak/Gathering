@@ -10,8 +10,10 @@ import java.util.Objects;
  * backoff that doubles between them, and one rule about which failures are worth trying
  * again: a 429 or a 5xx is the far end having a moment, while a 404 is an answer and a 400 is
  * this mod's mistake. A 429 also holds the limiter itself back, so the other threads asking
- * the same place slow down rather than earning one of their own. Interruption is honored rather than swallowed, because these calls sit on a
- * pool that gets shut down when a world closes.
+ * the same place slow down rather than earning one of their own - and for as long as it said, with
+ * nothing sent to it meanwhile, though nobody is made to sit through all of a long one. Interruption
+ * is honored rather than swallowed, because these calls sit on a pool that gets shut down when a
+ * world closes.
  * <p>Here rather than inside one API's client because the mod talks to three different places
  * - card data, deck sites, collation - and being a good citizen at all of them should not be
  * three copies of the same loop drifting apart.
@@ -23,8 +25,30 @@ public final class HttpFetcher {
     public static final int DEFAULT_MAX_ATTEMPTS = 4;
     public static final long DEFAULT_BACKOFF_MILLIS = 500L;
 
+    /**
+     * How many tries a place gets that could not even be connected to.
+     * <p>Two, not four. The waits between tries are for a far end having a moment, and there is no far end
+     * here: a server with no network spent the better part of a minute on each thing it asked for, one after
+     * another, before anybody holding a pack was told anything. One more try is for a connection that
+     * dropped just then.
+     */
+    static final int MOST_UNREACHED = 2;
+
     /** "You are asking too often." Not a failure of this request, but of the rate. */
     private static final int TOO_MANY = 429;
+
+    /**
+     * The longest one attempt waits for a far end that has asked to be left alone, however long it asks for.
+     * <p>Five seconds, not thirty. Every other request to the same place waits too - and opening one pack
+     * is a set read a page at a time, so a generous Retry-After honoured four times over turned into
+     * minutes of nothing. The owner said packs were taking for ever. Five seconds is long enough to be a
+     * real pause and short enough that four of them is still a wait somebody will sit through.
+     * <p>What happens past that is the other half of it. It used to be another try, turned away again: at
+     * five, ten and fifteen seconds into a thirty-second lockout, which is what Scryfall's rules call
+     * continuing to overload it and answer with a ban. Now an attempt that comes up while the place is
+     * still to be left alone is spent without anything being sent.
+     */
+    static final long LONGEST_WAIT_MILLIS = 5_000L;
 
     /** As far as the pause doubles, so a long outage does not become a long sleep. */
     private static final int DOUBLINGS = 4;
@@ -57,10 +81,17 @@ public final class HttpFetcher {
      */
     public HttpTransport.HttpReply get(String url, Map<String, String> headers, String description)
             throws IOException {
+        return get(url, headers, description, 0L);
+    }
+
+    /** @param intervalMillis how far apart requests like this one go, where the limiter's own is too close */
+    public HttpTransport.HttpReply get(
+            String url, Map<String, String> headers, String description, long intervalMillis) throws IOException {
         String asking = url;
         for (int hop = 0; ; hop++) {
             String now = asking;
-            HttpTransport.HttpReply reply = send(() -> transport.get(now, headers), description, true);
+            HttpTransport.HttpReply reply =
+                    send(() -> transport.get(now, headers), description, intervalMillis, true);
             if (!reply.isRedirect()) {
                 return reply;
             }
@@ -113,23 +144,31 @@ public final class HttpFetcher {
     }
 
     public HttpTransport.HttpReply post(
-            String url, String body, Map<String, String> headers, String description)
+            String url, String body, Map<String, String> headers, String description, long intervalMillis)
             throws IOException {
-        return send(() -> transport.post(url, body, headers), description);
+        return send(() -> transport.post(url, body, headers), description, intervalMillis, false);
     }
 
-    private HttpTransport.HttpReply send(Request request, String description) throws IOException {
-        return send(request, description, false);
-    }
-
-    private HttpTransport.HttpReply send(Request request, String description, boolean followsMoves) throws IOException {
+    private HttpTransport.HttpReply send(
+            Request request, String description, long intervalMillis, boolean followsMoves) throws IOException {
         IOException lastFailure = null;
+        int unreached = 0;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            long stillHeldOff;
             try {
-                rateLimiter.acquire();
+                stillHeldOff = rateLimiter.acquire(intervalMillis, LONGEST_WAIT_MILLIS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new FetchException("Interrupted before " + description, e);
+            }
+            if (stillHeldOff > 0) {
+                lastFailure = new FetchException(description + " was not sent, because the last request was"
+                        + " answered HTTP 429 and there are " + (stillHeldOff + 999) / 1000
+                        + " seconds left to wait", TOO_MANY);
+                if (attempt < maxAttempts) {
+                    sleepFor(LONGEST_WAIT_MILLIS, description);
+                }
+                continue;
             }
 
             HttpTransport.HttpReply reply;
@@ -137,6 +176,9 @@ public final class HttpFetcher {
                 reply = request.send();
             } catch (IOException e) {
                 lastFailure = new FetchException(description + " failed", e);
+                if (neverGotThere(e) && ++unreached >= MOST_UNREACHED) {
+                    throw lastFailure;
+                }
                 backoff(attempt, description);
                 continue;
             }
@@ -159,7 +201,9 @@ public final class HttpFetcher {
                 // than that - which is asking again too soon by definition.
                 long asked = Math.max(pauseAfter(attempt), reply.retryAfterMillis());
                 rateLimiter.holdOff(asked);
-                sleepFor(asked, description);
+                if (asked <= LONGEST_WAIT_MILLIS) {
+                    sleepFor(asked, description);
+                }
                 continue;
             }
             backoff(attempt, description);
@@ -167,6 +211,14 @@ public final class HttpFetcher {
         throw lastFailure != null
                 ? lastFailure
                 : new FetchException(description + " failed after " + maxAttempts + " attempts", -1);
+    }
+
+    /** Whether a request failed because the place could not be found or connected to at all. */
+    private static boolean neverGotThere(IOException failure) {
+        return failure instanceof java.net.ConnectException
+                || failure instanceof java.net.UnknownHostException
+                || failure instanceof java.net.NoRouteToHostException
+                || failure instanceof java.net.http.HttpConnectTimeoutException;
     }
 
     /**

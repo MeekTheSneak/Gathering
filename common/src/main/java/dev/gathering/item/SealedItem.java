@@ -8,11 +8,12 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
 /**
@@ -53,17 +54,17 @@ public class SealedItem extends Item {
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         SealedComponent box = boxOf(stack).orElse(null);
         if (box == null || !box.isReal()) {
-            return InteractionResultHolder.pass(stack);
+            return InteractionResult.PASS;
         }
         if (level.isClientSide()) {
-            return InteractionResultHolder.sidedSuccess(stack, true);
+            return InteractionResult.SUCCESS;
         }
         if (!(player instanceof ServerPlayer buyer)) {
-            return InteractionResultHolder.pass(stack);
+            return InteractionResult.PASS;
         }
 
         List<ItemStack> inside = CardShop.openingOf(box);
@@ -80,7 +81,7 @@ public class SealedItem extends Item {
             buyer.sendSystemMessage(Component.translatable(
                     reading ? "message.gathering.sealed_looking_up" : "message.gathering.sealed_unknown",
                     dev.gathering.server.SetNames.of(box.setCode())));
-            return InteractionResultHolder.fail(stack);
+            return InteractionResult.FAIL;
         }
 
         stack.shrink(1);
@@ -92,18 +93,19 @@ public class SealedItem extends Item {
                 net.minecraft.sounds.SoundSource.PLAYERS, 0.8f, 1.1f);
         // What is in the hand now, not the box that was used. The last box in hand leaves the first
         // empty slot - its own - so the first packs go there; returning the emptied box told the click
-        // to clear the hand, and sixteen packs went with it.
-        return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), false);
+        // to clear the hand, and sixteen packs went with it. Said rather than left out: the game takes a
+        // use that says nothing to have left what it used.
+        return InteractionResult.SUCCESS.heldItemTransformedTo(player.getItemInHand(hand));
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context,
-            List<Component> lines, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+            java.util.function.Consumer<Component> lines, TooltipFlag flag) {
         boxOf(stack).filter(SealedComponent::isReal).ifPresent(box -> {
             // No set line. The item's own name is the product's full name - "Bloomburrow Collector
             // Booster Box" - so a line under it reading "BLB" told nobody anything they could not
             // already see, in a spelling most players do not know.
-            lines.add(Component.translatable("tooltip.gathering.sealed_open")
+            lines.accept(Component.translatable("tooltip.gathering.sealed_open")
                     .withStyle(ChatFormatting.DARK_GRAY));
         });
     }

@@ -26,8 +26,13 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 public record PackOpenedPayload(String setCode, String kind, List<CardComponent> cards, String wrapper)
         implements CustomPacketPayload {
 
-    /** A jumpstart pack is twenty and a display box is not one pack. Far above any real one. */
-    public static final int MOST_CARDS = 64;
+    /**
+     * Far above any real pack, and a pack is not always fifteen cards: a starter deck was sold as a
+     * booster of sixty, and a tournament pack as one of seventy-five. Sixty-four was the number here
+     * while those were already for sale, and a pack past it could not be written to the wire at all,
+     * which is a player disconnected for opening what they had bought.
+     */
+    public static final int MOST_CARDS = 256;
 
     public static final CustomPacketPayload.Type<PackOpenedPayload> TYPE =
             GatheringPayloads.type("pack_opened");
@@ -42,7 +47,10 @@ public record PackOpenedPayload(String setCode, String kind, List<CardComponent>
                     PackOpenedPayload::new);
 
     public PackOpenedPayload {
-        cards = cards == null ? List.of() : List.copyOf(cards);
+        // Shown short rather than not sent. Every card is written down as theirs before this is made,
+        // so a wrapper that lists fewer than it holds still hands over all of them.
+        cards = cards == null ? List.of()
+                : List.copyOf(cards.size() <= MOST_CARDS ? cards : cards.subList(0, MOST_CARDS));
         wrapper = wrapper == null ? "" : wrapper;
     }
 

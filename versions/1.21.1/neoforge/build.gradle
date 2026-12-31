@@ -1,0 +1,70 @@
+// ---------------------------------------------------------------------------
+// :1.21.1:neoforge - the NeoForge jar for Minecraft 1.21.1.
+// ---------------------------------------------------------------------------
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev'
+}
+
+neoForge.parchment {
+    minecraftVersion = project.parchment_minecraft_version
+    mappingsVersion = project.parchment_mappings_version
+}
+
+apply from: rootProject.file('gradle/modules/neoforge.gradle')
+apply from: rootProject.file('gradle/modules/older.gradle')
+
+neoForge.runs {
+    data {
+        data()
+    }
+    // This NeoForge runs only the in-world tests of the mods it is told to.
+    configureEach {
+        systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+    }
+}
+
+// Other mods this one works alongside. Each group comes only from its own repository, so a
+// typo in one coordinate cannot pull a same-named artifact from somewhere else.
+repositories {
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.ryanhcode.dev/releases' } }
+        filter {
+            includeGroup 'dev.ryanhcode.sable-companion'
+            includeGroup 'dev.ryanhcode.sable'
+        }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.createmod.net' } }
+        filter {
+            includeGroup 'com.simibubi.create'
+            includeGroup 'net.createmod.ponder'
+            includeGroup 'dev.engine-room.flywheel'
+        }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://maven.ithundxr.dev/snapshots' } }
+        filter { includeGroup 'com.tterrag.registrate' }
+    }
+}
+
+dependencies {
+    // Sable's companion: tables on Create Aeronautics' moving structures. Compiled against and never
+    // shipped: Sable carries the companion in its own jar, and Gathering only reaches for it when it is
+    // installed (see GatheringNeoForge), so this jar holds none of anybody else's code. It used to be
+    // bundled, which the companion allows; the owner chose not to redistribute another author's library
+    // where the mod that needs it already brings it.
+    compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-1.21.1:${sable_companion_version}") { transitive = false }
+
+    // Create, for display sources and the deployer. Compiled against and never shipped: nothing
+    // of Create's is touched unless Create is installed. The versions are the ones Create
+    // 6.0.10 itself builds with.
+    compileOnly("com.simibubi.create:create-1.21.1:${create_version}:slim") { transitive = false }
+    compileOnly("net.createmod.ponder:ponder-neoforge:${ponder_version}+mc1.21.1") { transitive = false }
+    compileOnly("com.tterrag.registrate:Registrate:${registrate_version}") { transitive = false }
+    compileOnly("dev.engine-room.flywheel:flywheel-neoforge-api-1.21.1:${flywheel_version}") { transitive = false }
+
+    // Sable itself, for the in-world tests that build a moving structure. The tests only, and
+    // only registered when Sable is installed - see PackGameTests.
+    gametestCompileOnly("dev.ryanhcode.sable:sable-neoforge-1.21.1:${sable_version}") { transitive = false }
+}

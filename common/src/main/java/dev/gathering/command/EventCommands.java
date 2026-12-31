@@ -11,6 +11,7 @@ import java.util.UUID;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.Permissions;
 
 /**
  * {@code /gathering events}: the tournament list for everybody, anybody's public record, and the
@@ -33,15 +34,15 @@ public final class EventCommands {
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .executes(context -> record(context.getSource(), StringArgumentType.getString(context, "player")))))
                 .then(Commands.literal("rating")
-                        .requires(source -> source.hasPermission(2))
+                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .executes(context -> rating(context.getSource(), StringArgumentType.getString(context, "player")))))
                 .then(Commands.literal("void")
-                        .requires(source -> source.hasPermission(2))
+                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                         .then(Commands.argument("event", StringArgumentType.word())
                                 .executes(context -> voidRatings(context.getSource(), StringArgumentType.getString(context, "event")))))
                 .then(Commands.literal("exclude")
-                        .requires(source -> source.hasPermission(2))
+                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .then(Commands.argument("excluded", BoolArgumentType.bool())
                                         .executes(context -> exclude(context.getSource(),
@@ -51,7 +52,7 @@ public final class EventCommands {
                         .then(Commands.argument("event", StringArgumentType.word())
                                 .executes(context -> log(context.getSource(), StringArgumentType.getString(context, "event")))))
                 .then(Commands.literal("official")
-                        .requires(source -> source.hasPermission(2))
+                        .requires(source -> source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER))
                         .then(Commands.argument("event", StringArgumentType.word())
                                 .then(Commands.argument("official", BoolArgumentType.bool())
                                         .executes(context -> official(context.getSource(),
@@ -117,7 +118,7 @@ public final class EventCommands {
             return 0;
         }
         var player = source.getPlayer();
-        if (!source.hasPermission(2) && (player == null || !player.getUUID().equals(state.tournament().host()))) {
+        if (!source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) && (player == null || !player.getUUID().equals(state.tournament().host()))) {
             source.sendFailure(Component.translatable("message.gathering.event.host_only"));
             return 0;
         }

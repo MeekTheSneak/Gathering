@@ -1,6 +1,7 @@
 package dev.gathering.block;
 
 import dev.gathering.item.GatheringContent;
+import dev.gathering.server.SavedTags;
 import dev.gathering.server.events.EventBoard;
 import java.util.Optional;
 import java.util.UUID;
@@ -12,7 +13,6 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -22,7 +22,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * when it changes, so a desk whose tournament finished, was canceled or was deleted while its
  * chunk was unloaded says so the moment anybody is near it.
  */
-public class ScorekeepersDeskBlockEntity extends BlockEntity {
+public class ScorekeepersDeskBlockEntity extends SavedBlockEntity {
 
     public static final String ID = "scorekeepers_desk";
     private static final String EVENT_KEY = "event";
@@ -69,8 +69,8 @@ public class ScorekeepersDeskBlockEntity extends BlockEntity {
         }
 
         static Label load(CompoundTag tag) {
-            return new Label(tag.getString("name"), tag.getString("phase"), tag.getInt("round"), tag.getInt("rounds"),
-                    tag.getString("winner"));
+            return new Label(tag.getStringOr("name", ""), tag.getStringOr("phase", ""), tag.getIntOr("round", 0), tag.getIntOr("rounds", 0),
+                    tag.getStringOr("winner", ""));
         }
     }
 
@@ -151,11 +151,21 @@ public class ScorekeepersDeskBlockEntity extends BlockEntity {
         return kept;
     }
 
+    /**
+     * Signing up moves with the desk: a registration point left where a desk used to be is a spot in
+     * the middle of the floor players are told to walk to.
+     */
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void goingAway(BlockPos pos, BlockState state) {
+        if (level instanceof ServerLevel server) {
+            dev.gathering.server.events.Events.deskRemoved(server, pos);
+        }
+    }
+
+    @Override
+    protected void write(CompoundTag tag, HolderLookup.Provider registries) {
         if (event != null) {
-            tag.putUUID(EVENT_KEY, event);
+            SavedTags.putUuid(tag, EVENT_KEY, event);
             // Where and when this was written down, so a copy loaded from it in the same tick - a desk
             // carried onto a ship - can say where it came from. See Events.deskArrived.
             if (level != null && !level.isClientSide()) {
@@ -169,19 +179,18 @@ public class ScorekeepersDeskBlockEntity extends BlockEntity {
     private static final String SAVED_TICK_KEY = "saved_tick";
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        event = tag.hasUUID(EVENT_KEY) ? tag.getUUID(EVENT_KEY) : null;
+    protected void read(CompoundTag tag, HolderLookup.Provider registries) {
+        event = SavedTags.hasUuid(tag, EVENT_KEY) ? SavedTags.uuid(tag, EVENT_KEY) : null;
         // Loaded into a level already, from a save made this tick somewhere else: a mover put this
         // desk here (Sable puts a block entity in place before reading its data into it). Whether it
         // was carried or copied is known only when the old desk goes, so that is only noted here.
         if (event != null && level instanceof ServerLevel server && tag.contains(SAVED_AT_KEY)
-                && tag.getLong(SAVED_TICK_KEY) == server.getGameTime()
-                && tag.getLong(SAVED_AT_KEY) != worldPosition.asLong()) {
-            dev.gathering.server.events.Events.deskArrived(server, BlockPos.of(tag.getLong(SAVED_AT_KEY)), worldPosition);
+                && tag.getLongOr(SAVED_TICK_KEY, 0L) == server.getGameTime()
+                && tag.getLongOr(SAVED_AT_KEY, 0L) != worldPosition.asLong()) {
+            dev.gathering.server.events.Events.deskArrived(server, BlockPos.of(tag.getLongOr(SAVED_AT_KEY, 0L)), worldPosition);
         }
         // Only in what is sent to clients; on the server it is worked out again from the event.
-        label = tag.contains(LABEL_KEY) ? Label.load(tag.getCompound(LABEL_KEY)) : Label.NONE;
+        label = tag.contains(LABEL_KEY) ? Label.load(tag.getCompoundOrEmpty(LABEL_KEY)) : Label.NONE;
     }
 
     /** The label, and nothing else: which tournament a desk runs is the server's business. */

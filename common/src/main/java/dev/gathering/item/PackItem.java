@@ -6,11 +6,12 @@ import java.util.Optional;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 
 /**
@@ -46,11 +47,11 @@ public class PackItem extends Item {
     }
 
     @Override
-    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+    public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         PackComponent pack = packOf(stack).orElse(null);
         if (pack == null || !pack.isReal()) {
-            return InteractionResultHolder.pass(stack);
+            return InteractionResult.PASS;
         }
         if (!level.isClientSide() && player instanceof ServerPlayer opener) {
             // Written down before it is taken. Opening reaches a network and comes back
@@ -68,13 +69,14 @@ public class PackItem extends Item {
                 // be recovered if this goes wrong must not be opened at all.
                 opener.sendSystemMessage(net.minecraft.network.chat.Component.translatable(
                         "message.gathering.pack_not_recorded"));
-                return InteractionResultHolder.fail(stack);
+                return InteractionResult.FAIL;
             }
             // What the pack says about itself, read before it is taken: a pack a command made is
             // stamped, and every card out of it has to say so. See CardStories.
             java.util.List<dev.gathering.core.story.CardStory.Chapter> stamps =
                     dev.gathering.server.CardStories.chaptersOnPack(stack);
             stack.shrink(1);
+            dev.gathering.server.WorldSaves.soon(opener);
             // Sneaking opens it where it stands; an ordinary right-click opens it by hand.
             // The server decides, because the server is what knows a pack came out at all -
             // and it already knows whether this player is sneaking, because that is synced.
@@ -83,10 +85,11 @@ public class PackItem extends Item {
                     () -> giveBack(opener, pack, stamps), ceremony, stamps);
             // What is in the hand now, not the stack that was used. A refusal hands the pack back at
             // once, and the last one in hand left the first empty slot - its own - so it went back
-            // there; returning the emptied stack told the click to clear the hand, pack and all.
-            return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), false);
+            // there; returning the emptied stack told the click to clear the hand, pack and all. Said rather
+            // than left out: the game takes a use that says nothing to have left what it used.
+            return InteractionResult.SUCCESS.heldItemTransformedTo(player.getItemInHand(hand));
         }
-        return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+        return InteractionResult.SUCCESS;
     }
 
     /**
@@ -107,31 +110,31 @@ public class PackItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context,
-            java.util.List<Component> lines, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display,
+            java.util.function.Consumer<Component> lines, TooltipFlag flag) {
         packOf(stack).filter(PackComponent::isReal).ifPresent(pack -> {
             // The archive is not a set and naming it as one would print "ARCHIVE" where a set
             // code goes, which reads as a set nobody has heard of rather than as what it is.
             if (pack.isArchive()) {
-                lines.add((pack.kind().isEmpty()
+                lines.accept((pack.kind().isEmpty()
                         ? Component.translatable("tooltip.gathering.archive")
                         : Component.translatable("tooltip.gathering.archive_of",
                                 pack.familySaidToAPlayer()))
                         .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
-                lines.add(Component.translatable("tooltip.gathering.archive_what")
+                lines.accept(Component.translatable("tooltip.gathering.archive_what")
                         .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
             } else {
-                lines.add(Component.translatable("tooltip.gathering.pack_set", pack.saidToAPlayer()));
+                lines.accept(Component.translatable("tooltip.gathering.pack_set", pack.saidToAPlayer()));
                 if (!pack.kind().isEmpty()) {
-                    lines.add(Component.translatable("tooltip.gathering.pack_kind", pack.kind()));
+                    lines.accept(Component.translatable("tooltip.gathering.pack_kind", pack.kind()));
                 }
             }
             // Both gestures, said here, because a pack is the first thing in collection mode
             // a player picks up and there is nowhere else for it to be said. The ceremony is
             // named first: it is the one worth finding, and the quick one is the shortcut.
-            lines.add(Component.translatable("tooltip.gathering.pack_open")
+            lines.accept(Component.translatable("tooltip.gathering.pack_open")
                     .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
-            lines.add(Component.translatable("tooltip.gathering.pack_open_quick")
+            lines.accept(Component.translatable("tooltip.gathering.pack_open_quick")
                     .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
         });
     }

@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.collection.CollectionRights;
@@ -12,13 +11,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A screen that stays open is answered on that screen.
@@ -29,8 +25,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * player who pressed is also shown it where they are looking. A stand-in player cannot take the
  * notice's payload, so these listen one step before the wire, at {@link Notices}.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ScreenAnswersGameTest {
 
     private static final UUID BOLT = UUID.fromString("77c6fa74-5543-42ac-9ead-0e890b188e99");
@@ -79,7 +73,7 @@ public final class ScreenAnswersGameTest {
     public static void aRefusedEventIsAnsweredOnTheSetupScreen(GameTestHelper helper) {
         BlockPos origin = TestTables.place(helper, 1, 2, 1);
         ServerPlayer standing = helper.makeMockServerPlayerInLevel();
-        standing.setPos(origin.getCenter());
+        standing.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         List<String> shown = listenFor(standing);
 
         dev.gathering.server.PodLobbies.create(standing, new dev.gathering.network.CreatePodPayload(origin,

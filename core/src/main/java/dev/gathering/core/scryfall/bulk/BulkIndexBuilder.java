@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,15 +43,15 @@ public final class BulkIndexBuilder {
         final UUID id;
         final String setCode;
         final String collectorNumber;
-        final List<String> names;
+        final Map<String, Integer> names;
         final float usd;
         final int released;
         final byte flags;
         long offset;
         int length;
 
-        Entry(UUID id, String setCode, String collectorNumber, List<String> names, float usd, int released,
-                byte flags) {
+        Entry(UUID id, String setCode, String collectorNumber, Map<String, Integer> names, float usd,
+                int released, byte flags) {
             this.id = id;
             this.setCode = setCode;
             this.collectorNumber = collectorNumber;
@@ -58,6 +59,11 @@ public final class BulkIndexBuilder {
             this.usd = usd;
             this.released = released;
             this.flags = flags;
+        }
+
+        /** A token or something else a search by name leaves out: listed, and says nothing about the rest. */
+        boolean isExtra() {
+            return (flags & (BulkIndexFiles.TOKEN | BulkIndexFiles.HIDDEN)) != 0;
         }
 
         static Entry of(JsonObject card) {
@@ -76,7 +82,7 @@ public final class BulkIndexBuilder {
             if (set.length() > BulkIndexFiles.LONGEST_KEY || number.length() > BulkIndexFiles.LONGEST_KEY) {
                 return null;
             }
-            return new Entry(id, set, number, List.copyOf(BulkIndexFiles.nameKeys(card)),
+            return new Entry(id, set, number, Map.copyOf(BulkIndexFiles.nameKeys(card)),
                     BulkIndexFiles.usd(card), BulkIndexFiles.released(card), BulkIndexFiles.flags(card));
         }
     }
@@ -225,12 +231,24 @@ public final class BulkIndexBuilder {
 
     private static void writeIndex(Path file, String updatedAt, long builtAt, long dataLength, List<Entry> entries)
             throws IOException {
+        // A list under a name holds only the printings that answer to it most directly. Emeritus of
+        // Woe carries Demonic Tutor on its back, is a sixth of the price, and is not a printing of
+        // Demonic Tutor. Decided here rather than on reading, because telling the two apart takes the
+        // cards themselves and a Forest has nine hundred of them.
+        Map<String, Integer> closest = new HashMap<>();
+        for (Entry entry : entries) {
+            if (!entry.isExtra()) {
+                entry.names.forEach((name, closeness) -> closest.merge(name, closeness, Math::min));
+            }
+        }
         Map<String, List<Integer>> names = new TreeMap<>();
         Map<String, List<Integer>> sets = new TreeMap<>();
         for (int ordinal = 0; ordinal < entries.size(); ordinal++) {
             Entry entry = entries.get(ordinal);
-            for (String name : entry.names) {
-                names.computeIfAbsent(name, key -> new ArrayList<>()).add(ordinal);
+            for (Map.Entry<String, Integer> name : entry.names.entrySet()) {
+                if (entry.isExtra() || name.getValue() <= closest.get(name.getKey())) {
+                    names.computeIfAbsent(name.getKey(), key -> new ArrayList<>()).add(ordinal);
+                }
             }
             if (!entry.setCode.isEmpty()) {
                 sets.computeIfAbsent(entry.setCode.toLowerCase(Locale.ROOT), key -> new ArrayList<>()).add(ordinal);

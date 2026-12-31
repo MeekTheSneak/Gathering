@@ -1,7 +1,5 @@
 package dev.gathering.server;
 
-import com.mojang.authlib.GameProfile;
-import dev.gathering.Gathering;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.collection.CollectionRights;
 import dev.gathering.item.GatheringContent;
@@ -13,13 +11,10 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestAssertException;
+import dev.gathering.neoforge.test.Fixtures;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.players.GameProfileCache;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A name typed into a collection's keys is looked up off the server thread, and not without end.
@@ -34,8 +29,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * One test rather than three, because the stand-in is one static and tests in a batch run
  * alongside each other.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CollectionNamesGameTest {
 
     private static final UUID FRIEND = UUID.fromString("22222222-2222-4222-8222-222222222222");
@@ -57,21 +50,17 @@ public final class CollectionNamesGameTest {
         Path file = Files.createTempFile("gathering-usercache-", ".json");
         file.toFile().deleteOnExit();
         var server = helper.getLevel().getServer();
-        GameProfileCache cache = new GameProfileCache((names, answer) -> {
-            for (String name : names) {
-                asked.add(new Asked(name, server.isSameThread()));
-                UUID id = switch (name.toLowerCase(java.util.Locale.ROOT)) {
-                    case "friend" -> FRIEND;
-                    case "heir" -> HEIR;
-                    case "marker" -> MARKER;
-                    case "pal" -> PAL;
-                    case "last" -> LAST;
-                    default -> UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                };
-                answer.onProfileLookupSucceeded(new GameProfile(id, name));
-            }
-        }, file.toFile());
-        CollectionKeys.profilesForTesting(cache);
+        CollectionKeys.profilesForTesting(Fixtures.names(name -> {
+            asked.add(new Asked(name, server.isSameThread()));
+            return switch (name.toLowerCase(java.util.Locale.ROOT)) {
+                case "friend" -> FRIEND;
+                case "heir" -> HEIR;
+                case "marker" -> MARKER;
+                case "pal" -> PAL;
+                case "last" -> LAST;
+                default -> UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            };
+        }, file.toFile()));
 
         // Letting somebody in by a name the server has to go and ask about.
         CollectionBlockEntity letting = place(helper, new BlockPos(1, 1, 1));
@@ -114,40 +103,40 @@ public final class CollectionNamesGameTest {
                     // First, so that it is what a timed-out wait reports: once it has changed hands,
                     // the giver's own name behind the two presses is refused and never lands.
                     if (handing.rights().isOwner(HEIR)) {
-                        throw new GameTestAssertException("two presses sent before the question was put handed "
+                        throw Fixtures.failed("two presses sent before the question was put handed "
                                 + "the collection over without anybody reading whose name it was");
                     }
                     if (!letIn(letting, FRIEND)) {
-                        throw new GameTestAssertException("a name looked up off the server thread was never let in");
+                        throw Fixtures.failed("a name looked up off the server thread was never let in");
                     }
                     if (!letIn(handing, MARKER)) {
-                        throw new GameTestAssertException("still waiting on the names behind the hand-over");
+                        throw Fixtures.failed("still waiting on the names behind the hand-over");
                     }
                     if (!letIn(letting, LAST)) {
-                        throw new GameTestAssertException("still waiting on the names behind the two presses");
+                        throw Fixtures.failed("still waiting on the names behind the two presses");
                     }
                     if (floods(asked) < NAME_LOOKUPS_AT_ONCE) {
-                        throw new GameTestAssertException("still waiting on the typed names: " + floods(asked));
+                        throw Fixtures.failed("still waiting on the typed names: " + floods(asked));
                     }
                 })
                 .thenExecute(() -> {
                     if (letIn(letting, PAL)) {
-                        throw new GameTestAssertException("let in and then shut out, and the answers landed the "
+                        throw Fixtures.failed("let in and then shut out, and the answers landed the "
                                 + "wrong way round: the player is let in");
                     }
                     if (handing.rights().isOwner(HEIR)) {
-                        throw new GameTestAssertException("two presses sent before the question was put handed "
+                        throw Fixtures.failed("two presses sent before the question was put handed "
                                 + "the collection over without anybody reading whose name it was");
                     }
                     if (!CollectionKeys.waitingToHandOver(handed, HEIR)) {
-                        throw new GameTestAssertException("the hand-over was not asked about at all");
+                        throw Fixtures.failed("the hand-over was not asked about at all");
                     }
                     if (floods(asked) != NAME_LOOKUPS_AT_ONCE) {
-                        throw new GameTestAssertException("twenty names typed at once put " + floods(asked)
+                        throw Fixtures.failed("twenty names typed at once put " + floods(asked)
                                 + " questions to the profile service, not " + NAME_LOOKUPS_AT_ONCE);
                     }
                     if (asked.stream().anyMatch(Asked::onTheServerThread)) {
-                        throw new GameTestAssertException("a name was looked up on the server thread: " + asked);
+                        throw Fixtures.failed("a name was looked up on the server thread: " + asked);
                     }
                 })
                 .thenIdle(1)
@@ -155,7 +144,7 @@ public final class CollectionNamesGameTest {
                 .thenExecute(() -> CollectionKeys.handOver(giver, new CollectionOwnerPayload(handed, "Heir")))
                 .thenWaitUntil(() -> {
                     if (!handing.rights().isOwner(HEIR)) {
-                        throw new GameTestAssertException("a press after the question was put did not hand it over");
+                        throw Fixtures.failed("a press after the question was put did not hand it over");
                     }
                 })
                 .thenExecute(() -> CollectionKeys.profilesForTesting(null))
@@ -177,7 +166,7 @@ public final class CollectionNamesGameTest {
     private static ServerPlayer owning(GameTestHelper helper, CollectionBlockEntity collection, BlockPos at) {
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         BlockPos where = helper.absolutePos(at);
-        owner.moveTo(where.getX() + 0.5, where.getY(), where.getZ() + 0.5);
+        owner.snapTo(where.getX() + 0.5, where.getY(), where.getZ() + 0.5);
         collection.setRights(CollectionRights.ownedBy(owner.getUUID()));
         return owner;
     }

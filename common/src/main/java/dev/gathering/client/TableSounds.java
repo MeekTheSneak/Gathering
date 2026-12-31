@@ -146,7 +146,7 @@ final class TableSounds {
             if (client.level == null) {
                 return;
             }
-            float pitch = 1f + (client.level.random.nextFloat() - 0.5f) * 2f * PITCH_SPREAD;
+            float pitch = 1f + (client.level.getRandom().nextFloat() - 0.5f) * 2f * PITCH_SPREAD;
             client.level.playLocalSound(
                     table, sound.get(), SoundSource.PLAYERS, volume, pitch, false);
         });

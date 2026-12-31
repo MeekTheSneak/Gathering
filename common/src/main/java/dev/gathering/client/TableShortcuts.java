@@ -7,13 +7,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Which key does which verb, and the player's answer to that question rather than mine.
- * <p>The keys used to be written into the board twice: once as a {@code switch} on a GLFW
- * constant and once as the literal {@code "E"} the menu printed beside "Tap". Both were mine
+ * <p>The keys used to be written into the board twice: once as a {@code switch} on a key
+ * code and once as the literal {@code "E"} the menu printed beside "Tap". Both were mine
  * to choose and neither could be changed. That is fine until somebody's keyboard puts Q and E
  * somewhere else, or they hold the mouse in the other hand, or they already have E bound to
  * something they care about more - and then the whole table is unusable and there is nothing
@@ -41,27 +41,27 @@ public final class TableShortcuts {
 
     static {
         // The number row, in the order the Magic table binds it.
-        DEFAULTS.put("pass_turn", GLFW.GLFW_KEY_0);
-        DEFAULTS.put("untap_all", GLFW.GLFW_KEY_1);
-        DEFAULTS.put("draw", GLFW.GLFW_KEY_2);
-        DEFAULTS.put("scry", GLFW.GLFW_KEY_3);
-        DEFAULTS.put("mill", GLFW.GLFW_KEY_4);
-        DEFAULTS.put("reveal", GLFW.GLFW_KEY_5);
-        DEFAULTS.put("surveil", GLFW.GLFW_KEY_6);
-        DEFAULTS.put("to_exile", GLFW.GLFW_KEY_7);
-        DEFAULTS.put("to_graveyard", GLFW.GLFW_KEY_8);
-        DEFAULTS.put("to_library_bottom_random", GLFW.GLFW_KEY_9);
+        DEFAULTS.put("pass_turn", InputConstants.KEY_0);
+        DEFAULTS.put("untap_all", InputConstants.KEY_1);
+        DEFAULTS.put("draw", InputConstants.KEY_2);
+        DEFAULTS.put("scry", InputConstants.KEY_3);
+        DEFAULTS.put("mill", InputConstants.KEY_4);
+        DEFAULTS.put("reveal", InputConstants.KEY_5);
+        DEFAULTS.put("surveil", InputConstants.KEY_6);
+        DEFAULTS.put("to_exile", InputConstants.KEY_7);
+        DEFAULTS.put("to_graveyard", InputConstants.KEY_8);
+        DEFAULTS.put("to_library_bottom_random", InputConstants.KEY_9);
         // The letters, which are TTS's.
-        DEFAULTS.put("untap", GLFW.GLFW_KEY_Q);
-        DEFAULTS.put("tap", GLFW.GLFW_KEY_E);
-        DEFAULTS.put("shuffle", GLFW.GLFW_KEY_R);
-        DEFAULTS.put("turn_over", GLFW.GLFW_KEY_F);
-        DEFAULTS.put("show_log", GLFW.GLFW_KEY_L);
-        DEFAULTS.put("show_everything", GLFW.GLFW_KEY_HOME);
+        DEFAULTS.put("untap", InputConstants.KEY_Q);
+        DEFAULTS.put("tap", InputConstants.KEY_E);
+        DEFAULTS.put("shuffle", InputConstants.KEY_R);
+        DEFAULTS.put("turn_over", InputConstants.KEY_F);
+        DEFAULTS.put("show_log", InputConstants.KEY_L);
+        DEFAULTS.put("show_everything", InputConstants.KEY_HOME);
         // The way in for everything that has no key. Slash, because it is what every search
         // box in every game is opened with, and because it is not a letter - so it cannot be
         // the first character of a verb somebody is about to type into the box it opens.
-        DEFAULTS.put("palette", GLFW.GLFW_KEY_SLASH);
+        DEFAULTS.put("palette", InputConstants.KEY_SLASH);
         // Talking to the table is deliberately not here: it opens on the player's own chat
         // key, whatever they have bound it to, because talking to the table and talking to
         // the server are the same act and a second key for it would be a second answer to a
@@ -97,8 +97,12 @@ public final class TableShortcuts {
             return null;
         }
         InputConstants.Key key = boundKey.apply(mapping);
-        return key == null || key.getValue() == GLFW.GLFW_KEY_UNKNOWN ? null : key;
+        return key == null || key.getValue() == InputConstants.UNKNOWN.getValue() ? null : key;
     }
+
+    /** The mod's own heading in the Controls screen, which both loaders file their mappings under. */
+    public static final KeyMapping.Category CATEGORY =
+            KeyMapping.Category.register(dev.gathering.Gathering.id("keys"));
 
     // statecheck: this computer's key bindings
     private static final Map<String, KeyMapping> MAPPINGS = build();
@@ -112,9 +116,9 @@ public final class TableShortcuts {
             made.put(id, new KeyMapping(
                     // The menu's own key. One string, two screens, and they cannot disagree.
                     TableActions.byId(id).orElseThrow().labelKey(),
-                    InputConstants.Type.KEYSYM,
+                    InputConstants.Type.KEYBOARD,
                     key,
-                    "key.categories." + dev.gathering.Gathering.MOD_ID));
+                    CATEGORY));
         });
         return Map.copyOf(made);
     }
@@ -143,15 +147,15 @@ public final class TableShortcuts {
      * {@code isDown}: a key mapping reads as permanently up inside any screen, which is the
      * trap {@link ZoomKeyState} exists for on the other side.
      * <p>An unbound mapping matches nothing. Vanilla's {@code matches} already refuses
-     * {@code GLFW_KEY_UNKNOWN}, and this is the one place it would matter.
+     * the unknown key, and this is the one place it would matter.
      */
-    public static String actionFor(int key, int scanCode) {
-        if (key == GLFW.GLFW_KEY_UNKNOWN) {
+    public static String actionFor(KeyEvent pressed) {
+        if (pressed.key() == InputConstants.UNKNOWN.getValue()) {
             return null;
         }
         for (Map.Entry<String, KeyMapping> entry : MAPPINGS.entrySet()) {
             KeyMapping mapping = entry.getValue();
-            if (!mapping.isUnbound() && mapping.matches(key, scanCode)) {
+            if (!mapping.isUnbound() && mapping.matches(pressed)) {
                 return entry.getKey();
             }
         }
@@ -159,10 +163,10 @@ public final class TableShortcuts {
     }
 
     /** Whether this press is the key currently bound to that verb. */
-    public static boolean matches(String actionId, int key, int scanCode) {
+    public static boolean matches(String actionId, KeyEvent pressed) {
         KeyMapping mapping = MAPPINGS.get(actionId);
         return mapping != null && !mapping.isUnbound()
-                && key != GLFW.GLFW_KEY_UNKNOWN && mapping.matches(key, scanCode);
+                && pressed.key() != InputConstants.UNKNOWN.getValue() && mapping.matches(pressed);
     }
 
     /**

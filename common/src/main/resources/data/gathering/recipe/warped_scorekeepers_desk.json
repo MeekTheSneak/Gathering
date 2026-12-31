@@ -7,15 +7,9 @@
     "L L"
   ],
   "key": {
-    "P": {
-      "item": "minecraft:paper"
-    },
-    "B": {
-      "item": "minecraft:book"
-    },
-    "L": {
-      "item": "minecraft:warped_planks"
-    }
+    "P": "minecraft:paper",
+    "B": "minecraft:book",
+    "L": "minecraft:warped_planks"
   },
   "result": {
     "id": "gathering:warped_scorekeepers_desk",

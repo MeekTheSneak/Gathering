@@ -13,13 +13,18 @@ import java.util.Locale;
  * in the mod is a list of cards, and a deck that was the one exception would be a special
  * case in the deck item, the table, the collection and the shop all at once.
  * <p>Pure.
+ *
+ * @param missing how many cards were published in it that nothing could turn into a printing, and
+ *                so are in none of the three lists. Counted rather than forgotten: a hundred-card
+ *                deck read down to fifty-nine of them looks like any other deck from outside.
  */
 public record SealedDeck(
         String name,
         String setCode,
         List<CardIdentity> commanders,
         List<CardIdentity> mainboard,
-        List<CardIdentity> sideboard) {
+        List<CardIdentity> sideboard,
+        int missing) {
 
     public SealedDeck {
         name = name == null ? "" : name.trim();
@@ -27,6 +32,13 @@ public record SealedDeck(
         commanders = commanders == null ? List.of() : List.copyOf(commanders);
         mainboard = mainboard == null ? List.of() : List.copyOf(mainboard);
         sideboard = sideboard == null ? List.of() : List.copyOf(sideboard);
+        missing = Math.max(0, missing);
+    }
+
+    /** A deck every card of which was read. */
+    public SealedDeck(String name, String setCode, List<CardIdentity> commanders,
+            List<CardIdentity> mainboard, List<CardIdentity> sideboard) {
+        this(name, setCode, commanders, mainboard, sideboard, 0);
     }
 
     /** How many cards altogether, across every section. */
@@ -36,6 +48,11 @@ public record SealedDeck(
 
     public boolean isEmpty() {
         return size() == 0;
+    }
+
+    /** Whether every card published in it is here. */
+    public boolean isWhole() {
+        return missing == 0;
     }
 
     /**

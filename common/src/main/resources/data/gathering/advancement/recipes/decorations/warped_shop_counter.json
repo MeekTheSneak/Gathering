@@ -50,7 +50,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:warped_shop_counter"
+        "recipes": "gathering:warped_shop_counter"
       }
     }
   },

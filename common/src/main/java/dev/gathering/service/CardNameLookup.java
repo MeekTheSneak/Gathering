@@ -1,6 +1,7 @@
 package dev.gathering.service;
 
 import dev.gathering.item.CardComponent;
+import dev.gathering.network.CardSummary;
 import java.util.Optional;
 
 /**
@@ -18,6 +19,11 @@ public interface CardNameLookup {
 
     /** Empty when this side does not (yet, or ever) know. */
     Optional<String> nameOf(CardComponent card);
+
+    /** What is printed on it, where this side knows: its cost, what kind of card it is, how rare. */
+    default Optional<CardSummary> printed(CardComponent card) {
+        return Optional.empty();
+    }
 
     /** The honest default: knows nothing until something binds a real lookup. */
     CardNameLookup UNKNOWN = card -> Optional.empty();

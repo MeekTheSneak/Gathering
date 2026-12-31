@@ -1,9 +1,7 @@
 package dev.gathering.client;
 
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The shape a face-down card is drawn in.
@@ -14,8 +12,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>What can be asked without a window is the arithmetic: that the curve is a curve, that it
  * takes the corner off and nothing else, and that a card too small to have a corner keeps all four.
  */
-@GameTestHolder("gathering")
-@PrefixGameTestTemplate(false)
 public final class CardCornersGameTest {
 
     private static void require(boolean condition, String message) {

@@ -38,7 +38,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:jungle_display_case"
+        "recipes": "gathering:jungle_display_case"
       }
     }
   },

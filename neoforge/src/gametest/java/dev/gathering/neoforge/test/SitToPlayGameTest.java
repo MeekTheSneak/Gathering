@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.Chairs;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableClusters;
@@ -15,7 +14,6 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -23,8 +21,6 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Playing takes sitting down.
@@ -36,8 +32,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>So the two questions are now separate, and these hold them apart: the seat is what you keep,
  * and sitting is what lets you play.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class SitToPlayGameTest {
 
     /** A player who holds a seat but is out of their chair is told to sit, and gets no board. */
@@ -89,7 +83,7 @@ public final class SitToPlayGameTest {
         dev.gathering.block.ChairSeat seat = dev.gathering.block.ChairSeat.in(level, chair, origin);
         level.addFreshEntity(seat);
         player.setPos(Vec3.atBottomCenterOf(chair));
-        player.startRiding(seat, true);
+        player.startRiding(seat, true, true);
         if (!Chairs.isSittingAt(player, origin)) {
             helper.fail("the fixture could not seat the player in a chair at the table");
             return;

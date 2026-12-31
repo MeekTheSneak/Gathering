@@ -72,6 +72,21 @@ public final class ListScroll {
     }
 
     /**
+     * How far down a list is scrolled with its thumb dragged to here: {@link #thumb} the other way round.
+     *
+     * @param thumbTop where the top of the thumb has been dragged to
+     */
+    public static int dragged(int trackTop, int trackHeight, int thumbTop, int showing, int total) {
+        if (!scrolls(total, showing)) {
+            return 0;
+        }
+        int deepest = total - showing;
+        int travel = Math.max(1, trackHeight) - thumb(trackTop, trackHeight, 0, showing, total)[1];
+        return travel <= 0 ? 0
+                : Math.clamp(Math.round((float) deepest * (thumbTop - trackTop) / travel), 0, deepest);
+    }
+
+    /**
      * A page of a list, kept to a page the list has.
      * <p>For a list that can shrink under whoever is reading it: an event list refreshed while on
      * its fourth page, with two pages' worth left, drew nothing and read "page 4 of 2".

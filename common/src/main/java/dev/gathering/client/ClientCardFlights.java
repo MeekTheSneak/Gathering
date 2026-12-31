@@ -35,7 +35,7 @@ public final class ClientCardFlights {
      * <p>Long enough to be followed by eye and short enough not to be waited for. A card that
      * takes half a second to reach a graveyard is a card somebody is watching instead of
      * playing; a card that takes a tenth is a flicker.
-     * <p>Measured against {@link net.minecraft.Util#getMillis()}, which counts from a
+     * <p>Measured against {@link net.minecraft.util.Util#getMillis()}, which counts from a
      * monotonic source rather than from the wall clock - a machine that syncs its clock
      * mid-flight must not leave a card hanging in the air.
      */
@@ -98,7 +98,7 @@ public final class ClientCardFlights {
      * because it could never reach an end that had moved into the past.
      */
     public static long now() {
-        return net.minecraft.Util.getMillis();
+        return net.minecraft.util.Util.getMillis();
     }
 
     /** Notes that this client moved this card, so the board agreeing is not news. */

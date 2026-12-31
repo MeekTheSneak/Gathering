@@ -1,0 +1,17 @@
+// ---------------------------------------------------------------------------
+// :1.21.1:common - the shared code and assets, as Minecraft 1.21.1 has them.
+// ---------------------------------------------------------------------------
+plugins {
+    id 'java-library'
+    id 'net.fabricmc.fabric-loom-companion'
+    id 'net.neoforged.moddev'
+}
+
+// Parameter names, which this Minecraft does not ship with.
+neoForge.parchment {
+    minecraftVersion = project.parchment_minecraft_version
+    mappingsVersion = project.parchment_mappings_version
+}
+
+apply from: rootProject.file('gradle/modules/common.gradle')
+apply from: rootProject.file('gradle/modules/older.gradle')

@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.collection.CollectionRights;
@@ -11,12 +10,9 @@ import dev.gathering.server.CollectionKeys;
 import dev.gathering.server.CollectionView;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The lock on a collection, and who holds a key to it.
@@ -28,8 +24,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * screen ever shows comes down: a test that called the rights object directly would prove the rights
  * object and nothing about the cabinet.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CollectionKeysGameTest {
 
     private static final UUID BOLT = UUID.fromString("11111111-1111-4111-8111-111111111111");
@@ -201,7 +195,7 @@ public final class CollectionKeysGameTest {
 
         CompoundTag saved = collection.saveWithFullMetadata(helper.getLevel().registryAccess());
         CollectionBlockEntity again = place(helper, new BlockPos(3, 1, 1));
-        again.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(again, saved, helper.getLevel().registryAccess());
 
         if (again.rights().open()) {
             helper.fail("a locked collection came back open");
@@ -230,7 +224,7 @@ public final class CollectionKeysGameTest {
         // The tag an older world has: everything but the key that says it is shut.
         saved.remove("Closed");
         CollectionBlockEntity again = place(helper, new BlockPos(3, 1, 1));
-        again.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(again, saved, helper.getLevel().registryAccess());
 
         if (!again.rights().open()) {
             helper.fail("a collection saved before the lock existed came back locked");
@@ -244,13 +238,13 @@ public final class CollectionKeysGameTest {
      */
     private static void standAt(GameTestHelper helper, ServerPlayer player, BlockPos at) {
         BlockPos where = helper.absolutePos(at);
-        player.moveTo(where.getX() + 0.5, where.getY(), where.getZ() + 0.5);
+        player.snapTo(where.getX() + 0.5, where.getY(), where.getZ() + 0.5);
     }
 
     private static dev.gathering.network.CollectionPagePayload pageFor(
             GameTestHelper helper, ServerPlayer player, BlockPos at) {
         BlockPos where = helper.absolutePos(at);
-        player.moveTo(where.getX() + 0.5, where.getY(), where.getZ() + 0.5);
+        player.snapTo(where.getX() + 0.5, where.getY(), where.getZ() + 0.5);
         return CollectionView.pageFor(player, where,
                 dev.gathering.network.CollectionQuery.EVERYTHING, false, 0, 8, false, -1);
     }

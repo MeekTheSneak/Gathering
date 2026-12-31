@@ -57,7 +57,7 @@ public final class TableReach {
         if (player == null || clicked == null || !within(player, clicked)) {
             return Optional.empty();
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockState state = level.getBlockState(clicked);
         if (!(state.getBlock() instanceof TableBlock)) {
             return Optional.empty();
@@ -85,7 +85,7 @@ public final class TableReach {
         if (player == null || origin == null || seat == null) {
             return false;
         }
-        return TableSessions.seatIdOf(player.serverLevel(), origin, player.getUUID())
+        return TableSessions.seatIdOf(player.level(), origin, player.getUUID())
                 .filter(seat::equals)
                 .isPresent();
     }
@@ -105,7 +105,7 @@ public final class TableReach {
         if (origin == null) {
             return Optional.empty();
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         GameSession session = TableSessions.sessionAt(level, origin).orElse(null);
         SeatId seat = TableSessions.seatIdOf(level, origin, player.getUUID()).orElse(null);
         return session == null || seat == null

@@ -26,10 +26,42 @@ class SettingsUpgradeTest {
 
         assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.sealed_price_item"))
                 .isEqualTo("\"gathering:mana_coin\"");
-        assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.village_shop_weight")).isEqualTo("20");
-        assertThat(upgraded.changed()).hasSize(4);
+        assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.village_shop_weight")).isEqualTo("60");
+        // Four that were at their first default, and the shop's weight a second time: it has moved twice.
+        assertThat(upgraded.changed()).hasSize(5);
         assertThat(upgraded.changed()).anyMatch(said -> said.startsWith("collection.sealed_price_item"));
         assertThat(SettingsUpgrade.versionOf(upgraded.text())).isEqualTo(SettingsUpgrade.VERSION);
+    }
+
+    @Test
+    @DisplayName("a file from the version before has only what changed since")
+    void onlyWhatChangedSince() {
+        String versionTwo = """
+                [collection]
+                sealed_price_item = "minecraft:emerald"
+                village_shop_weight = 20
+
+                [settings]
+                version = 2
+                """;
+        SettingsUpgrade.Upgraded upgraded = SettingsUpgrade.upgrade(versionTwo, SettingsUpgrade.versionOf(versionTwo));
+
+        assertThat(upgraded.changed()).containsExactly("collection.village_shop_weight 20 -> 60");
+        // Emeralds in a file of this version are somebody's choice: it was coins by default already.
+        assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.sealed_price_item"))
+                .isEqualTo("\"minecraft:emerald\"");
+    }
+
+    @Test
+    @DisplayName("an old default with a comment after it is still an old default")
+    void aCommentDoesNotHideAnOldDefault() {
+        String noted = OLD_FILE.replace("sealed_price_item = \"minecraft:emerald\"",
+                "sealed_price_item = \"minecraft:emerald\" # what the shop takes");
+
+        SettingsUpgrade.Upgraded upgraded = SettingsUpgrade.upgrade(noted, 1);
+
+        assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.sealed_price_item"))
+                .startsWith("\"gathering:mana_coin\"");
     }
 
     @Test
@@ -53,6 +85,21 @@ class SettingsUpgradeTest {
 
         assertThat(SettingsUpgrade.versionOf(current)).isEqualTo(SettingsUpgrade.VERSION);
         assertThat(SettingsUpgrade.upgrade(current, SettingsUpgrade.VERSION).changed()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a comment beside the version, or beside its heading, does not hide it")
+    void commentsDoNotHideTheVersion() throws Exception {
+        String current = SettingsUpgrade.upgrade(OLD_FILE, 1).text();
+        int line = current.indexOf("version = ");
+        int end = current.indexOf('\n', line) < 0 ? current.length() : current.indexOf('\n', line);
+        String noted = (current.substring(0, end) + " # leave this alone" + current.substring(end))
+                .replace("[settings]", "[settings] # not mine")
+                .replace("[collection]", "[collection] # the shop");
+
+        assertThat(SettingsUpgrade.versionOf(noted)).isEqualTo(SettingsUpgrade.VERSION);
+        // And stamping it again does not write a second one, which the reader would refuse.
+        assertThat(Toml.read(SettingsUpgrade.upgrade(noted, 1).text())).isNotNull();
     }
 
     @Test

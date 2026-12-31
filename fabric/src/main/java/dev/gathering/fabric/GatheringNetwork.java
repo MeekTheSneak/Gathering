@@ -36,12 +36,12 @@ final class GatheringNetwork {
 
     private static <T extends CustomPacketPayload> void registerType(
             GatheringProtocol.ToServer<T> route) {
-        PayloadTypeRegistry.playC2S().register(route.type(), route.codec());
+        PayloadTypeRegistry.serverboundPlay().register(route.type(), route.codec());
     }
 
     private static <T extends CustomPacketPayload> void registerType(
             GatheringProtocol.ToClient<T> route) {
-        PayloadTypeRegistry.playS2C().register(route.type(), route.codec());
+        PayloadTypeRegistry.clientboundPlay().register(route.type(), route.codec());
     }
 
     /**

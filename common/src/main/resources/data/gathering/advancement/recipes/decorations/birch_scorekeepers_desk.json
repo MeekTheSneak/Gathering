@@ -40,7 +40,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:birch_scorekeepers_desk"
+        "recipes": "gathering:birch_scorekeepers_desk"
       }
     }
   },

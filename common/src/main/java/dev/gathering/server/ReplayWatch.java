@@ -12,6 +12,7 @@ import java.util.List;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 
 /**
  * Answering a client that wants to watch a game back.
@@ -90,7 +91,7 @@ public final class ReplayWatch {
         if (setting == GatheringConfig.Replays.OFF) {
             return false;
         }
-        if (player.hasPermissions(2)) {
+        if (player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
             return true;
         }
         if (kept.event().isPresent()) {
@@ -168,7 +169,7 @@ public final class ReplayWatch {
 
     /** Whether this watcher asked too recently to be answered again. */
     private static boolean tooFast(ServerPlayer player) {
-        int now = player.server.getTickCount();
+        int now = player.level().getServer().getTickCount();
         Integer last = LAST_FRAME.get(player.getUUID());
         // A tick count that has gone backwards is a different server, so the wait is over.
         if (last != null && now >= last && now - last < TICKS_BETWEEN_FRAMES) {
@@ -257,7 +258,7 @@ public final class ReplayWatch {
         if (WORKING.containsKey(player.getUUID())) {
             // Their last frame is still being folded. Kept rather than dropped, and asked
             // again a tick later, by which time the fold has usually landed.
-            ServerTicks.on(waitingKey(player), player.server.getTickCount() + 1,
+            ServerTicks.on(waitingKey(player), player.level().getServer().getTickCount() + 1,
                     () -> answerFrame(player, id, step));
             return;
         }
@@ -285,7 +286,7 @@ public final class ReplayWatch {
         long job = JOBS.incrementAndGet();
         WORKING.put(who, job);
         long thisRun = ServerRun.generation();
-        MinecraftServer asking = player.server;
+        MinecraftServer asking = player.level().getServer();
         Replays.worker().execute(() -> {
             Folded folded;
             try {

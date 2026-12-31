@@ -1,17 +1,19 @@
 package dev.gathering.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import dev.gathering.client.GatheringSprites.Element;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
 
 /**
@@ -91,6 +93,24 @@ public final class GatheringButtons {
         }
 
         /**
+         * What is said about this button's state after its name, as a key with the name in it, or null for
+         * a button that has no state.
+         * <p>A ring and a pressed-in face are both only pictures. Read out, a format picker was a row of
+         * eight formats with nothing to say which one the table was set to, and the color filters were six
+         * colors that sounded the same on and off.
+         */
+        String stateKey() {
+            return null;
+        }
+
+        @Override
+        protected MutableComponent createNarrationMessage() {
+            MutableComponent says = super.createNarrationMessage();
+            String state = stateKey();
+            return state == null ? says : Component.translatable(state, says);
+        }
+
+        /**
          * Remembers that the button is being held, so the face can dip.
          * <p>Through {@code mouseClicked} and {@code mouseReleased} rather than through
          * {@code onClick}, which NeoForge has deprecated in favor of a three-argument form
@@ -98,15 +118,15 @@ public final class GatheringButtons {
          * loaders - and {@code common} may not name a Forge addition at all.
          */
         @Override
-        public boolean mouseClicked(double mouseX, double mouseY, int button) {
-            held = super.mouseClicked(mouseX, mouseY, button);
+        public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+            held = super.mouseClicked(event, doubled);
             return held;
         }
 
         @Override
-        public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        public boolean mouseReleased(MouseButtonEvent event) {
             held = false;
-            return super.mouseReleased(mouseX, mouseY, button);
+            return super.mouseReleased(event);
         }
 
         /**
@@ -116,7 +136,7 @@ public final class GatheringButtons {
          * fade widgets in and out and a face that ignored it would pop.
          */
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
             // Held only counts while the cursor is still on it: dragging off a button you
             // are holding is how everybody cancels a press they did not mean, and a face that
             // stayed dipped would say the press is still going to happen.
@@ -125,24 +145,21 @@ public final class GatheringButtons {
                     ? Element.BUTTON_OFF
                     : down ? Element.BUTTON_DOWN
                     : isHoveredOrFocused() ? Element.BUTTON_HOVER : Element.BUTTON;
-            RenderSystem.enableBlend();
-            graphics.setColor(1.0F, 1.0F, 1.0F, alpha);
-            GatheringSprites.draw(graphics, face, getX(), getY(), getWidth(), getHeight());
-            graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+            GatheringSprites.draw(graphics, face, getX(), getY(), getWidth(), getHeight(), ARGB.white(alpha));
             // And the label goes down with it. A face that dips under words that do not is a
             // button with a sticker on it; the one pixel is most of why a press feels like one.
-            graphics.pose().pushPose();
-            graphics.pose().translate(0.0F, down ? 1.0F : 0.0F, 0.0F);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(0.0F, down ? 1.0F : 0.0F);
             renderString(graphics, Minecraft.getInstance().font,
                     (active ? LABEL : LABEL_OFF) | Mth.ceil(alpha * 255.0F) << 24);
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
 
         /** The size every button in its row agreed on, or zero to fit this label alone. */
         float rowScale;
 
-        @Override
-        public void renderString(GuiGraphics graphics, Font font, int color) {
+        /** What is written on it, which is the label unless a kind of button says otherwise. */
+        void renderString(GuiGraphicsExtractor graphics, Font font, int color) {
             int centerX = getX() + getWidth() / 2;
             int y = getY() + (getHeight() - font.lineHeight) / 2 + 1;
             int room = getWidth() - LABEL_MARGIN * 2;
@@ -314,6 +331,11 @@ public final class GatheringButtons {
         boolean stuckDown() {
             return on.getAsBoolean();
         }
+
+        @Override
+        String stateKey() {
+            return on.getAsBoolean() ? "narration.gathering.on" : "narration.gathering.off";
+        }
     }
 
     private static class Marked extends Fitting {
@@ -327,7 +349,7 @@ public final class GatheringButtons {
         }
 
         @Override
-        public void renderString(GuiGraphics graphics, Font font, int color) {
+        void renderString(GuiGraphicsExtractor graphics, Font font, int color) {
             GuiText.drawCentered(graphics, font, mark,
                     getX() + getWidth() / 2,
                     getY() + (getHeight() - font.lineHeight) / 2 + 1,
@@ -363,11 +385,10 @@ public final class GatheringButtons {
          * onto a dead button is the one part of it still claiming to work.
          */
         @Override
-        public void renderString(GuiGraphics graphics, Font font, int color) {
+        void renderString(GuiGraphicsExtractor graphics, Font font, int color) {
             float shade = active ? 1.0F : 0.55F;
-            graphics.setColor(shade, shade, shade, alpha);
-            GatheringSprites.arrow(graphics, which.get(), getX(), getY(), getWidth(), getHeight());
-            graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+            GatheringSprites.arrow(graphics, which.get(), getX(), getY(), getWidth(), getHeight(),
+                    ARGB.colorFromFloat(alpha, shade, shade, shade));
         }
     }
 
@@ -394,8 +415,13 @@ public final class GatheringButtons {
         }
 
         @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            super.renderWidget(graphics, mouseX, mouseY, partialTick);
+        String stateKey() {
+            return chosen.getAsBoolean() ? "narration.gathering.chosen" : "narration.gathering.not_chosen";
+        }
+
+        @Override
+        protected void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+            super.extractContents(graphics, mouseX, mouseY, partialTick);
             if (chosen.getAsBoolean()) {
                 // Thicker than a hover ring: a single-pixel outline on a vanilla button's
                 // own border is nearly invisible, and this has to be findable at a glance.

@@ -3,7 +3,7 @@ package dev.gathering.server;
 import dev.gathering.Gathering;
 import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.advancements.AdvancementProgress;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -43,11 +43,11 @@ public final class Achievements {
      * <p>Server thread only.
      */
     public static void award(ServerPlayer player, String name) {
-        if (player == null || player.getServer() == null) {
+        if (player == null || player.level().getServer() == null) {
             return;
         }
-        AdvancementHolder holder = player.getServer().getAdvancements()
-                .get(ResourceLocation.fromNamespaceAndPath(Gathering.MOD_ID, name));
+        AdvancementHolder holder = player.level().getServer().getAdvancements()
+                .get(Identifier.fromNamespaceAndPath(Gathering.MOD_ID, name));
         if (holder == null) {
             return;
         }

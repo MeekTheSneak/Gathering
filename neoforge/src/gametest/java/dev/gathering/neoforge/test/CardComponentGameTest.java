@@ -1,5 +1,6 @@
 package dev.gathering.neoforge.test;
 
+import dev.gathering.server.SavedTags;
 import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.item.CardComponent;
@@ -12,13 +13,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * In-world checks for the card pipeline's one piece of game state.
@@ -27,8 +24,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * registry in a real server, which is the only place a codec registered wrongly actually
  * shows up.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CardComponentGameTest {
 
     private static final UUID SOL_RING = UUID.fromString("5805f64c-dd88-4e94-8f0a-a01dae67e3ba");
@@ -52,7 +47,7 @@ public final class CardComponentGameTest {
         ItemStack stack = CardItem.of(CardComponent.of(CardIdentity.ofPrinting(SOL_RING, true)));
 
         CardComponent card = CardItem.cardOf(stack)
-                .orElseThrow(() -> new GameTestAssertException("A freshly built card stack has no card component"));
+                .orElseThrow(() -> Fixtures.failed("A freshly built card stack has no card component"));
 
         if (!card.scryfallId().equals(Optional.of(SOL_RING))) {
             helper.fail("Expected the Sol Ring printing, got " + card.scryfallId());
@@ -68,12 +63,12 @@ public final class CardComponentGameTest {
         ItemStack original = CardItem.of(CardComponent.of(CardIdentity.ofPrinting(SOL_RING, true)));
 
         // The real round trip: through NBT and back, against the server's own registries.
-        Tag saved = original.save(helper.getLevel().registryAccess());
-        ItemStack loaded = ItemStack.parse(helper.getLevel().registryAccess(), saved)
-                .orElseThrow(() -> new GameTestAssertException("A saved card stack would not load back"));
+        CompoundTag saved = SavedTags.stack(original, helper.getLevel().registryAccess());
+        ItemStack loaded = SavedTags.readStack(helper.getLevel().registryAccess(), saved)
+                .orElseThrow(() -> Fixtures.failed("A saved card stack would not load back"));
 
         CardComponent card = CardItem.cardOf(loaded)
-                .orElseThrow(() -> new GameTestAssertException("The card component did not survive a save and load"));
+                .orElseThrow(() -> Fixtures.failed("The card component did not survive a save and load"));
 
         if (!card.equals(CardItem.cardOf(original).orElseThrow())) {
             helper.fail("A card changed across a save and load: " + card);
@@ -92,12 +87,12 @@ public final class CardComponentGameTest {
                 List.of());
 
         ItemStack original = DeckItem.of(deck);
-        Tag saved = original.save(helper.getLevel().registryAccess());
-        ItemStack loaded = ItemStack.parse(helper.getLevel().registryAccess(), saved)
-                .orElseThrow(() -> new GameTestAssertException("A saved deck stack would not load back"));
+        CompoundTag saved = SavedTags.stack(original, helper.getLevel().registryAccess());
+        ItemStack loaded = SavedTags.readStack(helper.getLevel().registryAccess(), saved)
+                .orElseThrow(() -> Fixtures.failed("A saved deck stack would not load back"));
 
         DeckComponent restored = DeckItem.deckOf(loaded)
-                .orElseThrow(() -> new GameTestAssertException("The deck component did not survive a save and load"));
+                .orElseThrow(() -> Fixtures.failed("The deck component did not survive a save and load"));
 
         if (!restored.equals(deck)) {
             helper.fail("A deck changed across a save and load: " + restored);
@@ -119,10 +114,10 @@ public final class CardComponentGameTest {
                 List.of("paper"), java.util.Map.of(), java.util.Map.of(), "https://scryfall.com/");
 
         ItemStack stack = dev.gathering.server.CardGrant.stackFor(card, true)
-                .orElseThrow(() -> new GameTestAssertException("A granted card produced no stack"));
+                .orElseThrow(() -> Fixtures.failed("A granted card produced no stack"));
 
         CardComponent component = CardItem.cardOf(stack)
-                .orElseThrow(() -> new GameTestAssertException("A granted card carries no card component"));
+                .orElseThrow(() -> Fixtures.failed("A granted card carries no card component"));
 
         if (!component.scryfallId().equals(Optional.of(SOL_RING))) {
             helper.fail("A granted card points at the wrong printing: " + component.scryfallId());
@@ -145,7 +140,7 @@ public final class CardComponentGameTest {
 
         helper.succeedWhen(() -> {
             CardComponent card = CardItem.cardOf(item.getItem())
-                    .orElseThrow(() -> new GameTestAssertException("A dropped card lost its component"));
+                    .orElseThrow(() -> Fixtures.failed("A dropped card lost its component"));
             if (!card.scryfallId().equals(Optional.of(SOL_RING))) {
                 helper.fail("A dropped card changed printing");
             }

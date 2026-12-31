@@ -40,7 +40,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:crimson_scorekeepers_desk"
+        "recipes": "gathering:crimson_scorekeepers_desk"
       }
     }
   },

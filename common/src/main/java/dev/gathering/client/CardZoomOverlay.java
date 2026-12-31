@@ -5,7 +5,7 @@ import dev.gathering.network.CardSummary;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -104,7 +104,7 @@ public final class CardZoomOverlay {
         // drew nothing at all unless a card happened to be in the hotbar too. There is no camera to
         // be stuck inside a screen either - ViewKeeper holds the view only while a card is in hand
         // and no screen is open - so there is nothing here for this to rescue.
-        latched = latched && (Minecraft.getInstance().screen != null || cardInHand().isPresent());
+        latched = latched && (Minecraft.getInstance().gui.screen() != null || cardInHand().isPresent());
         return latched;
     }
 
@@ -125,7 +125,7 @@ public final class CardZoomOverlay {
      * <p>For the HUD, where there is no cursor. Safe to call every frame; it returns
      * immediately when there is nothing to show.
      */
-    public static void render(GuiGraphics graphics, int screenWidth, int screenHeight) {
+    public static void render(GuiGraphicsExtractor graphics, int screenWidth, int screenHeight) {
         if (!isActive()) {
             // Flattened between reads, so the next card comes up square rather than at
             // whatever angle the last one was left at. See CardTilt.
@@ -150,7 +150,7 @@ public final class CardZoomOverlay {
      * panel the table will use to inspect a card in play.
      */
     public static void renderAtCursor(
-            GuiGraphics graphics, int screenWidth, int screenHeight, int mouseX, int mouseY) {
+            GuiGraphicsExtractor graphics, int screenWidth, int screenHeight, int mouseX, int mouseY) {
         if (!isActive()) {
             // Flattened here as well as in the world, so a card picked up next is square
             // however the last read ended. Only one of the two hooks runs at a time - the
@@ -173,7 +173,7 @@ public final class CardZoomOverlay {
         CardTilt.toward(mouseX, mouseY, screenWidth / 2, screenHeight / 2, screenWidth, screenHeight);
         // Only the words over a screen already showing the picture, so the card is not drawn
         // twice at once.
-        boolean withArt = !(Minecraft.getInstance().screen instanceof CardPreviewHost host
+        boolean withArt = !(Minecraft.getInstance().gui.screen() instanceof CardPreviewHost host
                 && host.previewsTheArt());
         CardInspectPanel.renderBeside(graphics, under.summary(), under.foil(), under.flipped(),
                 under.story(), under.strength(), mouseX, mouseY, screenWidth, screenHeight, withArt);
@@ -181,7 +181,7 @@ public final class CardZoomOverlay {
 
     /** Whether the open screen's own preview already says everything the panel would. */
     private static boolean previewedByTheScreen() {
-        return Minecraft.getInstance().screen instanceof CardPreviewHost host
+        return Minecraft.getInstance().gui.screen() instanceof CardPreviewHost host
                 && host.previewsTheText();
     }
 
@@ -216,7 +216,7 @@ public final class CardZoomOverlay {
         if (hovered.isPresent()) {
             return hovered;
         }
-        if (minecraft.screen instanceof AbstractContainerScreen<?> && minecraft.player != null) {
+        if (minecraft.gui.screen() instanceof AbstractContainerScreen<?> && minecraft.player != null) {
             // A card being dragged is held by the cursor rather than sitting in a slot.
             return heldAs(minecraft.player.containerMenu.getCarried());
         }

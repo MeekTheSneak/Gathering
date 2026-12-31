@@ -7,15 +7,9 @@
     "PLP"
   ],
   "key": {
-    "L": {
-      "item": "minecraft:leather"
-    },
-    "C": {
-      "item": "minecraft:chest"
-    },
-    "P": {
-      "item": "minecraft:warped_planks"
-    }
+    "L": "minecraft:leather",
+    "C": "minecraft:chest",
+    "P": "minecraft:warped_planks"
   },
   "result": {
     "id": "gathering:warped_collection",

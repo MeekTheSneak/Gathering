@@ -102,6 +102,19 @@ public final class SealedLoot {
      */
     public static void warm() {
         pool = Pool.NOTHING;
+        read(0);
+    }
+
+    /**
+     * How many more times to ask when nothing came back, and how long to leave it the first time.
+     * <p>Doubling from two minutes, so a server whose network came up a moment after it did is
+     * dropping packs within a few minutes, and one with no network at all has stopped asking inside
+     * two hours.
+     */
+    private static final int MOST_RETRIES = 6;
+    private static final int FIRST_RETRY_TICKS = 20 * 60 * 2;
+
+    private static void read(int attempt) {
         var settings = ServerSettings.get();
         if (!settings.modes().collectionEnabled()) {
             return;
@@ -113,15 +126,31 @@ public final class SealedLoot {
         SetsInPlay.wanted(settings)
                 .thenCombine(collation.everySetsProducts(), SealedLoot::boostersOf)
                 .whenComplete(ServerRun.stillThisRun((found, failure) -> {
-                    if (failure != null) {
+                    if (failure != null || found.isEmpty()) {
                         LOGGER.warn("Could not read what this server's sets were sold as, so "
-                                + "nothing drops", failure);
+                                + "nothing drops{}", attempt < MOST_RETRIES ? " yet" : "", failure);
+                        readAgainLater(attempt);
                         return;
                     }
                     pool = Pool.of(found);
                     LOGGER.info("Sealed product can be found in the world: {} set(s), {}",
                             found.size(), describe(found));
                 }));
+    }
+
+    /**
+     * Asks once more in a while, on a tick of the server that asked.
+     * <p>One entry whoever is waiting, so a settings change that reads the sets again replaces an
+     * older retry rather than adding to it.
+     */
+    private static void readAgainLater(int attempt) {
+        if (attempt >= MOST_RETRIES) {
+            return;
+        }
+        long run = ServerRun.generation();
+        ServerRun.server().ifPresent(server -> ServerRun.onTheServerThread(server, run, () ->
+                ServerTicks.on("sealed loot", server.getTickCount() + (FIRST_RETRY_TICKS << attempt),
+                        () -> read(attempt + 1))));
     }
 
     /** Between servers, so one world's sets do not drop in the next. */
@@ -147,7 +176,7 @@ public final class SealedLoot {
         // Whether a player did the killing, in the only place that knows: the same parameter
         // vanilla's own killed_by_player condition reads.
         return findsIn(tableId, context.getRandom(),
-                context.hasParam(LootContextParams.LAST_DAMAGE_PLAYER), whoFound(context));
+                context.hasParameter(LootContextParams.LAST_DAMAGE_PLAYER), whoFound(context));
     }
 
     /**
@@ -160,11 +189,11 @@ public final class SealedLoot {
      * because the faucets that can be automated all run through one of the three.
      */
     private static java.util.UUID whoFound(LootContext context) {
-        net.minecraft.world.entity.Entity killer = context.getParamOrNull(LootContextParams.LAST_DAMAGE_PLAYER);
+        net.minecraft.world.entity.Entity killer = context.getOptional(LootContextParams.LAST_DAMAGE_PLAYER);
         if (killer instanceof net.minecraft.world.entity.player.Player player) {
             return player.getUUID();
         }
-        net.minecraft.world.entity.Entity here = context.getParamOrNull(LootContextParams.THIS_ENTITY);
+        net.minecraft.world.entity.Entity here = context.getOptional(LootContextParams.THIS_ENTITY);
         if (here instanceof net.minecraft.world.entity.player.Player player) {
             return player.getUUID();
         }
@@ -311,7 +340,7 @@ public final class SealedLoot {
             return Optional.empty();
         }
         if (source != null && source.needsAPlayer()
-                && !context.hasParam(LootContextParams.LAST_DAMAGE_PLAYER)) {
+                && !context.hasParameter(LootContextParams.LAST_DAMAGE_PLAYER)) {
             return Optional.empty();
         }
         return rollFrom(source, richness, context.getRandom());

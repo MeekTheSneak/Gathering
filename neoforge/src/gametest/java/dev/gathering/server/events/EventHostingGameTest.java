@@ -1,6 +1,5 @@
 package dev.gathering.server.events;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.ScorekeepersDeskBlockEntity;
 import dev.gathering.block.TableSeats;
 import dev.gathering.core.tournament.EventSettings;
@@ -13,7 +12,8 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.Fixtures;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -21,8 +21,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What a host can do with tournaments in the world: run more than one of them from more than one
@@ -31,8 +29,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>Each of these was reported by the owner as not possible. What is checked here is the part with
  * blocks, players and property in it; the rules the screens follow are checked in the pure module.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class EventHostingGameTest {
 
     private EventHostingGameTest() {
@@ -201,7 +197,7 @@ public final class EventHostingGameTest {
     public static void ahostAddsTheTableTheyAreStandingAt(GameTestHelper helper) {
         BlockPos table = dev.gathering.neoforge.test.TestTables.place(helper, 4, 2, 4);
         ServerPlayer host = helper.makeMockServerPlayerInLevel();
-        host.moveTo(Vec3.atCenterOf(table).add(-1.5, 0, 0));
+        host.snapTo(Vec3.atCenterOf(table).add(-1.5, 0, 0));
         Tournament tournament = Tournament.create(UUID.randomUUID(), "Standing", host.getUUID(),
                 EventSettings.usual(EventSettings.Kind.CONSTRUCTED, "modern"));
         EventState state = Events.stateForTesting(tournament, helper.getLevel(), List.of());
@@ -228,7 +224,7 @@ public final class EventHostingGameTest {
         BlockPos table = dev.gathering.neoforge.test.TestTables.place(helper, 9, 2, 4);
         ServerPlayer host = helper.makeMockServerPlayerInLevel();
         ServerPlayer passerBy = helper.makeMockServerPlayerInLevel();
-        passerBy.moveTo(Vec3.atCenterOf(table).add(-1.5, 0, 0));
+        passerBy.snapTo(Vec3.atCenterOf(table).add(-1.5, 0, 0));
         Tournament tournament = Tournament.create(UUID.randomUUID(), "Not Yours", host.getUUID(),
                 EventSettings.usual(EventSettings.Kind.CONSTRUCTED, "modern"));
         EventState state = Events.stateForTesting(tournament, helper.getLevel(), List.of());
@@ -254,7 +250,7 @@ public final class EventHostingGameTest {
     public static void prizesPutUpBeforeCreationAreTakenWhenTheEventIsMade(GameTestHelper helper) {
         BlockPos desk = placeDesk(helper, 1, 2, 1);
         ServerPlayer host = helper.makeMockServerPlayerInLevel();
-        host.moveTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
+        host.snapTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
         host.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 5));
         host.getInventory().setItem(2, new ItemStack(Items.EMERALD, 2));
         host.getInventory().setItem(5, ItemStack.EMPTY);
@@ -296,7 +292,7 @@ public final class EventHostingGameTest {
     public static void aPrizeSlotHoldingSomethingElseIsPassedOver(GameTestHelper helper) {
         BlockPos desk = placeDesk(helper, 1, 2, 1);
         ServerPlayer host = helper.makeMockServerPlayerInLevel();
-        host.moveTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
+        host.snapTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
         // Diamonds were promised; a stack of netherite has arrived in that slot since.
         host.getInventory().setItem(0, new ItemStack(Items.NETHERITE_INGOT, 3));
         EventState state = null;
@@ -400,7 +396,7 @@ public final class EventHostingGameTest {
                 ServerPlayer winner = field.stream().filter(one -> one.getUUID().equals(first))
                         .findFirst().orElseThrow();
                 dev.gathering.item.TrophyComponent won = null;
-                for (var stack : winner.getInventory().items) {
+                for (var stack : winner.getInventory().getNonEquipmentItems()) {
                     if (stack.getItem() instanceof dev.gathering.item.TrophyItem) {
                         won = dev.gathering.item.TrophyItem.trophyOf(stack).orElse(null);
                     }
@@ -463,7 +459,7 @@ public final class EventHostingGameTest {
 
     /** Hosting at a desk the way a client's Create reaches the server. */
     private static EventState create(ServerPlayer host, BlockPos desk, String name) {
-        host.moveTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
+        host.snapTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
         EventViews.create(host, new CreateEventPayload(desk, name,
                 EventSettings.usual(EventSettings.Kind.CONSTRUCTED, "modern"), List.of()));
         // By the desk it was created at, not by its name: these tests share a server, and an earlier
@@ -487,7 +483,7 @@ public final class EventHostingGameTest {
 
     /** A use of a desk the way a player's click reaches it, hand and all. */
     private static void use(GameTestHelper helper, ServerPlayer player, BlockPos desk) {
-        player.moveTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
+        player.snapTo(Vec3.atCenterOf(desk).add(0, 0, 1.5));
         player.gameMode.useItemOn(player, helper.getLevel(), player.getMainHandItem(), InteractionHand.MAIN_HAND,
                 new BlockHitResult(Vec3.atCenterOf(desk), Direction.UP, desk, false));
     }
@@ -502,7 +498,7 @@ public final class EventHostingGameTest {
         if (helper.getLevel().getBlockEntity(desk) instanceof ScorekeepersDeskBlockEntity entity) {
             return entity;
         }
-        throw new net.minecraft.gametest.framework.GameTestAssertException("no desk at " + desk);
+        throw Fixtures.failed("no desk at " + desk);
     }
 
     private static boolean runs(GameTestHelper helper, BlockPos desk, EventState state) {

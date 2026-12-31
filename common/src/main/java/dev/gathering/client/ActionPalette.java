@@ -1,7 +1,9 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.ui.ActionSearch;
+import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.PaletteLayout;
 import dev.gathering.core.ui.Rect;
 import dev.gathering.core.ui.TableActions;
@@ -10,10 +12,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Type a few letters, press Enter, and the thing happens.
@@ -192,24 +194,23 @@ public final class ActionPalette {
      * this is the one screen in the mod where somebody is certain to be typing words made of
      * the same letters the board binds.
      */
-    public boolean keyPressed(int key, int scanCode) {
+    public boolean keyPressed(int key) {
         switch (key) {
-            case GLFW.GLFW_KEY_ESCAPE -> finished = true;
-            case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> take();
-            case GLFW.GLFW_KEY_BACKSPACE -> {
+            case InputConstants.KEY_ESCAPE -> finished = true;
+            case InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> take();
+            case InputConstants.KEY_BACKSPACE -> {
                 if (typed.length() > 0) {
                     typed.deleteCharAt(typed.length() - 1);
                     research();
                 }
             }
-            case GLFW.GLFW_KEY_UP -> move(-1);
-            case GLFW.GLFW_KEY_DOWN -> move(1);
-            case GLFW.GLFW_KEY_TAB -> move(net.minecraft.client.gui.screens.Screen.hasShiftDown()
+            case InputConstants.KEY_UP -> move(-1);
+            case InputConstants.KEY_DOWN -> move(1);
+            case InputConstants.KEY_TAB -> move(Minecraft.getInstance().hasShiftDown()
                     ? -1 : 1);
-            case GLFW.GLFW_KEY_V -> {
-                if (net.minecraft.client.gui.screens.Screen.hasControlDown()) {
-                    append(net.minecraft.client.Minecraft.getInstance()
-                            .keyboardHandler.getClipboard());
+            case InputConstants.KEY_V -> {
+                if (Minecraft.getInstance().hasControlDown()) {
+                    append(Minecraft.getInstance().keyboardHandler.getClipboard());
                 }
             }
             default -> {
@@ -221,12 +222,12 @@ public final class ActionPalette {
     }
 
     /** Takes a typed letter, and always says yes, for the same reason. */
-    public boolean charTyped(char letter) {
+    public boolean charTyped(String letter) {
         if (swallowingTheOpeningKey) {
             swallowingTheOpeningKey = false;
             return true;
         }
-        append(String.valueOf(letter));
+        append(letter);
         return true;
     }
 
@@ -276,6 +277,16 @@ public final class ActionPalette {
         // being walked with the arrow keys moves a row at a time rather than a page.
         firstShown = Math.min(firstShown, picked);
         firstShown = Math.max(firstShown, picked - visibleRows + 1);
+    }
+
+    /**
+     * Moves the list a row for the wheel, and the highlight only as far as keeps it on screen.
+     * <p>The wheel is somebody reading down the list rather than choosing from it, so it does not walk the
+     * highlight the way the arrow keys do - but Enter must never do a verb that has scrolled out of sight.
+     */
+    public void mouseScrolled(double wheel) {
+        firstShown = ListScroll.after(firstShown, showing.size(), visibleRows, wheel);
+        picked = Math.max(firstShown, Math.min(picked, firstShown + visibleRows - 1));
     }
 
     /** Does the highlighted verb, if there is one, and closes either way. */
@@ -379,7 +390,7 @@ public final class ActionPalette {
         }
     }
 
-    public void render(GuiGraphics graphics, Font font, Rect where) {
+    public void render(GuiGraphicsExtractor graphics, Font font, Rect where) {
         // Anything the opening key was going to produce has arrived by now. See the field.
         swallowingTheOpeningKey = false;
 

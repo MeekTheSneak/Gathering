@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardFace;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.card.CardMetadata;
@@ -20,13 +19,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What is handed to a player who is lying dead, or who has respawned since it was asked for.
@@ -39,8 +35,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>Each of these respawns for real, through the server's own {@code PlayerList#respawn}, so the
  * loader's respawn hook is what hands things over at the end.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class RespawnGameTest {
 
     private static final UUID BOLT = UUID.fromString("dddddddd-4444-4444-8444-444444444444");

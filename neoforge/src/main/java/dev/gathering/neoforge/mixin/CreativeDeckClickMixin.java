@@ -2,7 +2,7 @@ package dev.gathering.neoforge.mixin;
 
 import dev.gathering.client.DeckSweep;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -24,8 +24,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class CreativeDeckClickMixin {
 
     @Inject(method = "slotClicked", at = @At("HEAD"), require = 0)
-    private void gathering$deckTakesTheCard(Slot slot, int slotId, int button, ClickType type, CallbackInfo info) {
-        if (type == ClickType.PICKUP) {
+    private void gathering$deckTakesTheCard(Slot slot, int slotId, int button, ContainerInput type, CallbackInfo info) {
+        if (type == ContainerInput.PICKUP) {
             DeckSweep.clickedInCreative((CreativeModeInventoryScreen) (Object) this, slot, button);
         }
     }

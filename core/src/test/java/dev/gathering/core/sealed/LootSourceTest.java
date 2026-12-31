@@ -102,6 +102,25 @@ class LootSourceTest {
         assertThat(LootSource.named(null)).isEmpty();
     }
 
+    /**
+     * A vault's reward is one table that rolls three more, and all four of them are under
+     * {@code chests/}. Counted at each, one ominous vault paid three or four packs.
+     */
+    @Test
+    @DisplayName("a trial chamber's vault is one find, not one for every table inside it")
+    void aVaultIsOneFind() {
+        for (String vault : new String[] {"reward", "reward_ominous"}) {
+            String opened = "minecraft:chests/trial_chambers/" + vault;
+            assertThat(LootSource.of(opened)).contains(LootSource.STRUCTURES);
+            assertThat(CoinDrops.of(opened)).isPresent();
+            for (String inside : new String[] {"_common", "_rare", "_unique"}) {
+                assertThat(LootSource.of(opened + inside)).as(opened + inside).isEmpty();
+                assertThat(CoinDrops.of(opened + inside)).as(opened + inside).isEmpty();
+                assertThat(ArchiveDrops.of(opened + inside)).as(opened + inside).isEmpty();
+            }
+        }
+    }
+
     @Test
     @DisplayName("every source is long odds, and none of them is impossible")
     void theOddsAreLong() {

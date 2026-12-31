@@ -1,10 +1,9 @@
 package dev.gathering.client;
 
 import dev.gathering.block.TableBlock;
+import net.minecraft.client.renderer.block.BlockAndTintGetter;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.DyeColor;
-import net.minecraft.world.level.BlockAndTintGetter;
-import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * What color a table's felt is drawn.
@@ -20,25 +19,15 @@ public final class TableColors {
     /** No tint: the felt texture's own color, which is the undyed table. */
     public static final int UNDYED = 0xFFFFFF;
 
-    /** The felt faces carry this tint index; everything else on the table is wood. */
-    public static final int FELT_TINT_INDEX = 0;
-
     private TableColors() {
     }
 
-    public static int tintOf(BlockState state, BlockAndTintGetter level, BlockPos pos, int tintIndex) {
-        if (tintIndex != FELT_TINT_INDEX || level == null || pos == null) {
-            return UNDYED;
-        }
+    /** What the felt of the table here is dyed. The item is always undyed: it carries no color. */
+    static int feltAt(BlockAndTintGetter level, BlockPos pos) {
         return TableBlock.entityAt(level, pos)
                 .flatMap(table -> table.felt())
                 .map(TableColors::rgbOf)
                 .orElse(UNDYED);
-    }
-
-    /** The table in an inventory is always undyed: the item carries no color. */
-    public static int itemTintOf(int tintIndex) {
-        return UNDYED;
     }
 
     private static int rgbOf(DyeColor color) {

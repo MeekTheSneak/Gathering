@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.permissions.Permissions;
 
 /**
  * Playing a long table as one surface, or as several tables side by side.
@@ -76,7 +77,7 @@ public final class TablesApart {
     }
 
     public static void handle(ServerPlayer player, TablesApartPayload payload) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos clicked = payload.table();
         if (!TableReach.within(player, clicked) || TableBlock.entityAt(level, clicked).isEmpty()) {
             return;
@@ -86,7 +87,7 @@ public final class TablesApart {
         // other people set up is not a setting, it is a prank.
         boolean seatedHere = tablesTouching(level, origin).stream()
                 .anyMatch(table -> dev.gathering.block.TableSeats.seatOf(level, table.getBlockPos(), player.getUUID()).isPresent());
-        if (!seatedHere && !player.hasPermissions(2)) {
+        if (!seatedHere && !player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)) {
             player.sendSystemMessage(Component.translatable("message.gathering.tables.sit_first"));
             return;
         }

@@ -5,8 +5,7 @@ import dev.gathering.server.CardShop;
 import dev.gathering.service.ServerSettings;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.npc.VillagerTrades;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
@@ -20,9 +19,13 @@ import net.minecraft.world.level.Level;
  * shopkeeper on the stock of the afternoon they were hired while the shop down the road moved
  * on. So the offers are brought back in step whenever somebody walks up to one.
  * <p>Bringing them back in step is not restocking. A product that is still on the counter keeps
- * the offer it had, with however many have been sold today still counted against it; only what
- * has actually left the shelf is replaced, and what replaces it is new stock and starts full.
- * Standing in front of a shopkeeper and closing the screen over and over gets you nothing.
+ * however many have been sold today counted against it; only what has actually left the shelf is
+ * replaced, and what replaces it is new stock and starts full. Standing in front of a shopkeeper
+ * and closing the screen over and over gets you nothing.
+ * <p>What it costs is today's, whatever it cost when it went on the counter. The whole offer used to
+ * be kept, price and all, so a shopkeeper hired while the shop still sold for emeralds went on asking
+ * for emeralds for everything that had not left the shelf since - on a server selling few sets, for
+ * good - while the settings, and every shopkeeper hired after, said Mana Coins.
  */
 public final class Shopkeepers {
 
@@ -35,7 +38,7 @@ public final class Shopkeepers {
     /** Whether this villager is one of ours. */
     public static boolean isShopkeeper(Villager villager) {
         return villager != null && GatheringVillagers.SHOPKEEPER.isBound()
-                && villager.getVillagerData().getProfession()
+                && villager.getVillagerData().profession().value()
                         == GatheringVillagers.SHOPKEEPER.get();
     }
 
@@ -94,7 +97,7 @@ public final class Shopkeepers {
         if (villager.isTrading()) {
             return;
         }
-        int level = villager.getVillagerData().getLevel();
+        int level = villager.getVillagerData().level();
         long rotation = rotation(villager.level());
         // Before the offers are asked for. Cheap when the shelf is already this turnover's,
         // and when it is not it starts the reading and leaves this villager on the old stock
@@ -103,8 +106,8 @@ public final class Shopkeepers {
 
         List<MerchantOffer> wanted = new ArrayList<>();
         for (int rung = 1; rung <= level; rung++) {
-            for (VillagerTrades.ItemListing listing : ShopTrades.at(rung, rotation)) {
-                MerchantOffer offer = listing.getOffer(villager, villager.getRandom());
+            for (ShopTrades.Listing listing : ShopTrades.at(rung, rotation)) {
+                MerchantOffer offer = listing.offer();
                 if (offer != null) {
                     wanted.add(offer);
                 }
@@ -113,7 +116,10 @@ public final class Shopkeepers {
         if (wanted.isEmpty()) {
             // The sets have not been read yet, or this server sells nothing. Leaving what is
             // there alone is the safe direction: a shopkeeper with yesterday's stock is better
-            // than one with none.
+            // than one with none. Unless it is for sale for something this shop no longer takes,
+            // which is what the first customer after every start was shown in a world older than
+            // the Mana Coin: the old stock, for emeralds, until the shelf had been read.
+            villager.getOffers().removeIf(offer -> !ShopTrades.isInWhatTheShopTakes(offer));
             return;
         }
 
@@ -124,13 +130,19 @@ public final class Shopkeepers {
             MerchantOffer already = matching(kept, offer.getResult());
             if (already != null) {
                 kept.remove(already);
-                brought.add(already);
+                brought.add(alreadySold(offer, already.getUses()));
             } else {
                 brought.add(offer);
             }
         }
         standing.clear();
         standing.addAll(brought);
+    }
+
+    /** This offer, as it stands after so many of it have been taken. */
+    private static MerchantOffer alreadySold(MerchantOffer today, int uses) {
+        return new MerchantOffer(today.getItemCostA(), today.getItemCostB(), today.getResult(),
+                Math.min(uses, today.getMaxUses()), today.getMaxUses(), today.getXp(), today.getPriceMultiplier());
     }
 
     /** The standing offer selling this exact thing, or null. */

@@ -7,15 +7,9 @@
     "PPP"
   ],
   "key": {
-    "G": {
-      "item": "minecraft:glass"
-    },
-    "W": {
-      "tag": "minecraft:wool"
-    },
-    "P": {
-      "item": "minecraft:mangrove_planks"
-    }
+    "G": "minecraft:glass",
+    "W": "#minecraft:wool",
+    "P": "minecraft:mangrove_planks"
   },
   "result": {
     "id": "gathering:mangrove_display_case",

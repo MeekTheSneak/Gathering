@@ -110,7 +110,7 @@ public final class CardStories {
     }
 
     private static String nameOf(ServerPlayer player) {
-        return player == null ? "" : player.getGameProfile().getName();
+        return player == null ? "" : player.getGameProfile().name();
     }
 
     /**

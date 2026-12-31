@@ -1,16 +1,12 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.platform.Platform;
 import dev.gathering.server.Settings;
 import dev.gathering.service.ServerSettings;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Changing a setting without stopping the server.
@@ -19,8 +15,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * card shop villager on a server without it has nothing to sell and shakes its head at
  * everybody, which is what the whole feature looks like from the outside.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class SettingsCommandGameTest {
 
     private static final String FILE_NAME = "gathering-server.toml";

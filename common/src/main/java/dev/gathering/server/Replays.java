@@ -381,8 +381,14 @@ public final class Replays {
      * header on the server for each of those. The id is matched against the file names that
      * are really there, exactly as {@link #frameOf} does, so a name the server never offered
      * still opens nothing.
+     * <p>And one already read is answered without looking at the folder at all: a name only gets into
+     * that memory by having been a file here, and leaves it when the file does.
      */
     public static java.util.Optional<Record> headerOf(String id) {
+        Record known = id == null ? null : HEADERS.get(id);
+        if (known != null) {
+            return java.util.Optional.of(known);
+        }
         for (Path file : files()) {
             if (file.getFileName().toString().equals(id)) {
                 return headerOf(file);

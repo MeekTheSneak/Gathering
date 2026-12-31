@@ -1,11 +1,12 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.core.ui.Rect;
 import dev.gathering.core.ui.ReplayStrip;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -62,15 +63,15 @@ final class TableReplayControls {
         return handled;
     }
 
-    boolean keyPressed(int key, int scanCode) {
+    boolean keyPressed(int key) {
         switch (key) {
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE -> ClientReplay.playPause();
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT -> ClientReplay.nudge(-1);
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT -> ClientReplay.nudge(1);
+            case InputConstants.KEY_SPACE -> ClientReplay.playPause();
+            case InputConstants.KEY_LEFT -> ClientReplay.nudge(-1);
+            case InputConstants.KEY_RIGHT -> ClientReplay.nudge(1);
             // keycheck: HOME seeks a recording. The TableShortcuts framing verb is not
             // offered while watching; this preserves the transport's existing fixed keys.
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_HOME -> ClientReplay.scrubTo(0);
-            case org.lwjgl.glfw.GLFW.GLFW_KEY_END -> ClientReplay.scrubTo(ClientReplay.steps());
+            case InputConstants.KEY_HOME -> ClientReplay.scrubTo(0);
+            case InputConstants.KEY_END -> ClientReplay.scrubTo(ClientReplay.steps());
             default -> {
                 return false;
             }
@@ -78,13 +79,13 @@ final class TableReplayControls {
         return true;
     }
 
-    private static void panel(GuiGraphics graphics, Rect where) {
+    private static void panel(GuiGraphicsExtractor graphics, Rect where) {
         if (!where.isEmpty()) {
             GatheringSprites.panel(graphics, where.x(), where.y(), where.width(), where.height());
         }
     }
 
-    List<Component> render(GuiGraphics graphics, Font font, ReplayStrip transport, int cursorX, int cursorY) {
+    List<Component> render(GuiGraphicsExtractor graphics, Font font, ReplayStrip transport, int cursorX, int cursorY) {
         Rect strip = transport.strip();
         tooltip = List.of();
         if (strip.isEmpty()) {
@@ -130,7 +131,7 @@ final class TableReplayControls {
      * pointing at one. So the name and the key are on the tooltip, exactly as the mat buttons
      * carry theirs.
      */
-    private void drawScrubButton(GuiGraphics graphics, Font font, int cursorX, int cursorY,
+    private void drawScrubButton(GuiGraphicsExtractor graphics, Font font, int cursorX, int cursorY,
             Rect where, String face, String name) {
         panel(graphics, where);
         GuiText.drawCentered(graphics, font, Component.literal(face),

@@ -153,6 +153,18 @@ public record DeckScreenLayout(
     }
 
     /**
+     * The button that copies the list, beside the name.
+     * <p>In the corner the taper leaves: everything else is held to the width of the panel's foot, and up
+     * here the panel is a sixth wider than that with nothing in it, the scrollbar starting further down.
+     */
+    public Rect copy() {
+        int left = title.right() + 3;
+        int bottom = title.bottom() + 2;
+        int right = edgeAt(bottom) - Math.max(1, Math.round(panel.width() * EDGE_FRACTION)) - 2;
+        return new Rect(left, title.y() - 3, Math.max(1, right - left), bottom - title.y() + 3);
+    }
+
+    /**
      * Where the nth basic-land button goes, so the screen and anything checking it agree.
      * <p>Evenly across the strip rather than at a fixed width: the panel is a fraction of
      * the window, so on a small one the five buttons have to share whatever there is.

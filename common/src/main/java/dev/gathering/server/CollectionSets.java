@@ -278,7 +278,7 @@ public final class CollectionSets {
 
     /** Whether this player asked too recently to ask again, by one of the two waits above. */
     private static boolean tooSoon(ServerPlayer player, Map<UUID, Integer> asked) {
-        int now = player.server.getTickCount();
+        int now = player.level().getServer().getTickCount();
         Integer last = asked.get(player.getUUID());
         // A tick count belongs to the server that is counting. Leaving a world after an hour
         // and opening a fresh one puts the count back near zero, and "now minus last" is then

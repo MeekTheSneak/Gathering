@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.block.TableClusters;
@@ -14,10 +13,7 @@ import dev.gathering.server.PodSignups;
 import dev.gathering.server.TablesApart;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A long table played as one surface or as several tables side by side.
@@ -25,8 +21,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * its own game, and nothing on one reaching the other - and that the shape cannot change under
  * anything that is using it.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TablesApartGameTest {
 
     /** Three tables in a line, split: three games at once, each with its own two seats. */
@@ -113,7 +107,7 @@ public final class TablesApartGameTest {
         TableBlockEntity table = TableBlock.entityAt(helper.getLevel(), first).orElseThrow();
         var registries = helper.getLevel().registryAccess();
         TableBlockEntity reloaded = new TableBlockEntity(first, helper.getLevel().getBlockState(first));
-        reloaded.loadWithComponents(table.saveWithoutMetadata(registries), registries);
+        Fixtures.load(reloaded, table.saveWithoutMetadata(registries), registries);
         if (!reloaded.playsApart()) {
             helper.fail("playing apart did not survive a save");
             return;

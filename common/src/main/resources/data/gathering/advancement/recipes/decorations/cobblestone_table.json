@@ -26,7 +26,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:cobblestone_table"
+        "recipes": "gathering:cobblestone_table"
       }
     }
   },

@@ -92,12 +92,10 @@ public final class PocketCards {
      */
     public static CardTally loose(ServerPlayer player) {
         CardTally.Builder carrying = CardTally.builder();
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             add(carrying, stack);
         }
-        for (ItemStack stack : player.getInventory().offhand) {
-            add(carrying, stack);
-        }
+        add(carrying, player.getOffhandItem());
         return carrying.build();
     }
 
@@ -138,12 +136,14 @@ public final class PocketCards {
         }
         CardComponent looking = wanted.faceUp();
         for (java.util.List<ItemStack> where
-                : java.util.List.of(player.getInventory().items, player.getInventory().offhand)) {
+                : java.util.List.of(player.getInventory().getNonEquipmentItems(),
+                        java.util.List.of(player.getOffhandItem()))) {
             for (ItemStack stack : where) {
                 if (matches(stack, looking)) {
                     dev.gathering.item.StoryComponent story =
                             stack.get(dev.gathering.registry.GatheringComponents.STORY.get());
                     stack.shrink(1);
+                    WorldSaves.soon(player);
                     return Optional.of(story == null
                             ? dev.gathering.core.story.CardStory.NONE : story.story());
                 }

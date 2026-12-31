@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.CollectionBlock;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.card.CardIdentity;
@@ -14,12 +13,9 @@ import dev.gathering.item.StoryComponent;
 import dev.gathering.server.CardStories;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A card's history surviving the places a card goes.
@@ -28,8 +24,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * hold a story, so the one thing that could quietly destroy a card's history is the ordinary
  * act of putting it in a box.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CardStoryGameTest {
 
     private static final UUID BOLT = UUID.fromString("11111111-1111-4111-8111-111111111111");
@@ -356,7 +350,7 @@ public final class CardStoryGameTest {
         net.minecraft.nbt.CompoundTag saved = collection.saveWithoutMetadata(registries);
         CollectionBlockEntity read = new CollectionBlockEntity(
                 helper.absolutePos(at), collection.getBlockState());
-        read.loadWithComponents(saved, registries);
+        Fixtures.load(read, saved, registries);
 
         if (read.storiedCount(CARD) != 1) {
             helper.fail("A card's history did not survive the collection being saved");

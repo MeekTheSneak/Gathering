@@ -94,7 +94,7 @@ public enum CoinDrops {
      */
     public static Optional<CoinDrops> of(String tableId) {
         String id = tableId == null ? "" : tableId.trim().toLowerCase(Locale.ROOT);
-        if (!id.startsWith("minecraft:")) {
+        if (!id.startsWith("minecraft:") || NestedTables.isPartOfAnother(id)) {
             return Optional.empty();
         }
         if (!id.substring("minecraft:".length()).startsWith("chests/")) {

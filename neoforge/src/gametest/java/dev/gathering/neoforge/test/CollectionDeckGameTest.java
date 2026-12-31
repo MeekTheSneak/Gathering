@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.card.CardFace;
 import dev.gathering.core.card.CardIdentity;
@@ -18,12 +17,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Building a deck out of a collection, in a running world.
@@ -36,8 +32,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * without reaching a network: a deck poured back into a box and rebuilt from the same list is
  * the ordinary case, and it is the case that needs no lookup at all.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CollectionDeckGameTest {
 
     private static final UUID BOLT = UUID.fromString("aaaaaaaa-1111-4111-8111-111111111111");
@@ -298,13 +292,13 @@ public final class CollectionDeckGameTest {
 
     private static ServerPlayer standing(GameTestHelper helper, BlockPos where) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
-        player.setPos(helper.absoluteVec(where.getCenter()));
+        player.setPos(helper.absoluteVec(net.minecraft.world.phys.Vec3.atCenterOf(where)));
         return player;
     }
 
     /** The one deck in the player's inventory, or an empty stack. */
     private static ItemStack onlyDeck(ServerPlayer player) {
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (stack.is(GatheringContent.DECK.get())) {
                 return stack;
             }

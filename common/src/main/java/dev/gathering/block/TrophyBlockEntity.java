@@ -8,7 +8,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -19,7 +18,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * <p>Sent to every client that can see the block, which is the whole point - the color is what the
  * thing looks like, and a trophy is meant to be shown. Nothing here is hidden from anybody.
  */
-public class TrophyBlockEntity extends BlockEntity {
+public class TrophyBlockEntity extends SavedBlockEntity {
 
     /** The block entity's own id, which both loaders register it under. */
     public static final String ID = "trophy";
@@ -51,8 +50,7 @@ public class TrophyBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    protected void read(CompoundTag tag, HolderLookup.Provider registries) {
         won = tag.contains(WON_KEY)
                 ? TrophyComponent.CODEC.parse(net.minecraft.nbt.NbtOps.INSTANCE, tag.get(WON_KEY))
                         .result().orElse(TrophyComponent.BLANK)
@@ -60,8 +58,7 @@ public class TrophyBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void write(CompoundTag tag, HolderLookup.Provider registries) {
         TrophyComponent.CODEC.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, won)
                 .result().ifPresent(written -> tag.put(WON_KEY, written));
     }

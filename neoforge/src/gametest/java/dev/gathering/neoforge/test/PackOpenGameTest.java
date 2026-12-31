@@ -1,15 +1,11 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.item.PackComponent;
 import dev.gathering.item.PackItem;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Right-clicking a pack, and the one thing that must never happen when it will not open.
@@ -19,8 +15,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * first version of this did not, so a right-click on a server with collecting switched off
  * ate the pack.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PackOpenGameTest {
 
     /**
@@ -72,7 +66,7 @@ public final class PackOpenGameTest {
     public static void theLastPackRefusedByARealClickStaysInHand(GameTestHelper helper) {
         TestConfig.withPlayer(helper, "[modes]\ncollection_enabled = false\n", player -> {
             player.getInventory().clearContent();
-            player.getInventory().selected = 0;
+            player.getInventory().setSelectedSlot(0);
             player.setItemInHand(InteractionHand.MAIN_HAND, PackItem.of(new PackComponent("blb", "play")));
 
             player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);

@@ -61,8 +61,22 @@ public final class MtgjsonFeed {
     /** How long after its release a set counts as settled. */
     static final long SETTLES_AFTER_MILLIS = 120L * 24 * 60 * 60 * 1000;
 
-    /** As many companion sets as a real product reaches into, with room to spare. */
-    private static final int MOST_COMPANION_SETS = 12;
+    /**
+     * As many sets as one set's packs are read out of, itself among them, with room to spare.
+     * <p>Counted off the real files: the boosters of one set reach into eight others at most, and
+     * into twenty-six with its promo packs, which draw on prerelease sets of half a megabyte each.
+     * It was twelve, and every set with a promo pack since Zendikar Rising ran out of it.
+     */
+    private static final int MOST_COMPANION_SETS = 32;
+
+    /**
+     * How many companions in a row may fail to come before the rest are only looked for on the disk.
+     * <p>Each one that does not answer is asked four times with a longer wait before each, which is
+     * right for one busy moment and minutes of somebody holding a pack when MTGJSON is down and there
+     * are thirty of them. Two rather than one, so a single file with something wrong with it does not
+     * keep the ones listed after it from ever being asked for.
+     */
+    private static final int MOST_UNANSWERED = 2;
 
     /** A set file is a few megabytes. Anything this size is not one. */
     private static final int MOST_BODY_CHARACTERS = 96 * 1024 * 1024;
@@ -95,12 +109,13 @@ public final class MtgjsonFeed {
      * <p>The List alone is seventeen megabytes of json and a few thousand printings once parsed, so
      * these are not small. A session plays a handful of sets and every one of them borrows from the
      * same one or two companions, which is what makes the memo worth having; keeping every companion
-     * a long-running server ever touched is not.
+     * a long-running server ever touched is not. As many as one set may borrow from, so that a set's
+     * promo packs - a dozen prerelease sets, a few hundred cards each - do not push The List out.
      */
-    private static final int MOST_COMPANIONS_KEPT = 8;
+    private static final int MOST_COMPANIONS_KEPT = MOST_COMPANION_SETS;
 
-    /** A companion set's printings and colors, which is all a pack borrows from it. */
-    private record Lent(Map<String, UUID> printings, Map<UUID, String> colors) {
+    /** A companion set's printings and colors, which is all a pack or a deck borrows from it. */
+    public record Lent(Map<String, UUID> printings, Map<UUID, String> colors) {
     }
 
     /**
@@ -161,9 +176,7 @@ public final class MtgjsonFeed {
         // comes off crosses all five colors, and reproducing that needs to know which color
         // each card is - which the sheets themselves do not say and the set files do.
         Map<UUID, String> colors = new LinkedHashMap<>();
-        Set<String> asked = new LinkedHashSet<>();
-        asked.add(code);
-        List<String> troubles = new ArrayList<>();
+        Companions companions = companionsOf(code, MOST_COMPANION_SETS);
         MtgjsonCollation.Reading reading;
         try {
             bridge.putAll(MtgjsonCollation.printings(file));
@@ -185,45 +198,11 @@ public final class MtgjsonFeed {
         while (!reading.alsoNeeds().isEmpty()) {
             boolean anythingNew = false;
             for (String needed : reading.alsoNeeds()) {
-                String companion;
-                try {
-                    companion = checked(needed);
-                } catch (FetchException notASetCode) {
-                    troubles.add(notASetCode.getMessage());
-                    continue;
-                }
-                // Asked about already - either it came, or it did not and has its own note.
-                if (asked.contains(companion)) {
-                    continue;
-                }
-                if (asked.size() >= MOST_COMPANION_SETS) {
-                    troubles.add("stopped after " + MOST_COMPANION_SETS
-                            + " sets; " + companion + " and any after it were not fetched");
-                    break;
-                }
-                asked.add(companion);
-                // A companion that will not come is a reason for some packs not to open, not a
-                // reason for the whole set to fail. Said out loud, and then carried on past.
-                try {
-                    Lent borrowed = lent.get(companion);
-                    if (borrowed == null) {
-                        Optional<JsonObject> fetched = setFile(companion);
-                        if (fetched.isEmpty()) {
-                            troubles.add(companion + " is not a set MTGJSON has a file for");
-                            continue;
-                        }
-                        borrowed = new Lent(Map.copyOf(MtgjsonCollation.printings(fetched.get())),
-                                Map.copyOf(MtgjsonCollation.colors(fetched.get())));
-                        lent.put(companion, borrowed);
-                    }
+                Lent borrowed = companions.ask(needed).orElse(null);
+                if (borrowed != null) {
                     bridge.putAll(borrowed.printings());
                     colors.putAll(borrowed.colors());
                     anythingNew = true;
-                } catch (IOException couldNotFetch) {
-                    troubles.add(companion + " could not be fetched: "
-                            + couldNotFetch.getMessage());
-                } catch (BoosterCodecException notASetFile) {
-                    troubles.add(companion + " is not a set file: " + notASetFile.getMessage());
                 }
             }
             if (!anythingNew) {
@@ -235,22 +214,136 @@ public final class MtgjsonFeed {
                 // It read once already, so this cannot happen for the file itself - only for
                 // something a companion brought with it. Kept rather than thrown away: what
                 // was read before the companion arrived is still a true answer.
-                troubles.add("re-reading with " + asked + " failed: " + notCollation.getMessage());
+                companions.troubles.add("re-reading with " + companions.asked + " failed: "
+                        + notCollation.getMessage());
                 break;
             }
         }
 
-        if (troubles.isEmpty()) {
+        if (companions.troubles().isEmpty()) {
             return reading;
         }
         List<String> notes = new ArrayList<>(reading.notes());
-        notes.addAll(troubles);
-        return new MtgjsonCollation.Reading(
-                reading.setCode(), reading.packs(), reading.alsoNeeds(), notes);
+        notes.addAll(companions.troubles());
+        return new MtgjsonCollation.Reading(reading.setCode(), reading.packs(), reading.alsoNeeds(), notes,
+                companions.worthAskingAgain());
+    }
+
+    /**
+     * The sets one set borrows from, asked for one at a time.
+     *
+     * @param setCode the set doing the borrowing, which is never its own companion
+     * @param most    how many sets to read altogether, that one among them
+     */
+    public Companions companionsOf(String setCode, int most) throws FetchException {
+        return new Companions(checked(setCode), most);
+    }
+
+    /**
+     * One set's companions: what has been asked for, what came of it, and when to stop.
+     * <p>A companion that will not come is a reason for some of a set not to be read, not a reason for
+     * the whole of it to fail. Said out loud, and then carried on past.
+     */
+    public final class Companions {
+
+        private final int most;
+        private final Set<String> asked = new LinkedHashSet<>();
+        private final List<String> troubles = new ArrayList<>();
+        private int unanswered;
+        private boolean askingAgain;
+        private boolean full;
+
+        private Companions(String own, int most) {
+            this.most = most;
+            asked.add(own);
+        }
+
+        /** What this set lends, or empty where it was asked for before, will not come or is one too many. */
+        public Optional<Lent> ask(String setCode) {
+            String companion = SetCode.upper(setCode).orElse(null);
+            if (companion == null) {
+                if (asked.add(setCode)) {
+                    troubles.add("'" + setCode + "' is not a set code");
+                }
+                return Optional.empty();
+            }
+            // Asked about already - either it came, or it did not and has its own note.
+            if (full || asked.contains(companion)) {
+                return Optional.empty();
+            }
+            if (asked.size() >= most) {
+                full = true;
+                troubles.add("stopped after " + most + " sets; " + companion + " and any after it were not fetched");
+                return Optional.empty();
+            }
+            asked.add(companion);
+            boolean onDisk = isOnDisk(companion);
+            if (unanswered >= MOST_UNANSWERED && !onDisk) {
+                troubles.add(companion + " was not asked for, because MTGJSON was not answering");
+                return Optional.empty();
+            }
+            try {
+                Optional<Lent> borrowed = borrow(companion);
+                if (!onDisk) {
+                    // Only a file that had to be fetched says that MTGJSON is answering.
+                    unanswered = 0;
+                }
+                if (borrowed.isEmpty()) {
+                    troubles.add(companion + " is not a set MTGJSON has a file for");
+                }
+                return borrowed;
+            } catch (IOException couldNotFetch) {
+                unanswered++;
+                askingAgain = true;
+                troubles.add(companion + " could not be fetched: " + couldNotFetch.getMessage());
+            } catch (BoosterCodecException notASetFile) {
+                troubles.add(companion + " is not a set file: " + notASetFile.getMessage());
+            }
+            return Optional.empty();
+        }
+
+        /** Whether this set has been asked for, whatever came of it. */
+        public boolean hasAsked(String setCode) {
+            return full || asked.contains(SetCode.upper(setCode).orElse(setCode));
+        }
+
+        /** Everything that did not come and why, in plain words. */
+        public List<String> troubles() {
+            return List.copyOf(troubles);
+        }
+
+        /** Whether anything that did not come might another time. */
+        public boolean worthAskingAgain() {
+            return askingAgain;
+        }
+    }
+
+    /** What one companion set lends, out of the memo if it has been read; empty if it has no file. */
+    private Optional<Lent> borrow(String companion) throws IOException, BoosterCodecException {
+        Lent borrowed = lent.get(companion);
+        if (borrowed == null) {
+            Optional<JsonObject> fetched = file(companion);
+            if (fetched.isEmpty()) {
+                return Optional.empty();
+            }
+            borrowed = new Lent(Map.copyOf(MtgjsonCollation.printings(fetched.get())),
+                    Map.copyOf(MtgjsonCollation.colors(fetched.get())));
+            lent.put(companion, borrowed);
+            // What it lends is kept and the parsed file is not. One borrowed from is seldom the next one
+            // read, The List's is close to a hundred megabytes of objects, and it would push out the file
+            // of the set doing the borrowing, whose products are usually what is read after its packs.
+            synchronized (recentlyParsed) {
+                recentlyParsed.remove(companion);
+            }
+        }
+        return Optional.of(borrowed);
     }
 
     /**
      * One set's file, from the cache if it is there and recent, otherwise from MTGJSON.
+     * <p>And from the cache whatever its age if MTGJSON cannot be reached. A file a week old says
+     * the same thing as this week's in all but a corrected line or two, and refusing it because the
+     * network was down left a server that had every file it needed with nothing to sell.
      *
      * @return empty if MTGJSON has no file for that set, which is an answer rather than a
      *         failure - not every set code is a set with a file
@@ -274,6 +367,22 @@ public final class MtgjsonFeed {
 
     private Optional<JsonObject> file(String code) throws IOException {
         Path cached = cacheRoot.resolve(code + ".json");
+        try {
+            return freshFile(cached, code);
+        } catch (IOException couldNotFetch) {
+            if (!Files.isRegularFile(cached)) {
+                throw couldNotFetch;
+            }
+            try {
+                return Optional.of(parse(Files.readString(cached, StandardCharsets.UTF_8), code));
+            } catch (IOException unreadable) {
+                couldNotFetch.addSuppressed(unreadable);
+                throw couldNotFetch;
+            }
+        }
+    }
+
+    private Optional<JsonObject> freshFile(Path cached, String code) throws IOException {
         if (isFresh(cached, code)) {
             synchronized (recentlyParsed) {
                 JsonObject parsed = recentlyParsed.get(code);
@@ -328,6 +437,10 @@ public final class MtgjsonFeed {
     }
 
     // ------------------------------------------------------------------- bits
+
+    private boolean isOnDisk(String code) {
+        return Files.isRegularFile(cacheRoot.resolve(code + ".json"));
+    }
 
     private boolean isFresh(Path cached, String code) throws IOException {
         if (!Files.isRegularFile(cached)) {

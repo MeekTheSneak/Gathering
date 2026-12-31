@@ -7,7 +7,7 @@ import java.util.Locale;
  * <p>Worked out from what is inside rather than typed in per product. A server owner sets one
  * number - what a booster costs - and everything else follows: a box of thirty costs thirty,
  * a bundle costs its packs plus what else is in it, a Commander deck costs what a hundred
- * cards would cost to open. A catalog with a price per product would be a thousand numbers
+ * cards would cost to open, and a pack holding four boosters' worth of rares costs four. A catalog with a price per product would be a thousand numbers
  * nobody will ever finish filling in, and a thousand places for one of them to be wrong.
  * <p><strong>No real-world price is used anywhere.</strong> Not to set this, not to weight it,
  * not to show beside it. What a card is worth on a server is discovered at its tables; a shop
@@ -34,6 +34,17 @@ public final class SealedPrice {
      * server that never finishes starting.
      */
     public static final int MOST_NESTING = 4;
+
+    /**
+     * What a collector booster is worth: the rares of about four, and nearly all of it foil.
+     * <p>It cost the same as the pack beside it, so there was never a reason to buy the other one. Counted over
+     * the published sheets from Kamigawa: Neon Dynasty on, one holds between three and four rares where a play
+     * booster holds one and a bit.
+     */
+    static final int COLLECTOR_BOOSTER = 4;
+
+    /** What an old starter or tournament deck is worth: sixty or seventy-five cards, three of them rare. */
+    static final int STARTER_BOOSTER = 3;
 
     /** Nothing is ever free. A product nothing can be said about still costs a booster. */
     public static final int CHEAPEST = 1;
@@ -64,13 +75,15 @@ public final class SealedPrice {
             return CHEAPEST;
         }
         if (product.isOneBooster()) {
-            return 1;
+            return ofBooster(product.asBooster());
         }
 
         int worth = 0;
 
         // Boosters in the wrapper - a bundle's nine packs, a prerelease kit's six.
-        worth += product.contents().boosters().size();
+        for (SealedProduct.Booster booster : product.contents().boosters()) {
+            worth += ofBooster(booster);
+        }
 
         // And boxes of them, by the id of the pack they hold rather than by copying it.
         if (depth > 0 && catalog != null) {
@@ -105,10 +118,31 @@ public final class SealedPrice {
         return Math.max(CHEAPEST, worth);
     }
 
-    /** How long the decks in a box are, or the box's own card count where they are unread. */
+    /**
+     * What one booster is worth, against an ordinary one.
+     * <p>By what it is published as rather than by weighing its sheets, which are a file per set that the shop
+     * would have to fetch before it could write a price. A sample is two cards out of a collector booster and not
+     * one of them, and everything else that opens as a booster is within a rare of an ordinary one.
+     */
+    private static int ofBooster(SealedProduct.Booster booster) {
+        String kind = booster.kind();
+        if (kind.startsWith("collector") && !kind.contains("sample")) {
+            return COLLECTOR_BOOSTER;
+        }
+        return kind.equals("starter") || kind.equals("tournament") ? STARTER_BOOSTER : 1;
+    }
+
+    /**
+     * How long the decks in a box are, or the box's own card count where they are unread.
+     * <p>Not the lands. A bundle's thirty or forty basic lands are published as a deck, and pricing them as one
+     * charged two or three boosters for what every table has a box of.
+     */
     private static int deckCards(SealedProduct product, SealedCatalog catalog) {
         int cards = 0;
         for (SealedProduct.InDeck named : product.contents().decks()) {
+            if (named.name().toLowerCase(Locale.ROOT).contains("land pack")) {
+                continue;
+            }
             SealedDeck deck = catalog == null
                     ? null : catalog.deck(named.setCode(), named.name());
             if (deck == null) {

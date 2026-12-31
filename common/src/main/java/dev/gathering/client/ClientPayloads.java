@@ -9,7 +9,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 
 /**
  * What this client does with each payload the server sends, written once.
@@ -62,7 +62,7 @@ public final class ClientPayloads {
                     ClientPayloads::importFinished),
             route(dev.gathering.network.OpenImportScreenPayload.TYPE,
                     dev.gathering.network.OpenImportScreenPayload.class,
-                    open -> Minecraft.getInstance().setScreen(new DecklistImportScreen())),
+                    open -> Minecraft.getInstance().gui.setScreen(new DecklistImportScreen())),
             route(dev.gathering.network.SetProgressPayload.TYPE,
                     dev.gathering.network.SetProgressPayload.class,
                     SetProgressScreen::accept),
@@ -102,13 +102,13 @@ public final class ClientPayloads {
                         // that time the player may have sat down at a table or opened a chest. A pack already
                         // being opened keeps its place, and this one is opened after it.
                         Minecraft client = Minecraft.getInstance();
-                        if (client.screen instanceof PackOpeningScreen showing) {
+                        if (client.gui.screen() instanceof PackOpeningScreen showing) {
                             showing.thenShow(new PackOpeningScreen(opened.setCode(), opened.kind(), opened.cards(),
                                     opened.wrapper(), showing.back()));
                             return;
                         }
-                        client.setScreen(new PackOpeningScreen(
-                                opened.setCode(), opened.kind(), opened.cards(), opened.wrapper(), client.screen));
+                        client.gui.setScreen(new PackOpeningScreen(
+                                opened.setCode(), opened.kind(), opened.cards(), opened.wrapper(), client.gui.screen()));
                     }),
             route(dev.gathering.network.MyDeckPayload.TYPE,
                     dev.gathering.network.MyDeckPayload.class,
@@ -130,7 +130,7 @@ public final class ClientPayloads {
                     PodLobbyScreen::accept),
             route(dev.gathering.network.OpenTableSetupPayload.TYPE,
                     dev.gathering.network.OpenTableSetupPayload.class,
-                    setup -> Minecraft.getInstance().setScreen(new TableSetupScreen(setup.table()))),
+                    setup -> Minecraft.getInstance().gui.setScreen(new TableSetupScreen(setup.table()))),
             route(dev.gathering.network.OpenCollectionPayload.TYPE,
                     dev.gathering.network.OpenCollectionPayload.class,
                     CollectionScreen::show),
@@ -185,10 +185,10 @@ public final class ClientPayloads {
                     notice -> ScreenNotice.tell(notice.line())));
 
     // statecheck: the payload routes, fixed at start
-    private static final Map<ResourceLocation, Route<?>> BY_ID = byId();
+    private static final Map<Identifier, Route<?>> BY_ID = byId();
 
-    private static Map<ResourceLocation, Route<?>> byId() {
-        Map<ResourceLocation, Route<?>> found = new HashMap<>();
+    private static Map<Identifier, Route<?>> byId() {
+        Map<Identifier, Route<?>> found = new HashMap<>();
         for (Route<?> route : ROUTES) {
             if (found.put(route.type().id(), route) != null) {
                 throw new IllegalStateException("Two client routes for " + route.type().id());
@@ -217,14 +217,14 @@ public final class ClientPayloads {
      * list that says what is done with it cannot drift apart without the client refusing to start.
      */
     public static void checkCovers(List<GatheringProtocol.ToClient<?>> sent) {
-        Set<ResourceLocation> sentIds = new HashSet<>();
+        Set<Identifier> sentIds = new HashSet<>();
         for (GatheringProtocol.ToClient<?> each : sent) {
             sentIds.add(each.type().id());
         }
         if (!sentIds.equals(BY_ID.keySet())) {
-            Set<ResourceLocation> unrouted = new HashSet<>(sentIds);
+            Set<Identifier> unrouted = new HashSet<>(sentIds);
             unrouted.removeAll(BY_ID.keySet());
-            Set<ResourceLocation> unsent = new HashSet<>(BY_ID.keySet());
+            Set<Identifier> unsent = new HashSet<>(BY_ID.keySet());
             unsent.removeAll(sentIds);
             throw new IllegalStateException("Client payload routes do not match the protocol:"
                     + " sent but not routed " + unrouted + ", routed but not sent " + unsent);
@@ -238,7 +238,7 @@ public final class ClientPayloads {
      * is opened for an answer nobody is waiting on.
      */
     private static void importFinished(dev.gathering.network.ImportResultPayload result) {
-        var screen = Minecraft.getInstance().screen;
+        var screen = Minecraft.getInstance().gui.screen();
         if (screen instanceof DeckBuilderScreen builder) {
             builder.onResult(result);
         } else if (screen instanceof DecklistImportScreen importer) {

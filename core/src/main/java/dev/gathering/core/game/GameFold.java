@@ -350,20 +350,6 @@ public final class GameFold {
     }
 
     /**
-     * A card put on top of a library closes the revealed window there, the same as one
-     * leaving it opens nothing.
-     * <p>The window is positional - "the first N are face up" - so a card from a hand put
-     * on top of a revealed library slid into the window and every client was handed its
-     * identity, though nobody had revealed it. The bottom is outside the window and leaves
-     * it alone: tucking a card under a Courser's revealed top is what the verb is for.
-     */
-    private static GameState arrivingOnTop(GameState state, ZoneRef into, Placement placement) {
-        return into.zone() == Zone.LIBRARY && placement.isTop() && state.revealedIn(into.seat()) > 0
-                ? state.withRevealed(into.seat(), 0)
-                : state;
-    }
-
-    /**
      * The seat an event names, or the refusal that it is not at this table.
      * <p>A move to a seat the session never had put the card in a zone no view is built for,
      * where it was drawn by nobody and could not be got back; a turn passed there left the
@@ -511,7 +497,11 @@ public final class GameFold {
         if (moved.from() == Zone.LIBRARY) {
             updated = updated.withRevealed(moved.seat(), 0);
         }
-        return arrivingOnTop(updated, moved.to(), moved.placement());
+        // And what is face up off the top of the one they arrived in is still what was revealed, or
+        // nothing is. Under it too: a window can be wider than the library was, and then the cards
+        // tucked beneath are inside it - somebody's whole hand, shown to the table.
+        return moved.to().zone() == Zone.LIBRARY
+                ? theWindowStillHoldsWhatWasRevealed(state, updated, moved.to().seat()) : updated;
     }
 
     private static GameState mulligan(GameState state, GameEvent.Mulliganed event, SessionSeed seed) {

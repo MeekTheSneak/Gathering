@@ -26,7 +26,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:crimson_table"
+        "recipes": "gathering:crimson_table"
       }
     }
   },

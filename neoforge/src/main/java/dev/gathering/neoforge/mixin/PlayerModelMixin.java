@@ -2,8 +2,8 @@ package dev.gathering.neoforge.mixin;
 
 import dev.gathering.client.TableBodyPose;
 import dev.gathering.client.TablePoseParts;
-import net.minecraft.client.model.PlayerModel;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -20,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * {@link TableBodyPose} and how it reaches the model lives in {@link TablePoseParts}, so this and
  * the other loader's copy cannot come to different conclusions.
  * <p><b>Nothing may be remembered on the model.</b> One {@code PlayerModel} draws every player in
- * the frame; the entity handed to {@code setupAnim} is the only thing that says whose body this is.
+ * the frame; what is handed to {@code setupAnim} is the only thing that says whose body this is.
  */
 @Mixin(PlayerModel.class)
 public abstract class PlayerModelMixin {
@@ -36,10 +36,10 @@ public abstract class PlayerModelMixin {
     // Optional (require = 0): if another mod has changed this vanilla method so the hook cannot find
     // its place, the game still starts and only this one behavior is lost - never a crash at launch
     // for somebody's pack.
-    @Inject(method = "setupAnim", at = @At("TAIL"), require = 0)
-    private void gathering$atTheTable(
-            LivingEntity entity, float limbSwing, float limbSwingAmount, float ageInTicks,
-            float netHeadYaw, float headPitch, CallbackInfo callback) {
-        TablePoseParts.pose((PlayerModel<?>) (Object) this, entity);
+    // Named down to its types, because the compiler leaves a second method of the name beside it.
+    @Inject(method = "setupAnim(Lnet/minecraft/client/renderer/entity/state/AvatarRenderState;)V",
+            at = @At("TAIL"), require = 0)
+    private void gathering$atTheTable(AvatarRenderState drawn, CallbackInfo callback) {
+        TablePoseParts.pose((PlayerModel) (Object) this, drawn);
     }
 }

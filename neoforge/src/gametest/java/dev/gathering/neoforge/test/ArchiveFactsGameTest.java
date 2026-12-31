@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.booster.ArchiveAudit;
 import dev.gathering.server.ArchiveFacts;
 import java.nio.file.Files;
@@ -8,10 +7,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What the archive's audit keeps about each set comes back as it went, and is read again when it
@@ -20,8 +16,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * kept - so a file that came back different would be a wrong archive every start after the first,
  * and a file trusted when the set had grown would be an archive missing the cards added since.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ArchiveFactsGameTest {
 
     private ArchiveFactsGameTest() {

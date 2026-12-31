@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
 import dev.gathering.block.TablePart;
@@ -18,12 +17,9 @@ import dev.gathering.core.table.TableCluster;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A game in progress survives the server going away and coming back.
@@ -35,8 +31,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * out and has to be opened again on the way back, and a session that writes but does not open
  * is indistinguishable from one that was never written.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class SessionSurvivalGameTest {
 
     private SessionSurvivalGameTest() {
@@ -69,7 +63,7 @@ public final class SessionSurvivalGameTest {
         TableBlockEntity reopened =
                 new TableBlockEntity(origin, helper.getLevel().getBlockState(origin));
         reopened.setLevel(helper.getLevel());
-        reopened.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(reopened, saved, helper.getLevel().registryAccess());
 
         GameSession after = reopened.session().orElse(null);
         if (after == null) {
@@ -120,7 +114,7 @@ public final class SessionSurvivalGameTest {
         TableBlockEntity reopened =
                 new TableBlockEntity(origin, helper.getLevel().getBlockState(origin));
         reopened.setLevel(helper.getLevel());
-        reopened.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(reopened, saved, helper.getLevel().registryAccess());
 
         GameSession after = reopened.session().orElse(null);
         if (after == null) {

@@ -6,14 +6,10 @@ import dev.gathering.core.game.visibility.CardView;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /** Content invalidation and bounded retention for the table renderer's preparation cache. */
-@GameTestHolder("gathering")
-@PrefixGameTestTemplate(false)
 public final class CardCounterLabelsGameTest {
     private static CardView card(Map<String, Integer> counters, String strength) {
         return new CardView.Visible(CardInstanceId.of(1), PaperStock.BLANK.identity(), SeatId.of(0),

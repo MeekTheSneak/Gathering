@@ -170,6 +170,63 @@ class CommanderRulesTest {
         assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(companion, partner))).isFalse();
     }
 
+    /**
+     * As Scryfall words them now. Friends forever stopped being a keyword of its own and became the
+     * first of a family, so every Friends forever pair was refused by a check that had passed them.
+     */
+    @Test
+    @DisplayName("Partner and a word pairs with the same word, and with no other Partner")
+    void aKindOfPartnerPairsWithItsKind() {
+        String both = " (You can have two commanders if both have this ability.)";
+        CardMetadata bjorna = pairing("Bjorna, Nightfall Alchemist", "Partner—Friends forever" + both);
+        CardMetadata cecily = pairing("Cecily, Haunted Mage", "Partner—Friends forever" + both);
+        CardMetadata oldWording = pairing("Wernog, Rider's Chaplain", "Friends forever" + both);
+        CardMetadata joel = pairing("Joel, Resolute Survivor", "Partner—Survivors" + both);
+        CardMetadata ellie = pairing("Ellie, Vengeful Hunter", "Trample\nPartner—Survivors" + both);
+        CardMetadata donatello = pairing("Donatello, the Brains", "Partner—Character select" + both);
+        CardMetadata april = pairing("April O'Neil, Live on the Scene", "Partner—Character select");
+        CardMetadata partner = pairing("Thrasios, Triton Hero", "Partner");
+
+        assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(bjorna, cecily))).isTrue();
+        assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(bjorna, oldWording))).isTrue();
+        assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(joel, ellie))).isTrue();
+        assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(donatello, april))).isTrue();
+
+        assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(joel, cecily))).isFalse();
+        assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(partner, joel))).isFalse();
+        assertThat(CommanderRules.COMMANDER.describePairing(List.of(partner, joel)))
+                .isEqualTo("Survivors pairs with another Survivors, and nothing else.");
+    }
+
+    @Test
+    @DisplayName("a card with two ways of pairing may use either")
+    void aCompanionWithAPartnerMayTakeTheDoctor() {
+        CardMetadata amy = pairing("Amy Pond", "Partner with Rory Williams (When this creature enters, target"
+                + " player may put Rory into their hand from their library, then shuffle.)\n"
+                + "Doctor's companion (You can have two commanders if the other is the Doctor.)");
+        CardMetadata rory = pairing("Rory Williams", "Partner with Amy Pond\nDoctor's companion");
+        CardMetadata doctor = named("The Eleventh Doctor", "Legendary Creature — Time Lord Doctor", null);
+        CardMetadata rose = pairing("Rose Tyler", "Doctor's companion");
+
+        assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(amy, rory))).isTrue();
+        assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(amy, doctor))).isTrue();
+        assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(doctor, amy))).isTrue();
+        assertThat(CommanderRules.COMMANDER.allowsPairing(List.of(amy, rose))).isFalse();
+        assertThat(CommanderRules.COMMANDER.describePairing(List.of(amy, rose)))
+                .contains("Rory Williams").contains("Doctor");
+    }
+
+    @Test
+    @DisplayName("a legendary Vehicle or Spacecraft with a power and toughness may lead")
+    void aLegendaryShipLeads() {
+        assertThat(CommanderRules.COMMANDER.isEligible(ship("Legendary Artifact — Vehicle", "4", "4"), 0)).isTrue();
+        assertThat(CommanderRules.COMMANDER.isEligible(ship("Legendary Artifact — Spacecraft", "6", "7"), 0)).isTrue();
+        // The Eternity Elevator, which has neither number and never becomes a creature.
+        assertThat(CommanderRules.COMMANDER.isEligible(ship("Legendary Artifact — Spacecraft", null, null), 0))
+                .isFalse();
+        assertThat(CommanderRules.COMMANDER.isEligible(ship("Artifact — Vehicle", "4", "4"), 0)).isFalse();
+    }
+
     @Test
     @DisplayName("what a slot wants is said in words a player can read")
     void everySlotSaysWhatItWants() {
@@ -193,6 +250,11 @@ class CommanderRulesTest {
                 "normal", "tst", "Test", "1",
                 Rarity.COMMON, false, true, true, false, false, List.of("paper"),
                 null, null, null);
+    }
+
+    private static CardMetadata ship(String typeLine, String power, String toughness) {
+        return card(typeLine, null,
+                List.of(new CardFace("A Ship", null, typeLine, null, power, toughness, null, null, null, null)));
     }
 
     private static CardMetadata simple(String typeLine) {

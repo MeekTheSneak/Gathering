@@ -68,13 +68,13 @@ public final class ClientTableState {
             return;
         }
         net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-        if (payload.open() && !(client.screen instanceof TableScreen)) {
+        if (payload.open() && !(client.gui.screen() instanceof TableScreen)) {
             // The first sit-down of this client's life opens the lesson instead, with the
             // real board waiting behind it. Everyone else's game carries on: the board that
             // just arrived is filed above whatever happens next, and walking out of the
             // demonstration walks into it. Once per client profile - see
             // Tutorial.worthOffering - so this is the ordinary path by the second table.
-            client.setScreen(Tutorial.worthOffering()
+            client.gui.setScreen(Tutorial.worthOffering()
                     ? TableScreen.learning(payload.table())
                     : new TableScreen(payload.table()));
         }
@@ -243,8 +243,8 @@ public final class ClientTableState {
         }
         forget(table);
         net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-        if (client.screen instanceof TableScreen board && board.isAbout(table)) {
-            client.setScreen(null);
+        if (client.gui.screen() instanceof TableScreen board && board.isAbout(table)) {
+            client.gui.setScreen(null);
         }
     }
 

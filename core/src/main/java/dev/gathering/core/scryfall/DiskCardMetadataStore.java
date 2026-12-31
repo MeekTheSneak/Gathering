@@ -9,6 +9,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -163,16 +164,34 @@ public final class DiskCardMetadataStore extends InMemoryCardMetadataStore {
      * needs to pay for it.
      */
     public int loadIndex() throws IOException {
+        return loadIndex(cardFiles());
+    }
+
+    /**
+     * Every file the cache holds a card in, for {@link #loadIndex(List)} to be given a few at a time.
+     * <p>Only the names: a walk over tens of thousands of files is a moment, and reading and parsing them is
+     * the part that takes long enough to be in somebody's way.
+     */
+    public List<Path> cardFiles() throws IOException {
         Path cards = root.resolve(CARDS_DIR);
         if (!Files.isDirectory(cards)) {
-            return 0;
+            return List.of();
         }
-        int loaded = 0;
         try (var stream = Files.walk(cards)) {
-            for (Path file : stream.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(".json")).toList()) {
-                if (readCard(file).isPresent()) {
-                    loaded++;
-                }
+            return stream.filter(p -> p.toString().endsWith(".json")).filter(Files::isRegularFile).toList();
+        }
+    }
+
+    /**
+     * Reads these files into the name and printing indexes.
+     *
+     * @return how many of them held a card; one that is corrupt, or gone since it was listed, is passed over
+     */
+    public int loadIndex(List<Path> files) {
+        int loaded = 0;
+        for (Path file : files) {
+            if (readCard(file).isPresent()) {
+                loaded++;
             }
         }
         return loaded;

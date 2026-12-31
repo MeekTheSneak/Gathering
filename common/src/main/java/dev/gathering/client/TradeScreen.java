@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
@@ -11,9 +12,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
@@ -74,16 +76,16 @@ public final class TradeScreen extends Screen {
     public static void accept(TradeViewPayload view) {
         Minecraft client = Minecraft.getInstance();
         if (view.closed()) {
-            if (client.screen instanceof TradeScreen) {
-                client.setScreen(null);
+            if (client.gui.screen() instanceof TradeScreen) {
+                client.gui.setScreen(null);
             }
             return;
         }
-        if (client.screen instanceof TradeScreen open) {
+        if (client.gui.screen() instanceof TradeScreen open) {
             open.update(view);
             return;
         }
-        client.setScreen(new TradeScreen(view));
+        client.gui.setScreen(new TradeScreen(view));
     }
 
     private void update(TradeViewPayload next) {
@@ -95,7 +97,7 @@ public final class TradeScreen extends Screen {
     /**
      * Twenty times a second, not once a frame.
      * <p>The row list is read out of the inventory, and the inventory changes when the server
-     * says so - which is a tick at best. Rebuilding it in {@link #render} walked thirty-seven
+     * says so - which is a tick at best. Rebuilding it as it was drawn walked thirty-seven
      * stacks and built two maps on every frame drawn, which on a screen that is mostly sitting
      * still waiting for somebody else to click is all of it wasted.
      */
@@ -210,15 +212,15 @@ public final class TradeScreen extends Screen {
     }
 
     /**
-     * The panel goes here, not in {@link #render}.
-     * <p>{@code Screen#render} calls this itself and applies a full-screen blur, so anything
-     * drawn before {@code super.render} is blurred with the world behind it. Without a panel
+     * The panel goes here, not in {@link #extractRenderState}: over the blurred world and under
+     * every widget.
+     * <p>Without a panel
      * at all - which is how this screen shipped - the two columns were white text over a
      * blurred sky, and which side a name was on took a moment to work out.
      */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panelLeft(), MARGIN, panelWidth(), this.height - MARGIN * 2);
 
         // One recess per side, so the table has two halves you can see the edge of rather
@@ -230,20 +232,20 @@ public final class TradeScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
 
         int left = columnLeft();
         int right = theirColumnLeft();
         int column = columnWidth();
 
-        graphics.drawString(this.font, getTitle(), left, titleTop(), TEXT, false);
+        graphics.text(this.font, getTitle(), left, titleTop(), TEXT, false);
         // The instruction, once, across the whole panel. It was the column heading, which put
         // a sentence into a space one card name wide and drew it over the first row.
         GuiText.draw(graphics, this.font, Component.translatable("screen.gathering.trade.how"),
                 left, hintTop(), panelWidth() - PADDING * 2, DIM);
 
-        graphics.drawString(this.font,
+        graphics.text(this.font,
                 Component.translatable("screen.gathering.trade.yours"),
                 left, headingTop(), TEXT, false);
         GuiText.draw(graphics, this.font,
@@ -255,17 +257,26 @@ public final class TradeScreen extends Screen {
         drawLight(graphics, right, lightTop(), column, view.theyAgreed(),
                 "screen.gathering.trade.they_agreed", "screen.gathering.trade.they_have_not");
 
-        drawMine(graphics, left, rowsTop(), column, mouseX, mouseY);
-        drawTheirs(graphics, right, rowsTop(), column);
+        ItemStack mineHovered = drawMine(graphics, left, rowsTop(), column, mouseX, mouseY);
+        ItemStack theirsHovered = drawTheirs(graphics, right, rowsTop(), column, mouseX, mouseY);
+        // Whichever side the cursor is on, for the read key. Theirs above all: a card somebody is being
+        // asked to agree to was the one card on this screen they could not look at.
+        ClientHoverState.setHovered(mineHovered.isEmpty() ? theirsHovered : mineHovered);
     }
 
-    private void drawLight(GuiGraphics graphics, int x, int y, int width, boolean agreed,
+    /** Whether the cursor is on the row drawn here, which is the same rectangle on either side. */
+    private static boolean overRow(int x, int y, int width, int mouseX, int mouseY) {
+        return mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + ROW_HEIGHT;
+    }
+
+    private void drawLight(GuiGraphicsExtractor graphics, int x, int y, int width, boolean agreed,
             String yes, String no) {
         GuiText.draw(graphics, this.font, Component.translatable(agreed ? yes : no), x, y, width,
                 agreed ? UP : WAITING);
     }
 
-    private void drawMine(GuiGraphics graphics, int x, int top, int width,
+    /** Draws my side, and says which of my cards the cursor is on. */
+    private ItemStack drawMine(GuiGraphicsExtractor graphics, int x, int top, int width,
             int mouseX, int mouseY) {
         ItemStack hovered = ItemStack.EMPTY;
         if (mine.isEmpty()) {
@@ -280,7 +291,7 @@ public final class TradeScreen extends Screen {
             int y = top + index * ROW_HEIGHT;
             String count = row.up() + "/" + row.carried();
             int countWidth = this.font.width(count);
-            if (mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + ROW_HEIGHT) {
+            if (overRow(x, y, width, mouseX, mouseY)) {
                 GatheringSprites.draw(graphics, Element.ROW_HOVER,
                         x - 2, y, width + 2, ROW_HEIGHT);
                 hovered = CardItem.of(row.card());
@@ -288,21 +299,25 @@ public final class TradeScreen extends Screen {
             // Trimmed to what is left after the count. A long name used to be drawn straight
             // through it, and the number - which is the thing being changed by clicking - was
             // the half that lost.
-            GuiText.draw(graphics, this.font, nameOf(row.card()), x, y + 3,
-                    width - countWidth - GAP - COUNT_INSET, row.up() > 0 ? TEXT : DIM);
-            graphics.drawString(this.font, count, x + width - countWidth - COUNT_INSET, y + 3,
+            // In the color of its rarity once it is up, and dim until then: which cards are on the table
+            // is the first thing this side says, and what they are worth is the second.
+            drawName(graphics, row.card(), x, y, width - countWidth - GAP - COUNT_INSET,
+                    row.up() > 0 ? CardNameColors.of(row.card()) : DIM);
+            graphics.text(this.font, count, x + width - countWidth - COUNT_INSET, y + 3,
                     row.up() > 0 ? UP : DIM, false);
         }
         drawMore(graphics, x, top, width, mine.size(), mineScroll);
-        ClientHoverState.setHovered(hovered);
+        return hovered;
     }
 
-    private void drawTheirs(GuiGraphics graphics, int x, int top, int width) {
+    /** Draws their side, and says which of their cards the cursor is on. */
+    private ItemStack drawTheirs(GuiGraphicsExtractor graphics, int x, int top, int width, int mouseX, int mouseY) {
+        ItemStack hovered = ItemStack.EMPTY;
         if (view.theirs().isEmpty()) {
             GuiText.draw(graphics, this.font,
                     Component.translatable("screen.gathering.trade.nothing_yet"),
                     x, top + 3, width, DIM);
-            return;
+            return hovered;
         }
         theirScroll = scrolledWithin(theirScroll, view.theirs().size());
         int shown = rowsShown(view.theirs().size());
@@ -311,12 +326,37 @@ public final class TradeScreen extends Screen {
             int y = top + index * ROW_HEIGHT;
             String count = String.valueOf(pile.count());
             int countWidth = this.font.width(count);
-            GuiText.draw(graphics, this.font, nameOf(pile.card()), x, y + 3,
-                    width - countWidth - GAP - COUNT_INSET, TEXT);
-            graphics.drawString(this.font, count, x + width - countWidth - COUNT_INSET, y + 3,
+            if (overRow(x, y, width, mouseX, mouseY)) {
+                GatheringSprites.draw(graphics, Element.ROW_HOVER,
+                        x - 2, y, width + 2, ROW_HEIGHT);
+                hovered = CardItem.of(pile.card());
+            }
+            drawName(graphics, pile.card(), x, y, width - countWidth - GAP - COUNT_INSET,
+                    CardNameColors.of(pile.card()));
+            graphics.text(this.font, count, x + width - countWidth - COUNT_INSET, y + 3,
                     UP, false);
         }
         drawMore(graphics, x, top, width, view.theirs().size(), theirScroll);
+        return hovered;
+    }
+
+    /** The mark a foil carries everywhere else it is written down, and the color of it. */
+    private static final Component FOIL = Component.literal(" \u2726");
+    private static final int FOIL_COLOR = 0xFFE8C86A;
+
+    /**
+     * One card's name, in the color of what it is, with a star after a foil one.
+     * <p>Everything somebody weighs a trade on. The names were all one gray, so whether four cards for one
+     * was a good trade was a question for each of the five in turn, with the read key held down.
+     */
+    private void drawName(GuiGraphicsExtractor graphics, CardComponent card, int x, int y, int room, int color) {
+        int star = card.foil() ? this.font.width(FOIL) : 0;
+        Component name = nameOf(card);
+        GuiText.draw(graphics, this.font, name, x, y + 3, room - star, color);
+        if (star > 0) {
+            int after = Math.min(room - star, Math.round(this.font.width(name) * GuiText.askedScale()));
+            graphics.text(this.font, FOIL, x + after, y + 3, FOIL_COLOR, false);
+        }
     }
 
     /** How far down each column is scrolled. */
@@ -340,7 +380,7 @@ public final class TradeScreen extends Screen {
     }
 
     /** The line under a list that does not all fit: how many more, and that it scrolls. */
-    private void drawMore(GuiGraphics graphics, int x, int top, int width, int total, int scroll) {
+    private void drawMore(GuiGraphicsExtractor graphics, int x, int top, int width, int total, int scroll) {
         int shown = rowsShown(total);
         int below = total - scroll - shown;
         int above = scroll;
@@ -371,12 +411,15 @@ public final class TradeScreen extends Screen {
     }
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         int column = columnWidth();
         // The cast truncates toward zero, so a click just above the first row still made
         // index 0 and adjusted the top pile; anything above the rows is not a row.
         if (mouseY < rowsTop()) {
-            return super.mouseClicked(mouseX, mouseY, button);
+            return super.mouseClicked(event, doubled);
         }
         int place = (int) ((mouseY - rowsTop()) / ROW_HEIGHT);
         int index = mineScroll + place;
@@ -384,17 +427,19 @@ public final class TradeScreen extends Screen {
                 && place >= 0 && place < rowsShown(mine.size()) && index < mine.size()) {
             Row row = mine.get(index);
             // Left puts one up, right takes one back down. The same two buttons the deck
-            // screen uses for moving a card between piles, because it is the same gesture.
-            int wanted = button == 0
-                    ? Math.min(row.carried(), row.up() + 1)
-                    : Math.max(0, row.up() - 1);
+            // screen uses for moving a card between piles, because it is the same gesture. Shift does
+            // every copy at once, as it does in the deck builder.
+            int many = event.hasShiftDown() ? row.carried() : 1;
+            int wanted = button == InputConstants.MOUSE_BUTTON_LEFT
+                    ? Math.min(row.carried(), row.up() + many)
+                    : Math.max(0, row.up() - many);
             if (wanted != row.up()) {
                 GatheringButtons.clickSound();
                 ClientNetworking.send(TradeActionPayload.put(row.card(), wanted));
             }
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubled);
     }
 
     /**
@@ -410,8 +455,8 @@ public final class TradeScreen extends Screen {
         Map<CardComponent, Integer> carried = new LinkedHashMap<>();
         // The off hand too, and for the same reason the server counts it: a card held out
         // toward somebody must not be the one card the trade cannot see.
-        List<ItemStack> holding = new ArrayList<>(this.minecraft.player.getInventory().items);
-        holding.addAll(this.minecraft.player.getInventory().offhand);
+        List<ItemStack> holding = new ArrayList<>(this.minecraft.player.getInventory().getNonEquipmentItems());
+        holding.add(this.minecraft.player.getOffhandItem());
         for (ItemStack stack : holding) {
             CardItem.cardOf(stack)
                     .map(CardComponent::faceUp)

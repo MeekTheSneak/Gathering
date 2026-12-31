@@ -1,6 +1,5 @@
 package dev.gathering.block;
 
-import com.mojang.serialization.MapCodec;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
 import dev.gathering.item.GatheringContent;
@@ -9,7 +8,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -43,8 +41,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  */
 public class DisplayCaseBlock extends HorizontalDirectionalBlock implements EntityBlock {
 
-    public static final MapCodec<DisplayCaseBlock> CODEC = simpleCodec(DisplayCaseBlock::new);
-
     /**
      * Whether there is another case of the same kind, facing the same way, against each end.
      * <p>Named for the model rather than for the world: a case's own left is its minus-x side, which is
@@ -68,11 +64,6 @@ public class DisplayCaseBlock extends HorizontalDirectionalBlock implements Enti
     }
 
     @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
-    }
-
-    @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING, LEFT, RIGHT, FurnitureDye.FELT);
     }
@@ -89,12 +80,13 @@ public class DisplayCaseBlock extends HorizontalDirectionalBlock implements Enti
      * leaving the two either side still open to a gap.
      */
     @Override
-    protected BlockState updateShape(BlockState state, Direction towards, BlockState neighbor,
-            net.minecraft.world.level.LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+    protected BlockState updateShape(BlockState state, net.minecraft.world.level.LevelReader level,
+            net.minecraft.world.level.ScheduledTickAccess ticks, BlockPos pos, Direction towards,
+            BlockPos neighborPos, BlockState neighbor, net.minecraft.util.RandomSource random) {
         if (towards.getAxis().isHorizontal() && level instanceof net.minecraft.world.level.Level world) {
             return joinedTo(state, world, pos);
         }
-        return super.updateShape(state, towards, neighbor, level, pos, neighborPos);
+        return super.updateShape(state, level, ticks, pos, towards, neighborPos, neighbor, random);
     }
 
     /**
@@ -146,9 +138,9 @@ public class DisplayCaseBlock extends HorizontalDirectionalBlock implements Enti
 
     /** A card in hand goes on show. */
     @Override
-    protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level,
+    protected InteractionResult useItemOn(ItemStack stack, BlockState state, Level level,
             BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if (stack.getItem() instanceof net.minecraft.world.item.DyeItem) {
+        if (FurnitureDye.dyeOf(stack) != null) {
             // The lining takes dye like every other piece of felt in the mod.
             return FurnitureDye.use(stack, state, level, pos, player);
         }
@@ -156,34 +148,35 @@ public class DisplayCaseBlock extends HorizontalDirectionalBlock implements Enti
         if (card == null) {
             // Not a card. Falls through to the empty-handed path, so clicking with a pickaxe takes the
             // card out rather than doing nothing at all.
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         if (!(level.getBlockEntity(pos) instanceof DisplayCaseBlockEntity display)) {
-            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+            return InteractionResult.TRY_WITH_EMPTY_HAND;
         }
         if (level.isClientSide()) {
-            return ItemInteractionResult.SUCCESS;
+            return InteractionResult.SUCCESS;
         }
         if (!display.isOwner(player.getUUID())) {
             say(player, "message.gathering.display_case_not_yours");
-            return ItemInteractionResult.CONSUME;
+            return InteractionResult.CONSUME;
         }
         if (display.isLocked()) {
             say(player, "message.gathering.display_case_locked");
-            return ItemInteractionResult.CONSUME;
+            return InteractionResult.CONSUME;
         }
         // With whatever it remembers: the card somebody puts on show is the one most likely to have a story,
         // and the stack in hand is the only place that story is written.
         if (!display.show(card, dev.gathering.item.StoryComponent.on(stack))) {
             say(player, "message.gathering.display_case_full");
-            return ItemInteractionResult.CONSUME;
+            return InteractionResult.CONSUME;
         }
         // Not in creative, where the stack in hand is a supply rather than the card itself and taking one
         // would empty the menu slot somebody is holding.
         if (!player.getAbilities().instabuild) {
             stack.shrink(1);
+            dev.gathering.server.WorldSaves.soon(player);
         }
-        return ItemInteractionResult.SUCCESS;
+        return InteractionResult.SUCCESS;
     }
 
     /**

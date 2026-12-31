@@ -7,12 +7,8 @@
     "P P"
   ],
   "key": {
-    "W": {
-      "tag": "minecraft:wool"
-    },
-    "P": {
-      "item": "minecraft:crimson_planks"
-    }
+    "W": "#minecraft:wool",
+    "P": "minecraft:crimson_planks"
   },
   "result": {
     "id": "gathering:crimson_table",

@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.CardItem;
@@ -12,8 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.SimpleContainer;
@@ -22,8 +19,6 @@ import net.minecraft.world.inventory.ClickAction;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Editing a deck: taking cards out of the list, naming commanders, and putting cards back.
@@ -33,8 +28,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * read the card's name first. A regression there is silent: it looks like a working bundle
  * right up until somebody blind-pulls a card off a hundred-card deck by accident.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DeckEditGameTest {
 
     private static final UUID SOL_RING = UUID.fromString("5805f64c-dd88-4e94-8f0a-a01dae67e3ba");
@@ -366,7 +359,7 @@ public final class DeckEditGameTest {
 
         boolean handled = deckStack.getItem().overrideOtherStackedOnMe(
                 deckStack, carried, slotHolding(ItemStack.EMPTY), ClickAction.SECONDARY, player,
-                net.minecraft.world.entity.SlotAccess.NULL);
+                Fixtures.NOWHERE);
 
         if (!handled) {
             helper.fail("A deck refused a stack of cards");
@@ -390,7 +383,7 @@ public final class DeckEditGameTest {
 
         deckStack.getItem().overrideOtherStackedOnMe(
                 deckStack, carried, slotHolding(ItemStack.EMPTY), ClickAction.SECONDARY, player,
-                net.minecraft.world.entity.SlotAccess.NULL);
+                Fixtures.NOWHERE);
 
         DeckComponent after = deckIn(deckStack);
         if (!after.entries().equals(List.of(SOL, SOL))) {
@@ -408,7 +401,7 @@ public final class DeckEditGameTest {
         // Empty cursor onto the deck: a bundle hands one item back. A deck must not.
         boolean handledOnMe = deckStack.getItem().overrideOtherStackedOnMe(
                 deckStack, ItemStack.EMPTY, slotHolding(ItemStack.EMPTY), ClickAction.SECONDARY, player,
-                net.minecraft.world.entity.SlotAccess.NULL);
+                Fixtures.NOWHERE);
 
         // Deck on the cursor, onto an empty slot: the same half of the bundle gesture.
         boolean handledOnOther = deckStack.getItem().overrideStackedOnOther(
@@ -435,7 +428,7 @@ public final class DeckEditGameTest {
 
         deckStack.getItem().overrideOtherStackedOnMe(
                 deckStack, carried, slotHolding(ItemStack.EMPTY), ClickAction.SECONDARY, player,
-                net.minecraft.world.entity.SlotAccess.NULL);
+                Fixtures.NOWHERE);
 
         if (deckIn(deckStack).totalCards() != DeckComponent.MAX_CARDS) {
             helper.fail("A full deck accepted another card: " + deckIn(deckStack).totalCards());
@@ -477,7 +470,7 @@ public final class DeckEditGameTest {
 
         boolean handled = deckStack.getItem().overrideOtherStackedOnMe(
                 deckStack, diamonds, slotHolding(ItemStack.EMPTY), ClickAction.SECONDARY, player,
-                net.minecraft.world.entity.SlotAccess.NULL);
+                Fixtures.NOWHERE);
 
         if (handled) {
             helper.fail("A deck claimed a click it should have left to vanilla");
@@ -496,8 +489,8 @@ public final class DeckEditGameTest {
 
     /** Every slot {@code Inventory#add} would use - the hotbar included - taken by something else. */
     private static void fillInventory(Player player) {
-        for (int slot = 0; slot < player.getInventory().items.size(); slot++) {
-            player.getInventory().items.set(slot, new ItemStack(net.minecraft.world.item.Items.BEDROCK, 64));
+        for (int slot = 0; slot < player.getInventory().getNonEquipmentItems().size(); slot++) {
+            player.getInventory().getNonEquipmentItems().set(slot, new ItemStack(net.minecraft.world.item.Items.BEDROCK, 64));
         }
     }
 
@@ -533,7 +526,7 @@ public final class DeckEditGameTest {
 
     private static DeckComponent deckIn(ItemStack stack) {
         return DeckItem.deckOf(stack)
-                .orElseThrow(() -> new GameTestAssertException("The stack stopped being a deck"));
+                .orElseThrow(() -> Fixtures.failed("The stack stopped being a deck"));
     }
 
     /**

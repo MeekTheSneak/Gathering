@@ -8,7 +8,7 @@ import net.minecraft.world.entity.player.Player;
 
 /**
  * The server's way of telling one player one thing, now.
- * <p>What this replaces is {@code player.displayClientMessage(line, true)}: the action bar,
+ * <p>What this replaces is {@code player.sendOverlayMessage(line)}: the action bar,
  * which is the right place for an answer to a click and the wrong place for one given while a
  * screen is open, because the screen is drawn over it. Sent as a payload instead, the client
  * puts it where it can actually be read.
@@ -53,7 +53,7 @@ public final class Notices {
             watcher.accept(told.getUUID(), line);
         }
         if (!Sending.to(told, new NoticePayload(line))) {
-            told.displayClientMessage(line, true);
+            told.sendOverlayMessage(line);
         }
     }
 

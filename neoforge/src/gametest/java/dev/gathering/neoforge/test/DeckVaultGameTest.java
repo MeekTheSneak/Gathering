@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.DeckComponent;
 import dev.gathering.item.DeckItem;
@@ -9,21 +8,16 @@ import dev.gathering.server.DeckVault;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A deck whose cards arrive hidden - the copy every client is sent, which the creative menu sends back
  * - is given its real cards again, never kept as a deck of stand-ins.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DeckVaultGameTest {
 
     private static final CardComponent BOLT = CardComponent.of(
@@ -51,14 +45,14 @@ public final class DeckVaultGameTest {
                 List.of(BOLT, BEARS), List.of(), List.of());
         ItemStack stack = DeckItem.of(real);
         player.getInventory().setItem(3, stack);
-        stack.inventoryTick(helper.getLevel(), player, 3, false);
+        stack.inventoryTick(helper.getLevel(), player, null);
 
         stack.set(GatheringComponents.DECK.get(), asAClientHasIt(helper, real));
         if (!DeckItem.deckOf(stack).orElseThrow().isRedacted()) {
             helper.fail("fixture: the client's copy of a deck came back with its cards");
             return;
         }
-        stack.inventoryTick(helper.getLevel(), player, 3, false);
+        stack.inventoryTick(helper.getLevel(), player, null);
         if (!DeckItem.deckOf(stack).orElseThrow().entries().equals(List.of(BOLT, BEARS))) {
             helper.fail("a deck that came back from the creative menu holds " + DeckItem.deckOf(stack).orElseThrow().entries());
             return;
@@ -75,10 +69,10 @@ public final class DeckVaultGameTest {
         ItemStack made = DeckItem.of(new DeckComponent("", "", Optional.of(player.getUUID()),
                 List.of(BOLT, BEARS), List.of(), List.of()));
         player.getInventory().setItem(4, made);
-        made.inventoryTick(helper.getLevel(), player, 4, false);
+        made.inventoryTick(helper.getLevel(), player, null);
         // And what reaches the server the next time the creative menu sends that slot back.
         made.set(GatheringComponents.DECK.get(), asAClientHasIt(helper, DeckItem.deckOf(made).orElseThrow()));
-        made.inventoryTick(helper.getLevel(), player, 4, false);
+        made.inventoryTick(helper.getLevel(), player, null);
         if (!DeckItem.deckOf(made).orElseThrow().entries().equals(List.of(BOLT, BEARS))) {
             helper.fail("a deck made of two cards on the creative menu holds " + DeckItem.deckOf(made).orElseThrow().entries());
             return;
@@ -100,20 +94,20 @@ public final class DeckVaultGameTest {
         ItemStack stack = DeckItem.of(new DeckComponent("Jank", "", Optional.of(player.getUUID()),
                 List.of(BOLT), List.of(), List.of()));
         player.getInventory().setItem(5, stack);
-        stack.inventoryTick(helper.getLevel(), player, 5, false);
+        stack.inventoryTick(helper.getLevel(), player, null);
 
         // The client's copy of that deck, with a card it has just put in: hidden cards, and one real one.
         DeckComponent hidden = asAClientHasIt(helper, DeckItem.deckOf(stack).orElseThrow());
         stack.set(GatheringComponents.DECK.get(),
                 hidden.withAdded(DeckComponent.Section.MAINBOARD, BEARS).orElseThrow());
-        stack.inventoryTick(helper.getLevel(), player, 5, false);
+        stack.inventoryTick(helper.getLevel(), player, null);
         if (!DeckItem.deckOf(stack).orElseThrow().entries().equals(List.of(BOLT, BEARS))) {
             helper.fail("a card put into a carried deck left it holding "
                     + DeckItem.deckOf(stack).orElseThrow().entries());
             return;
         }
-        stack.inventoryTick(helper.getLevel(), player, 5, false);
-        stack.inventoryTick(helper.getLevel(), player, 5, false);
+        stack.inventoryTick(helper.getLevel(), player, null);
+        stack.inventoryTick(helper.getLevel(), player, null);
         if (!DeckItem.deckOf(stack).orElseThrow().entries().equals(List.of(BOLT, BEARS))) {
             helper.fail("ticking the same deck again made it " + DeckItem.deckOf(stack).orElseThrow().entries());
             return;
@@ -138,7 +132,7 @@ public final class DeckVaultGameTest {
         ItemStack held = DeckItem.of(new DeckComponent("Jank", "", Optional.of(player.getUUID()),
                 List.of(BOLT), List.of(), List.of()));
         player.getInventory().setItem(5, held);
-        held.inventoryTick(helper.getLevel(), player, 5, false);
+        held.inventoryTick(helper.getLevel(), player, null);
 
         // What the client has: the same stack, its cards hidden on the way out.
         ItemStack clients = held.copy();
@@ -156,7 +150,7 @@ public final class DeckVaultGameTest {
 
         // The creative menu hands the server whatever the client holds for that slot.
         player.getInventory().setItem(5, clients);
-        clients.inventoryTick(helper.getLevel(), player, 5, false);
+        clients.inventoryTick(helper.getLevel(), player, null);
 
         DeckComponent after = DeckItem.deckOf(clients).orElseThrow();
         if (after.entries().stream().anyMatch(CardComponent::isHidden)) {
@@ -187,7 +181,7 @@ public final class DeckVaultGameTest {
         // Deliberately not in a hand, and with no handle: an item in a menu somewhere.
         stack.remove(GatheringComponents.DECK_HANDLE.get());
         player.getInventory().setItem(7, stack);
-        stack.inventoryTick(helper.getLevel(), player, 7, false);
+        stack.inventoryTick(helper.getLevel(), player, null);
 
         if (DeckItem.handleOf(stack).isEmpty()) {
             helper.fail("a deck the server has ticked has no handle, so nothing can remember its cards");
@@ -196,7 +190,7 @@ public final class DeckVaultGameTest {
         // And now the creative menu hands back the client's copy of it.
         stack.set(GatheringComponents.DECK.get(),
                 asAClientHasIt(helper, DeckItem.deckOf(stack).orElseThrow()));
-        stack.inventoryTick(helper.getLevel(), player, 7, false);
+        stack.inventoryTick(helper.getLevel(), player, null);
 
         DeckComponent after = DeckItem.deckOf(stack).orElseThrow();
         if (after.entries().stream().anyMatch(CardComponent::isHidden)) {
@@ -234,7 +228,7 @@ public final class DeckVaultGameTest {
         stack.set(GatheringComponents.DECK_HANDLE.get(), UUID.randomUUID());
 
         player.getInventory().setItem(8, stack);
-        stack.inventoryTick(helper.getLevel(), player, 8, false);
+        stack.inventoryTick(helper.getLevel(), player, null);
 
         DeckComponent after = DeckItem.deckOf(stack).orElseThrow();
         if (after.isRedacted()) {
@@ -292,8 +286,8 @@ public final class DeckVaultGameTest {
 
         // And now the creative menu hands the server what the client holds, and the server ticks it.
         player.getInventory().setItem(3, made);
-        made.inventoryTick(helper.getLevel(), player, 3, false);
-        made.inventoryTick(helper.getLevel(), player, 3, false);
+        made.inventoryTick(helper.getLevel(), player, null);
+        made.inventoryTick(helper.getLevel(), player, null);
 
         if (made.isEmpty() || made.getCount() == 0) {
             helper.fail("a deck made out of two cards was thrown away by the server");
@@ -323,8 +317,8 @@ public final class DeckVaultGameTest {
         stack.set(GatheringComponents.DECK_HANDLE.get(), UUID.randomUUID());
 
         player.getInventory().setItem(4, stack);
-        stack.inventoryTick(helper.getLevel(), player, 4, false);
-        stack.inventoryTick(helper.getLevel(), player, 4, false);
+        stack.inventoryTick(helper.getLevel(), player, null);
+        stack.inventoryTick(helper.getLevel(), player, null);
 
         if (stack.isEmpty() || stack.getCount() == 0) {
             helper.fail("a deck whose cards could not be put back was deleted rather than left alone");
@@ -352,7 +346,7 @@ public final class DeckVaultGameTest {
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
         player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
 
-        stack.inventoryTick(helper.getLevel(), player, 9, false);
+        stack.inventoryTick(helper.getLevel(), player, null);
 
         Optional<DeckComponent> told =
                 DeckItem.toldTheOwner(player.getUUID(), DeckItem.handleOf(stack).orElseThrow());

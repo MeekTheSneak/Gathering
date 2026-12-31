@@ -37,7 +37,7 @@ class SealedShelfTest {
         SealedShelf shelf = SealedShelf.of(CATALOG, 2);
 
         assertThat(shelf.items()).extracting(SealedShelf.Item::name)
-                .containsExactly("Test collector", "Test play", "Test Play Booster Box");
+                .containsExactly("Test play", "Test collector", "Test Play Booster Box");
     }
 
     @Test

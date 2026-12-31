@@ -84,17 +84,14 @@ public record GatheringConfig(
         /** Nothing is kept at all. */
         OFF;
 
-        /** What a word in the file means, falling back rather than refusing the whole file. */
-        public static Replays parse(String raw, Replays fallback) {
-            if (raw == null) {
-                return fallback;
-            }
-            return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
+        /** What a word in the file means, or nothing where it is not one of them. */
+        static java.util.Optional<Replays> named(String raw) {
+            return java.util.Optional.ofNullable(switch (raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT)) {
                 case "public", "on", "true", "everybody" -> PUBLIC;
                 case "participants", "players", "table" -> PARTICIPANTS;
-                case "off", "false", "none" -> OFF;
-                default -> fallback;
-            };
+                case "off", "false", "none", "no", "never", "disabled" -> OFF;
+                default -> null;
+            });
         }
 
         /** Whether a finished game is written down at all. */
@@ -173,8 +170,7 @@ public record GatheringConfig(
      */
     private static final java.util.Map<String, String> NOT_BUILT_YET = java.util.Map.ofEntries(
             java.util.Map.entry("table.max_tables_loaded", "a limit on tables kept loaded"),
-            java.util.Map.entry("table.max_cluster_tables", "a cluster cap other than four"),
-            java.util.Map.entry("table.max_cards_per_session", "a limit on cards in a session"));
+            java.util.Map.entry("table.max_cluster_tables", "a cluster cap other than four"));
 
     /**
      * Where sealed product turns up on a server that has not said otherwise.
@@ -219,10 +215,12 @@ public record GatheringConfig(
 
     /**
      * How often a village builds a card shop, against a plains house pool weighing eighty-seven.
-     * <p>Twenty is about one house in five, so nine villages in ten have one. Eight was one in eleven,
-     * which the owner found meant going looking for a shop rather than coming across one.
+     * <p>Sixty gives between six and nine villages in ten one, depending on the biome, which is what the owner
+     * asked for after eight meant going looking for a shop rather than coming across one. Twenty was worked out
+     * to do that and did not: counted over generated villages it was three plains villages in ten and no desert
+     * one at all, because a house is only built where its whole length fits and the shop is one of the longest.
      */
-    public static final int DEFAULT_VILLAGE_SHOP_WEIGHT = 20;
+    public static final int DEFAULT_VILLAGE_SHOP_WEIGHT = 60;
 
     /**
      * Which sets a server's packs come from when it has not said.
@@ -297,7 +295,7 @@ public record GatheringConfig(
         // somebody a deck. A server that would rather everyone typed their own says so in
         // one line: import.allow_all_players.
         boolean collectionEnabled = toml.flag("modes.collection_enabled", true);
-        Replays replays = Replays.parse(toml.string("modes.replays", "participants"), Replays.PARTICIPANTS);
+        Replays replays = replays(toml.string("modes.replays", "participants"), notes);
 
         Importing importing = new Importing(
                 toml.flag("import.allow_all_players", false),
@@ -327,8 +325,8 @@ public record GatheringConfig(
                         clamped(toml.number("collection.sealed_rotation_hours", 1), 1, 24 * 7,
                                 "collection.sealed_rotation_hours", notes), 1, notes),
                 noted("collection.village_shop_weight",
-                        clamped(toml.number("collection.village_shop_weight", 20), 0, 64,
-                                "collection.village_shop_weight", notes), 20, notes),
+                        clamped(toml.number("collection.village_shop_weight", DEFAULT_VILLAGE_SHOP_WEIGHT), 0, 64,
+                                "collection.village_shop_weight", notes), DEFAULT_VILLAGE_SHOP_WEIGHT, notes),
                 noted("collection.current_set",
                         toml.string("collection.current_set", "auto").trim().toLowerCase(Locale.ROOT),
                         "auto", notes),
@@ -349,9 +347,8 @@ public record GatheringConfig(
                         clamped(toml.number("table.max_cluster_tables", TableCluster.MAX_TABLES),
                                 1, TableCluster.MAX_TABLES, "table.max_cluster_tables", notes),
                         TableCluster.MAX_TABLES, notes),
-                noted("table.max_cards_per_session",
-                        clamped(toml.number("table.max_cards_per_session", 1600), 100, 20_000,
-                                "table.max_cards_per_session", notes), 1600, notes));
+                clamped(toml.number("table.max_cards_per_session", 1600), 100, 5_000,
+                        "table.max_cards_per_session", notes));
 
         boolean anteWanted = toml.flag("ante.enabled", false);
         if (anteWanted && !collectionEnabled) {
@@ -394,6 +391,21 @@ public record GatheringConfig(
     /** Whether this player may turn a decklist into a deck out of nothing. */
     public boolean mayImport(boolean isOperator) {
         return modes.importEnabled() && (importing.allowAllPlayers() || isOperator);
+    }
+
+    /**
+     * Who may watch a game back, saying so where the word written is not one of the answers.
+     * <p>An owner who wrote "disabled" got every game recorded and was told nothing. This is a
+     * setting about what is kept of people, so the guess is never a wider one than the default.
+     */
+    private static Replays replays(String written, List<String> notes) {
+        Replays asked = Replays.named(written).orElse(null);
+        if (asked == null) {
+            notes.add("modes.replays is \"" + written + "\", which is not \"participants\", \"public\" or \"off\", so"
+                    + " games are kept for the people who played them.");
+            return Replays.PARTICIPANTS;
+        }
+        return asked;
     }
 
     /**
@@ -565,11 +577,9 @@ public record GatheringConfig(
                 # nothing.
                 #
                 # Mana Coins are found here too, in chests and nowhere else: one ordinary chest
-                # in five holds one to three, and one chest worth an expedition in two holds
-                # two to five. So an ordinary chest is thinner in coins than in packs and an
-                # end city is not, which is what makes the trip worth taking - a raid on one is
-                # about twenty coins, and two of those is a display box. Mixed through an hour
-                # of exploring it comes to seven or eight, against a booster costing one below.
+                # in two holds one, and one chest worth an expedition in two holds one or two.
+                # Mixed through an hour of exploring it comes to six or seven, against a booster
+                # costing one below.
                 # Coins follow "structures": a server that turns that source off finds none.
                 pack_loot_sources = ["structures", "mobs", "fishing", "archaeology"]
                 # Which sets those packs are from. "all" is every set anything was ever sold
@@ -594,8 +604,8 @@ public record GatheringConfig(
                 # And what to take for the dear things. A trade holds two stacks of sixty-four,
                 # so a case is paid for in blocks and change rather than not at all. There is
                 # no block of Mana Coins, so naming the coin again with a worth of one means a
-                # dear thing is two piles of coins - and nothing over a hundred and twenty-eight
-                # coins is on the counter at all. A server selling cases names a real block
+                # dear thing is two piles of coins, and nothing costs more than the hundred and
+                # twenty-eight those hold. A server that wants cases at their full price names a real block
                 # here, say "minecraft:emerald_block" with a worth of 9.
                 sealed_price_block = "gathering:mana_coin"
                 sealed_price_block_worth = 1
@@ -610,11 +620,11 @@ public record GatheringConfig(
                 # whose stock never changed at all.
                 sealed_rotation_hours = 1
                 # How often a card shop turns up among a village's buildings, weighed against
-                # the eighty-seven the plains pool already holds. Twenty is about nine villages
-                # in ten, which is what "villages have a card shop" should mean; it was eight,
-                # and eight was a shop you went looking for. Zero builds none, for a server
-                # placing its own.
-                village_shop_weight = 20
+                # the eighty-seven the plains pool already holds. Sixty builds one in most
+                # villages of every biome, which is what "villages have a card shop" should
+                # mean; at eight, and at twenty, it was a shop you went looking for. 64 is the
+                # most, and zero builds none, for a server placing its own.
+                village_shop_weight = 60
                 # What "current" means in loot_sets above, and nothing else: it does not limit
                 # what is found or sold unless loot_sets names "current". "auto" asks Scryfall
                 # for the newest release, so a server left alone stays current; a set code
@@ -627,10 +637,12 @@ public record GatheringConfig(
                 starter_product = "jumpstart"
 
                 [table]
-                # Not enforced yet; the shapes and counts here are what they will be enforced at.
-                # Counted in clusters, not in blocks.
+                # The first two are not enforced yet; the counts here are what they will be
+                # enforced at. Counted in clusters, not in blocks.
                 max_tables_loaded = 16
                 max_cluster_tables = 4
+                # As many cards as one game may hold, tokens included. Past it no more tokens or
+                # copies can be made; everything already there plays on.
                 max_cards_per_session = 1600
 
                 [ante]

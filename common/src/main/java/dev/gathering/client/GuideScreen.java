@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.core.guide.GuidePage;
 import dev.gathering.core.ui.GuideLayout;
 import dev.gathering.core.ui.Rect;
@@ -11,16 +12,16 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.util.FormattedCharSequence;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * How to play: a handful of short pages, one topic each, opened from a "?" on the board.
@@ -38,7 +39,7 @@ public final class GuideScreen extends ChildScreen {
 
     /** The topics, in the order they are listed. Each names its page file and its title. */
     public enum Topic {
-        TABLE, TURN, CARDS, VIEW, EVENTS, KEEPS, DECKS;
+        TABLE, TURN, CARDS, VIEW, DECKS, COLLECTING, TRADING, EVENTS, KEEPS;
 
         String id() {
             return name().toLowerCase(Locale.ROOT);
@@ -218,10 +219,10 @@ public final class GuideScreen extends ChildScreen {
             return CardZoomOverlay.keyName();
         }
         Integer second = TableScreen.SECOND_KEYS.get(action);
-        if (second == null || TableShortcuts.actionFor(second, 0) != null) {
+        if (second == null || TableShortcuts.actionFor(new KeyEvent(second, 0, 0)) != null) {
             return TableShortcuts.labelOrUnbound(action);
         }
-        Component fixed = com.mojang.blaze3d.platform.InputConstants.Type.KEYSYM.getOrCreate(second).getDisplayName();
+        Component fixed = InputConstants.Type.KEYBOARD.getOrCreate(second).getDisplayName();
         Component own = TableShortcuts.label(action);
         return own == null ? fixed : Component.translatable("screen.gathering.table.key_either", own, fixed);
     }
@@ -234,7 +235,7 @@ public final class GuideScreen extends ChildScreen {
         String language = Minecraft.getInstance().getLanguageManager().getSelected();
         for (String tried : List.of(language, "en_us")) {
             Optional<Resource> page = Minecraft.getInstance().getResourceManager().getResource(
-                    ResourceLocation.fromNamespaceAndPath(dev.gathering.Gathering.MOD_ID,
+                    Identifier.fromNamespaceAndPath(dev.gathering.Gathering.MOD_ID,
                             "guide/" + tried + "/" + topic.id() + ".md"));
             if (page.isPresent()) {
                 try (BufferedReader reader = page.get().openAsReader()) {
@@ -279,15 +280,16 @@ public final class GuideScreen extends ChildScreen {
     }
 
     @Override
-    public boolean keyPressed(int key, int scanCode, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
         int page = layout.page().height() - lineHeight();
         switch (key) {
-            case GLFW.GLFW_KEY_DOWN -> scrollBy(lineHeight());
-            case GLFW.GLFW_KEY_UP -> scrollBy(-lineHeight());
-            case GLFW.GLFW_KEY_PAGE_DOWN -> scrollBy(page);
-            case GLFW.GLFW_KEY_PAGE_UP -> scrollBy(-page);
+            case InputConstants.KEY_DOWN -> scrollBy(lineHeight());
+            case InputConstants.KEY_UP -> scrollBy(-lineHeight());
+            case InputConstants.KEY_PAGEDOWN -> scrollBy(page);
+            case InputConstants.KEY_PAGEUP -> scrollBy(-page);
             default -> {
-                return super.keyPressed(key, scanCode, modifiers);
+                return super.keyPressed(event);
             }
         }
         return true;
@@ -298,32 +300,30 @@ public final class GuideScreen extends ChildScreen {
     }
 
     /**
-     * How far in front of the board the guide is drawn.
-     * <p>The board under it draws its top row lifted toward the viewer, and the guide covers that row
-     * - the one child screen that does. Drawn at the same depth, the board's writing came through the
-     * guide's panel; in front of it, nothing of the board can.
+     * How far in front of the board this is drawn.
+     * <p>The board under it draws its top row lifted toward the viewer, and the guide covers that row - the one
+     * child screen that does. See {@link GameUi#lift}.
      */
     private static final float IN_FRONT = 400f;
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
-        graphics.pose().pushPose();
-        graphics.pose().translate(0f, 0f, IN_FRONT);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        GameUi.backdrop(this, graphics, mouseX, mouseY, partialTick);
+        GameUi.lift(graphics, IN_FRONT);
         Rect panel = layout.panel();
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
         Rect inset = layout.page();
         GatheringSprites.inset(graphics, inset.x() - 2, inset.y() - 2, inset.width() + 4, inset.height() + 4);
         for (net.minecraft.client.gui.components.events.GuiEventListener child : children()) {
             if (child instanceof net.minecraft.client.gui.components.Renderable renderable) {
-                renderable.render(graphics, mouseX, mouseY, partialTick);
+                renderable.extractRenderState(graphics, mouseX, mouseY, partialTick);
             }
         }
         renderPage(graphics);
-        graphics.pose().popPose();
+        GameUi.lower(graphics);
     }
 
-    private void renderPage(GuiGraphics graphics) {
+    private void renderPage(GuiGraphicsExtractor graphics) {
         Rect panel = layout.panel();
         GuiText.drawCentered(graphics, this.font, this.title, panel.x() + panel.width() / 2,
                 layout.titleY(), panel.width() - GuideLayout.MARGIN * 2, TITLE);
@@ -334,11 +334,11 @@ public final class GuideScreen extends ChildScreen {
         for (Line line : lines) {
             y += Math.round(line.above() * asked);
             if (y + lineHeight() >= page.y() && y <= page.bottom()) {
-                graphics.pose().pushPose();
-                graphics.pose().translate(page.x() + 2 + line.indent() * asked, y, 0f);
-                graphics.pose().scale(asked, asked, 1f);
-                graphics.drawString(this.font, line.text(), 0, 0, TEXT, false);
-                graphics.pose().popPose();
+                graphics.pose().pushMatrix();
+                graphics.pose().translate(page.x() + 2 + line.indent() * asked, y);
+                graphics.pose().scale(asked, asked);
+                graphics.text(this.font, line.text(), 0, 0, TEXT, false);
+                graphics.pose().popMatrix();
             }
             y += lineHeight();
         }

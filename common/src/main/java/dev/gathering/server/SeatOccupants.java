@@ -36,6 +36,6 @@ public final class SeatOccupants {
         var player = level == null ? null : level.getPlayerByUUID(occupant);
         return player == null
                 ? new PlayerRef(occupant, Component.translatable("seat.gathering.away").getString())
-                : new PlayerRef(occupant, player.getGameProfile().getName());
+                : new PlayerRef(occupant, player.getGameProfile().name());
     }
 }

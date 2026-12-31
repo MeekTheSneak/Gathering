@@ -5,29 +5,25 @@ import dev.gathering.core.sealed.MtgjsonProducts;
 import dev.gathering.core.sealed.SealedProduct;
 import dev.gathering.core.sealed.SealedShelf;
 import dev.gathering.item.GatheringContent;
-import dev.gathering.village.GatheringVillagers;
 import dev.gathering.village.ShopTrades;
+import dev.gathering.village.Shopkeepers;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.npc.VillagerData;
-import net.minecraft.world.entity.npc.VillagerType;
+import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The Mana Coin: what a card shop takes, and where it comes from.
@@ -37,15 +33,13 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * never drops is a shop nobody can afford, and a price item that fell back to emeralds is the
  * farmable economy this replaced, running again with nothing to say so.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ManaCoinGameTest {
 
     private static final String COLLECTING_ON = "[modes]\ncollection_enabled = true\n";
     private static final String COLLECTING_OFF = "[modes]\ncollection_enabled = false\n";
 
-    private static final ResourceLocation DUNGEON =
-            ResourceLocation.withDefaultNamespace("chests/simple_dungeon");
+    private static final Identifier DUNGEON =
+            Identifier.withDefaultNamespace("chests/simple_dungeon");
 
     /** The item itself, which everything else here depends on existing. */
     @GameTest(template = "empty")
@@ -114,7 +108,7 @@ public final class ManaCoinGameTest {
             fewest = Math.min(fewest, coins);
             most = Math.max(most, coins);
         }
-        if (fewest < 3 || most > 6) {
+        if (fewest < 2 || most > 3) {
             helper.fail("A card shop's chest held between " + fewest + " and " + most
                     + " Mana Coins, which is not the few its loot table says");
             return;
@@ -143,18 +137,15 @@ public final class ManaCoinGameTest {
             Object was = dev.gathering.server.CardShop.stockForTesting(shelf);
             Villager villager = null;
             try {
-                villager = EntityType.VILLAGER.create(helper.getLevel());
+                villager = Fixtures.shopkeeper(helper, 1);
                 if (villager == null) {
                     helper.fail("fixture: could not make a shopkeeper");
                     return;
                 }
-                villager.setPos(helper.absoluteVec(new BlockPos(1, 1, 1).getCenter()));
-                villager.setVillagerData(new VillagerData(
-                        VillagerType.PLAINS, GatheringVillagers.SHOPKEEPER.get(), 1));
+                villager.setPos(helper.absoluteVec(net.minecraft.world.phys.Vec3.atCenterOf(new BlockPos(1, 1, 1))));
                 helper.getLevel().addFreshEntity(villager);
 
-                MerchantOffer offer = ShopTrades.at(1, 0).get(0)
-                        .getOffer(villager, helper.getLevel().getRandom());
+                MerchantOffer offer = ShopTrades.at(1, 0).get(0).offer();
                 if (offer == null) {
                     helper.fail("fixture: a full shelf offered nothing at novice");
                     return;
@@ -175,8 +166,63 @@ public final class ManaCoinGameTest {
         });
     }
 
+    /**
+     * A shopkeeper hired while the shop took emeralds takes coins now, for everything they sell.
+     * <p>What is standing on a counter is kept as the shelf moves on, so that looking twice is not a restock -
+     * and it was kept price and all. A world older than the coin went on selling for emeralds: whatever had not
+     * left the shelf for good, and all of it to the first customer after every start.
+     */
+    @GameTest(template = "empty")
+    public static void aShopkeeperFromBeforeTheCoinTakesCoins(GameTestHelper helper) {
+        TestConfig.run(COLLECTING_ON, () -> {
+            SealedShelf shelf = SealedShelf.of(new MtgjsonProducts.Reading("tst", List.of(new SealedProduct(
+                    "pack-play", "Test play", "tst", "booster_pack", "play", 15,
+                    new SealedProduct.Contents(List.of(new SealedProduct.Booster("tst", "play")),
+                            List.of(), List.of(), List.of(), List.of()))), List.of()), 1);
+            Villager villager = Fixtures.shopkeeper(helper, 1);
+            villager.setPos(helper.absoluteVec(Vec3.atCenterOf(new BlockPos(1, 1, 1))));
+            helper.getLevel().addFreshEntity(villager);
+            Object was = dev.gathering.server.CardShop.stockForTesting(shelf);
+            try {
+                ItemStack pack = ShopTrades.at(1, 0).get(0).offer().getResult();
+                MerchantOffer old = new MerchantOffer(new ItemCost(Items.EMERALD, 2), pack, 12, 2, 0.05f);
+                old.increaseUses();
+                old.increaseUses();
+                villager.getOffers().clear();
+                villager.getOffers().add(old);
+
+                Shopkeepers.refresh(villager);
+                MerchantOffer now = villager.getOffers().getFirst();
+                if (villager.getOffers().size() != 1 || !now.getCostA().is(GatheringContent.MANA_COIN.get())
+                        || now.getCostA().getCount() != 1) {
+                    helper.fail("a pack that was on the counter for emeralds is still " + now.getCostA());
+                    return;
+                }
+                if (now.getUses() != 2) {
+                    helper.fail("bringing the price up to date restocked the shopkeeper");
+                    return;
+                }
+
+                // And before the shelf has been read, when there is nothing to put a price on.
+                dev.gathering.server.CardShop.stockForTesting(SealedShelf.EMPTY);
+                villager.getOffers().add(old);
+                Shopkeepers.refresh(villager);
+                if (villager.getOffers().size() != 1
+                        || !villager.getOffers().getFirst().getCostA().is(GatheringContent.MANA_COIN.get())) {
+                    helper.fail("with nothing read yet, a shopkeeper offered "
+                            + villager.getOffers().size() + " thing(s) and one was for emeralds");
+                    return;
+                }
+                helper.succeed();
+            } finally {
+                villager.discard();
+                dev.gathering.server.CardShop.restockForTesting(was);
+            }
+        });
+    }
+
     /** How many Mana Coins this many rolls of one table produced, counted by stack size. */
-    private static int coinsOutOf(GameTestHelper helper, ResourceLocation where, int rolls) {
+    private static int coinsOutOf(GameTestHelper helper, Identifier where, int rolls) {
         LootTable table = helper.getLevel().getServer().reloadableRegistries()
                 .getLootTable(ResourceKey.create(Registries.LOOT_TABLE, where));
         LootParams params = new LootParams.Builder(helper.getLevel())

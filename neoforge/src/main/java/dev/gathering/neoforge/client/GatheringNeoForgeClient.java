@@ -2,14 +2,11 @@ package dev.gathering.neoforge.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.Gathering;
-import dev.gathering.client.CardItemRenderer;
-import dev.gathering.client.PackItemRenderer;
 import dev.gathering.client.CardZoomOverlay;
 import dev.gathering.client.ClientCardCache;
 import dev.gathering.client.ClientFetching;
 import dev.gathering.client.ClientHoverState;
 import dev.gathering.client.ClientNetworking;
-import dev.gathering.client.TableColors;
 import dev.gathering.client.DeckContentsScreen;
 import dev.gathering.client.ZoomKeyState;
 import dev.gathering.item.GatheringContent;
@@ -17,41 +14,33 @@ import dev.gathering.neoforge.GatheringClientPayloadHandlers;
 import dev.gathering.service.CardNameLookup;
 import dev.gathering.service.DeckScreenHook;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.renderer.BlockEntityWithoutLevelRenderer;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
-import net.neoforged.neoforge.client.extensions.common.IClientItemExtensions;
-import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderTooltipEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
-import org.lwjgl.glfw.GLFW;
 
 /**
  * Client setup for NeoForge.
  * <p>The side is declared on the annotation rather than guarded inside each method, so a
  * dedicated server never loads this class or anything it names.
  */
-// The mod bus said out loud. NeoForge from about 21.1.100 works the bus out from the event, and this mod was
-// built on one of those; on the earlier 21.1 releases its range admits, a mod-bus event on the game bus stopped
-// the mod loading at all ("IModBusEvent events are not allowed on the common NeoForge bus").
-@SuppressWarnings("removal")
-@EventBusSubscriber(value = Dist.CLIENT, modid = Gathering.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(value = Dist.CLIENT, modid = Gathering.MOD_ID)
 public final class GatheringNeoForgeClient {
 
     /** Hold to read a card. Deliberately a hold, not a toggle: reading is momentary. */
     private static final KeyMapping ZOOM_KEY = new KeyMapping(
             "key." + Gathering.MOD_ID + ".zoom",
-            InputConstants.Type.KEYSYM,
-            GLFW.GLFW_KEY_LEFT_ALT,
-            "key.categories." + Gathering.MOD_ID);
+            InputConstants.Type.KEYBOARD,
+            InputConstants.KEY_LALT,
+            dev.gathering.client.TableShortcuts.CATEGORY);
 
     private GatheringNeoForgeClient() {
     }
@@ -87,72 +76,6 @@ public final class GatheringNeoForgeClient {
         event.registerEntityRenderer(GatheringContent.CHAIR_SEAT.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
     }
 
-    /**
-     * The hand of cards a seated player holds, onto every skin the game draws players with.
-     * <p>Both skins, because "default" and "slim" are two models and a layer added to one of them
-     * is a hand of cards that half the players at the table do not have.
-     */
-    @SubscribeEvent
-    public static void onAddLayers(
-            net.neoforged.neoforge.client.event.EntityRenderersEvent.AddLayers event) {
-        for (net.minecraft.client.resources.PlayerSkin.Model skin : event.getSkins()) {
-            net.minecraft.client.renderer.entity.player.PlayerRenderer renderer = event.getSkin(skin);
-            if (renderer != null) {
-                renderer.addLayer(new dev.gathering.client.HandOfCardsLayer(renderer));
-            }
-        }
-    }
-
-    @SubscribeEvent
-    /**
-     * Attaches the card's own renderer, so a card in hand shows its printed face.
-     * <p>Through the event rather than {@code Item#initializeClient}, which is deprecated for
-     * removal - and which would have forced a NeoForge-only subclass of an item that otherwise
-     * has no loader-specific behavior at all.
-     */
-    public static void onRegisterClientExtensions(RegisterClientExtensionsEvent event) {
-        event.registerItem(new IClientItemExtensions() {
-            @Override
-            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
-                return CardItemRenderer.instance();
-            }
-        }, GatheringContent.CARD.get());
-        event.registerItem(new IClientItemExtensions() {
-            @Override
-            public BlockEntityWithoutLevelRenderer getCustomRenderer() {
-                return PackItemRenderer.instance();
-            }
-        }, GatheringContent.PACK.get());
-    }
-
-    /** The felt is one texture tinted per table, so the tint needs a handler on each loader. */
-    @SubscribeEvent
-    public static void onRegisterBlockColors(
-            net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Block event) {
-        // Every table, not only the wooden one: the felt is the same dyeable surface on all
-        // of them, and a table left off this list keeps its undyed texture forever with no
-        // error to say why.
-        for (var dyed : GatheringContent.everyDyedBlock()) {
-            event.register((state, level, pos, tint) -> dev.gathering.block.FurnitureDye.tint(state, tint),
-                    dyed.get());
-        }
-        for (var table : GatheringContent.tables()) {
-            event.register(TableColors::tintOf, table.get());
-        }
-        event.register(dev.gathering.block.TrophyBlock::tintOf, GatheringContent.TROPHY_BLOCK.get());
-    }
-
-    @SubscribeEvent
-    public static void onRegisterItemColors(
-            net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.Item event) {
-        for (var item : GatheringContent.tableItems()) {
-            event.register((stack, tintIndex) -> TableColors.itemTintOf(tintIndex), item.get());
-        }
-        event.register(dev.gathering.item.DeckItem::tintOf, GatheringContent.DECK.get());
-        event.register(dev.gathering.item.TrophyItem::tintOf, GatheringContent.TROPHY.get());
-    }
-
-
     /** The mods list's Config button, opening the mod's own settings over the list it came from. */
     public static void registerConfigScreen(net.neoforged.fml.ModContainer container) {
         container.registerExtensionPoint(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
@@ -163,8 +86,9 @@ public final class GatheringNeoForgeClient {
     public static void onClientSetup(FMLClientSetupEvent event) {
         // Not parallel-safe work: these bind shared state, so they go on the main thread.
         event.enqueueWork(() -> {
+            GatheringNeoForgeDrawing.bind();
             CardNameLookup.Binding.bind(ClientCardCache.get());
-            DeckScreenHook.Binding.bind(hand -> Minecraft.getInstance().setScreen(new DeckContentsScreen(hand)));
+            DeckScreenHook.Binding.bind(hand -> Minecraft.getInstance().gui.setScreen(new DeckContentsScreen(hand)));
             dev.gathering.service.DeckMadeHook.Binding.bind((handle, deck) ->
                     dev.gathering.client.ClientNetworking.send(
                             new dev.gathering.network.DeckMadePayload(handle, deck)));
@@ -223,7 +147,7 @@ public final class GatheringNeoForgeClient {
     private static void onRenderGui(RenderGuiEvent.Post event) {
         // With a screen open the screen hook draws it; drawing from both would double the
         // backdrop and dim the card.
-        if (Minecraft.getInstance().screen != null) {
+        if (Minecraft.getInstance().gui.screen() != null) {
             return;
         }
         dev.gathering.client.EventHud.render(event.getGuiGraphics(),

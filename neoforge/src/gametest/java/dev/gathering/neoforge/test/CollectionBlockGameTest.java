@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.CollectionBlock;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.card.CardIdentity;
@@ -10,12 +9,9 @@ import dev.gathering.item.CardItem;
 import dev.gathering.item.GatheringContent;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Cards going into a collection and coming out of it.
@@ -24,8 +20,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * count in a block, a block that survives being saved and read back, and permissions that
  * are asked before anything moves rather than after.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CollectionBlockGameTest {
 
     private static final UUID BOLT = UUID.fromString("11111111-1111-4111-8111-111111111111");
@@ -124,7 +118,7 @@ public final class CollectionBlockGameTest {
         CollectionBlockEntity read = new CollectionBlockEntity(
                 helper.absolutePos(at),
                 GatheringContent.COLLECTION.get().defaultBlockState());
-        read.loadWithComponents(written, registries);
+        Fixtures.load(read, written, registries);
 
         if (!read.cards().equals(collection.cards())) {
             helper.fail("A collection read back is not the one that was written: "
@@ -205,8 +199,7 @@ public final class CollectionBlockGameTest {
                 new net.minecraft.world.phys.BlockHitResult(
                         net.minecraft.world.phys.Vec3.atCenterOf(helper.absolutePos(at)),
                         net.minecraft.core.Direction.UP, helper.absolutePos(at), false));
-        if (result != net.minecraft.world.ItemInteractionResult
-                .PASS_TO_DEFAULT_BLOCK_INTERACTION) {
+        if (result != net.minecraft.world.InteractionResult.TRY_WITH_EMPTY_HAND) {
             helper.fail("Holding something that is not a card stopped a collection opening: "
                     + result);
             return;
@@ -710,7 +703,7 @@ public final class CollectionBlockGameTest {
             return 0;
         }
         CollectionBlockEntity readBack = place(helper, scratch);
-        readBack.loadWithComponents(data.copyTag(), helper.getLevel().registryAccess());
+        Fixtures.load(readBack, data.copyTagWithoutId(), helper.getLevel().registryAccess());
         int total = readBack.cards().total();
         helper.setBlock(scratch, net.minecraft.world.level.block.Blocks.AIR);
         return total;

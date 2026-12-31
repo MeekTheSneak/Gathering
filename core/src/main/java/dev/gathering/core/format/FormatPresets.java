@@ -54,12 +54,15 @@ public final class FormatPresets {
      * pool rather than about a format, so it is asked by {@link PoolCheck} instead.
      * <p>Its sideboard is unbounded for the same reason: in limited, everything you opened
      * and did not play is your sideboard, and how much that is was decided by the packs.
-     * <p>Its legalities key is Vintage's. Limited has no ban list of its own - a card that
-     * came out of a pack is legal in the pack it came out of - so the only thing worth
-     * inheriting is the handful of cards that are not legal anywhere in paper at all.
+     * <p>It has no legalities key, because it has no ban list: a card that came out of a pack is
+     * legal in the pack it came out of. It used to borrow Vintage's, for the handful of cards not
+     * legal anywhere in paper - and Vintage's list is not that. It let a drafter play one Treasure
+     * Cruise of the two they had drafted, and refused five in six of the cards in an Unfinity
+     * booster and every draft-matters card in Conspiracy. A card that was never printed is still
+     * refused, by asking the card.
      */
     public static final FormatPreset LIMITED = new FormatPreset(
-            "limited", "Limited", "vintage", 40, -1, Integer.MAX_VALUE, 20, CommanderRules.NONE,
+            "limited", "Limited", FormatPreset.NO_LEGALITIES, 40, -1, Integer.MAX_VALUE, 20, CommanderRules.NONE,
             Integer.MAX_VALUE);
 
     private static final Map<String, FormatPreset> BY_ID = index(

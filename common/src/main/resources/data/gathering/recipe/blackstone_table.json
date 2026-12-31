@@ -7,12 +7,8 @@
     "P P"
   ],
   "key": {
-    "W": {
-      "tag": "minecraft:wool"
-    },
-    "P": {
-      "item": "minecraft:polished_blackstone"
-    }
+    "W": "#minecraft:wool",
+    "P": "minecraft:polished_blackstone"
   },
   "result": {
     "id": "gathering:blackstone_table",

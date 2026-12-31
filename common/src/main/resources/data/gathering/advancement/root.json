@@ -3,7 +3,7 @@
     "icon": { "id": "gathering:card" },
     "title": { "translate": "advancements.gathering.root.title" },
     "description": { "translate": "advancements.gathering.root.description" },
-    "background": "gathering:textures/block/table_felt.png",
+    "background": "gathering:block/table_felt",
     "frame": "task",
     "show_toast": false,
     "announce_to_chat": false

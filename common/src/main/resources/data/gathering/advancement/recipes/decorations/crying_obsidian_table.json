@@ -26,7 +26,7 @@
     "has_the_recipe": {
       "trigger": "minecraft:recipe_unlocked",
       "conditions": {
-        "recipe": "gathering:crying_obsidian_table"
+        "recipes": "gathering:crying_obsidian_table"
       }
     }
   },

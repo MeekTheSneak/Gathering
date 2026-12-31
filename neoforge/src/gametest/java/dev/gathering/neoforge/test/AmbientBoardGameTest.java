@@ -6,7 +6,6 @@ import dev.gathering.block.TableClusters;
 import dev.gathering.block.TablePart;
 import dev.gathering.block.TableSeats;
 import dev.gathering.block.TableSessions;
-import dev.gathering.Gathering;
 import dev.gathering.core.card.PaperStock;
 import dev.gathering.core.format.FormatPresets;
 import dev.gathering.core.game.GameSession;
@@ -16,11 +15,8 @@ import dev.gathering.core.match.MatchRules;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.server.TableBroadcast;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A table nobody is playing stops talking, and starts again the moment it has something to say.
@@ -32,8 +28,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>Silence is the easy half. The half worth testing is that it is not silent when it matters:
  * a board that changes, and a player who has just walked up to one that has not.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class AmbientBoardGameTest {
 
     /** Long enough that the two-second timer fires several times over. */
@@ -105,6 +99,43 @@ public final class AmbientBoardGameTest {
             helper.fail("a table nobody touched sent " + secondSpell + " board(s) over "
                     + TICKS + " ticks; it should have said nothing after the first push"
                     + " (the first spell cost " + firstSpell + ")");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Somebody whose seat was kept for them is shown the game when they come back to it.
+     * <p>The room's board goes to people without a seat, and a seat's own goes out with the next move. A
+     * player who had one, and whose world had just been started again, was neither: the table stood bare
+     * in front of them, with their game on it, until they sat back down.
+     */
+    @GameTest(template = "empty")
+    public static void aseatkeptforsomebodyshowsthemthegame(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        BlockPos origin = table(helper);
+        aGame(helper, player, origin);
+        tickTheTable(helper, origin, TICKS);
+
+        java.util.concurrent.atomic.AtomicInteger shown = new java.util.concurrent.atomic.AtomicInteger();
+        TableBroadcast.watchForTesting((who, view) -> {
+            if (who.equals(player.getUUID())) {
+                shown.incrementAndGet();
+            }
+        });
+        tickTheTable(helper, origin, TICKS);
+        if (shown.get() != 0) {
+            helper.fail("a player who had not moved was sent their board again, " + shown.get() + " time(s)");
+            return;
+        }
+
+        player.setPos(origin.getX() + 200.5, origin.getY(), origin.getZ() + 0.5);
+        tickTheTable(helper, origin, TICKS);
+        player.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        tickTheTable(helper, origin, TICKS);
+        if (shown.get() != 1) {
+            helper.fail("a player back at the table their seat was kept at was sent their board "
+                    + shown.get() + " time(s), where once is right");
             return;
         }
         helper.succeed();

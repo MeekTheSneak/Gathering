@@ -72,7 +72,7 @@ public final class PoseProbe {
         }
         lastPose = System.currentTimeMillis();
         LOGGER.info("posedebug: {} bodyYaw={} aim yaw={} pitch={} headYaw={} headPitch={} seated={}",
-                player.getGameProfile().getName(), Math.round(player.yBodyRot),
+                player.getGameProfile().name(), Math.round(player.yBodyRot),
                 Math.round(aim.armYaw()), Math.round(aim.armPitch()),
                 Math.round(aim.headYaw()), Math.round(aim.headPitch()),
                 SeatedPlayers.of(player.getUUID()).map(seat -> seat.side() + "@" + seat.table())

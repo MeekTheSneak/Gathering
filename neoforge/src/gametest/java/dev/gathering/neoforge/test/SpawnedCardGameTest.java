@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.card.CardMetadata;
 import dev.gathering.core.card.Rarity;
@@ -16,12 +15,9 @@ import dev.gathering.server.PackWrappers;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A card a command made says so, on the card, for as long as the card exists.
@@ -31,8 +27,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * which command into the card's history - straight onto a card, or onto a pack for every card
  * that comes out of it.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class SpawnedCardGameTest {
 
     private SpawnedCardGameTest() {
@@ -107,7 +101,7 @@ public final class SpawnedCardGameTest {
     }
 
     private static ItemStack findCard(ServerPlayer player, UUID printing) {
-        for (ItemStack stack : player.getInventory().items) {
+        for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
             if (CardItem.cardOf(stack).flatMap(card -> card.scryfallId()).map(printing::equals).orElse(false)) {
                 return stack;
             }

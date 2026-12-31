@@ -3,14 +3,17 @@ package dev.gathering.core.scryfall.bulk;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import dev.gathering.core.scryfall.CardNames;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.zip.DataFormatException;
@@ -26,7 +29,7 @@ import java.util.zip.Inflater;
 final class BulkIndexFiles {
 
     /** Bumped whenever anything written changes shape, so an old index is rebuilt, never misread. */
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     static final int MAGIC = 0x47424958;
     static final int END = 0x454E4421;
@@ -210,31 +213,23 @@ final class BulkIndexFiles {
         return false;
     }
 
-    /** Every name a printing answers to: its own and each face's, as a name lookup keys them. */
-    static Set<String> nameKeys(JsonObject card) {
-        Set<String> keys = new LinkedHashSet<>();
-        addKey(keys, text(card, "name"));
+    /**
+     * Every name a printing answers to, as a name lookup keys them, and how directly it answers.
+     * <p>Its own and each face's. {@link CardNames} says which is which, for this and for the cache.
+     */
+    static Map<String, Integer> nameKeys(JsonObject card) {
+        List<String> faceNames = new ArrayList<>();
         JsonElement faces = card.get("card_faces");
         if (faces != null && faces.isJsonArray()) {
             for (JsonElement face : faces.getAsJsonArray()) {
                 if (face.isJsonObject()) {
-                    addKey(keys, text(face.getAsJsonObject(), "name"));
+                    faceNames.add(text(face.getAsJsonObject(), "name"));
                 }
             }
         }
+        Map<String, Integer> keys = CardNames.of(text(card, "name"), faceNames);
+        keys.keySet().removeIf(key -> key.length() > LONGEST_KEY);
         return keys;
-    }
-
-    private static void addKey(Set<String> keys, String name) {
-        String key = nameKey(name);
-        if (!key.isEmpty() && key.length() <= LONGEST_KEY) {
-            keys.add(key);
-        }
-    }
-
-    /** A name as the index keys it. The same fold the in-memory store uses. */
-    static String nameKey(String name) {
-        return name == null ? "" : name.toLowerCase(Locale.ROOT).strip();
     }
 
     /**

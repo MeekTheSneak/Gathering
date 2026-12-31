@@ -5,9 +5,8 @@ import dev.gathering.core.collection.CollectionRights;
 import dev.gathering.item.GatheringContent;
 import java.util.UUID;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 
 /**
@@ -22,11 +21,11 @@ import net.minecraft.gametest.framework.GameTestHelper;
  * gone would be testing vanilla, and one that found it there would pass with the hook
  * unregistered.
  */
-public class FabricBreakRulesGameTest implements FabricGameTest {
+public class FabricBreakRulesGameTest {
 
     private static final UUID STRANGER = UUID.fromString("00000000-0000-0000-0000-0000000000ff");
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void somebodyElsesCollectionMayNotBeBroken(GameTestHelper helper) {
         BlockPos at = new BlockPos(1, 1, 1);
         CollectionBlockEntity collection = place(helper, at);
@@ -45,7 +44,7 @@ public class FabricBreakRulesGameTest implements FabricGameTest {
         helper.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void yourOwnCollectionMayBeBroken(GameTestHelper helper) {
         BlockPos at = new BlockPos(1, 1, 1);
         CollectionBlockEntity collection = place(helper, at);
@@ -65,7 +64,7 @@ public class FabricBreakRulesGameTest implements FabricGameTest {
         helper.succeed();
     }
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void anOrdinaryBlockIsNoneOfTheModsBusiness(GameTestHelper helper) {
         BlockPos at = new BlockPos(1, 1, 1);
         helper.setBlock(at, net.minecraft.world.level.block.Blocks.STONE);

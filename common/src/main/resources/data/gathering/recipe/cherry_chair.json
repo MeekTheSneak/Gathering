@@ -7,12 +7,8 @@
     "S S"
   ],
   "key": {
-    "S": {
-      "item": "minecraft:stick"
-    },
-    "P": {
-      "item": "minecraft:cherry_planks"
-    }
+    "S": "minecraft:stick",
+    "P": "minecraft:cherry_planks"
   },
   "result": {
     "id": "gathering:cherry_chair",

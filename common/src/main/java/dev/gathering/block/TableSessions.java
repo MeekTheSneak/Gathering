@@ -579,7 +579,7 @@ public final class TableSessions {
                 }
                 staker = occupantOf(level, tableOrigin, anchors.get(index)).orElse(null);
             }
-            return staker == null ? "" : staker.getGameProfile().getName();
+            return staker == null ? "" : staker.getGameProfile().name();
         }
         return "";
     }
@@ -609,7 +609,7 @@ public final class TableSessions {
                 continue;
             }
             PlayerRef sittingThere = occupantOf(level, tableOrigin, anchors.get(index))
-                    .map(player -> new PlayerRef(player.getUUID(), player.getGameProfile().getName()))
+                    .map(player -> new PlayerRef(player.getUUID(), player.getGameProfile().name()))
                     .orElse(null);
             PlayerRef inTheSession = session.state().seatState(seat).occupant();
             if (java.util.Objects.equals(sittingThere, inTheSession)) {

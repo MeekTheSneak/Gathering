@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.client.ClientTableRolls;
 import dev.gathering.core.format.FormatPresets;
 import dev.gathering.core.game.GameSession;
@@ -15,10 +14,7 @@ import dev.gathering.core.game.visibility.Viewer;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A roll is announced across the table once, not every time somebody comes back to it.
@@ -27,8 +23,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * announcement, and coming back found the same roll at the top of the log and announced it again.
  * <p>Plain data on a server: the announcer reads a board and a clock and names no client class.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class RollAnnouncementGameTest {
 
     private static final SeatId ME = SeatId.of(0);

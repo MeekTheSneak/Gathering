@@ -92,7 +92,7 @@ public final class TablePointSender {
         BlockPos table = hoveredTable;
         // No screen means no cursor, which the owner settled: seated with the table closed is a
         // body at rest, still holding its cards.
-        if (table == null || client.screen == null) {
+        if (table == null || client.gui.screen() == null) {
             stop();
             return;
         }

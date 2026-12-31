@@ -83,7 +83,7 @@ public final class TablePointing {
         if (player == null || payload == null || payload.table() == null) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos table = payload.table();
         if (!payload.pointing()) {
             // A stop is not rate-limited and needs no seat: a player who has just stood up is no
@@ -136,7 +136,7 @@ public final class TablePointing {
         if (table == null) {
             return;
         }
-        tellTheRoom(player.serverLevel(), table, new TablePointingPayload(
+        tellTheRoom(player.level(), table, new TablePointingPayload(
                 player.getUUID(), table, 0, 0, false), player);
     }
 

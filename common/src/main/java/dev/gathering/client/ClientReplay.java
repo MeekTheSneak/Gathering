@@ -112,17 +112,17 @@ public final class ClientReplay {
             waiting = 0;
         }
         net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
-        if (client.screen instanceof TableScreen table && table.isReplay()) {
+        if (client.gui.screen() instanceof TableScreen table && table.isReplay()) {
             return;
         }
         // Only from the list this replay was picked in. A frame that arrives after the
         // player has walked away used to open the replay over whatever they were doing -
         // the world, a deck box, another table - because the first frame of a long game can
         // take a moment to fold and nothing canceled the watch.
-        if (client.screen instanceof ReplayListScreen) {
+        if (client.gui.screen() instanceof ReplayListScreen) {
             opening = true;
             try {
-                client.setScreen(TableScreen.watching());
+                client.gui.setScreen(TableScreen.watching());
             } finally {
                 opening = false;
             }

@@ -7,15 +7,9 @@
     "PLP"
   ],
   "key": {
-    "L": {
-      "item": "minecraft:leather"
-    },
-    "C": {
-      "item": "minecraft:chest"
-    },
-    "P": {
-      "item": "minecraft:mangrove_planks"
-    }
+    "L": "minecraft:leather",
+    "C": "minecraft:chest",
+    "P": "minecraft:mangrove_planks"
   },
   "result": {
     "id": "gathering:mangrove_collection",

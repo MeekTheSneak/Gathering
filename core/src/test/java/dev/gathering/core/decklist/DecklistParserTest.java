@@ -299,6 +299,84 @@ class DecklistParserTest {
         }
 
         @Test
+        @DisplayName("one or two cards standing apart from a whole deck are its commanders")
+        void aCardAndNinetyNineIsACommanderDeck() {
+            ParsedDecklist first = DecklistParser.parse("1 Atraxa, Praetors' Voice\n\n60 Forest\n39 Sol Ring\n");
+            assertThat(first.cardCount(DeckSection.COMMANDER)).isEqualTo(1);
+            assertThat(first.cardCount(DeckSection.MAINBOARD)).isEqualTo(99);
+            assertThat(first.entriesIn(DeckSection.SIDEBOARD)).isEmpty();
+
+            // As Magic Online exports one, with the commander where a sideboard goes.
+            ParsedDecklist last = DecklistParser.parse("98 Forest\n\n1 Thrasios, Triton Hero\n1 Tymna the Weaver\n");
+            assertThat(last.cardCount(DeckSection.COMMANDER)).isEqualTo(2);
+            assertThat(last.cardCount(DeckSection.MAINBOARD)).isEqualTo(98);
+
+            // And a sixty-card deck with a short sideboard is still that.
+            ParsedDecklist sixty = DecklistParser.parse("60 Forest\n\n1 Duress\n");
+            assertThat(sixty.cardCount(DeckSection.SIDEBOARD)).isEqualTo(1);
+            assertThat(sixty.entriesIn(DeckSection.COMMANDER)).isEmpty();
+        }
+
+        @Test
+        @DisplayName("SB: before a card puts that card in the sideboard")
+        void sideboardByTheLine() {
+            ParsedDecklist result = DecklistParser.parse("4 Lightning Bolt\nSB: 2 Duress\nSB:  1 Pyroblast (ICE) 213\n");
+            assertThat(result.cardCount(DeckSection.MAINBOARD)).isEqualTo(4);
+            assertThat(result.entriesIn(DeckSection.SIDEBOARD)).extracting(DecklistEntry::name)
+                    .containsExactly("Duress", "Pyroblast");
+            assertThat(result.cardCount(DeckSection.SIDEBOARD)).isEqualTo(3);
+        }
+
+        @Test
+        @DisplayName("a list sorted by type has headings in it, not cards called Instants")
+        void typeHeadingsAreHeadings() {
+            ParsedDecklist result = DecklistParser.parse("""
+                    Commander (1)
+                    1 Krenko, Mob Boss
+
+                    Creatures (2)
+                    2 Goblin Guide
+
+                    Instants (4)
+                    4 Lightning Bolt
+
+                    Lands (20)
+                    20 Mountain
+
+                    Sideboard (1)
+                    1 Pyroblast
+                    """);
+            assertThat(result.problems()).isEmpty();
+            assertThat(result.entries()).hasSize(5);
+            assertThat(result.cardCount(DeckSection.COMMANDER)).isEqualTo(1);
+            assertThat(result.cardCount(DeckSection.MAINBOARD)).isEqualTo(26);
+            assertThat(result.cardCount(DeckSection.SIDEBOARD)).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("Deckstats writes its headings as comments and its commander as a note")
+        void deckstatsHeadingsAndNotes() {
+            ParsedDecklist result = DecklistParser.parse("""
+                    //Main
+                    1 [C21#263] Sol Ring
+                    1 Krenko, Mob Boss # !Commander
+                    1 Goblin Guide # a present from my brother
+                    //Sideboard
+                    1 Pyroblast
+                    // nothing else yet
+                    1 Duress
+                    """);
+            assertThat(result.problems()).isEmpty();
+            assertThat(result.entriesIn(DeckSection.COMMANDER)).extracting(DecklistEntry::name)
+                    .containsExactly("Krenko, Mob Boss");
+            assertThat(result.entriesIn(DeckSection.MAINBOARD)).extracting(DecklistEntry::name)
+                    .containsExactly("Sol Ring", "Goblin Guide");
+            assertThat(result.entriesIn(DeckSection.MAINBOARD).get(0).collectorNumber()).isEqualTo("263");
+            assertThat(result.entriesIn(DeckSection.SIDEBOARD)).extracting(DecklistEntry::name)
+                    .containsExactly("Pyroblast", "Duress");
+        }
+
+        @Test
         @DisplayName("three blocks means stray blank lines, not a sideboard")
         void blankLineConventionDoesNotFireOnThreeBlocks() {
             ParsedDecklist result = DecklistParser.parse("""

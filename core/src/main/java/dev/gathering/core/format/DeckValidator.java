@@ -127,7 +127,9 @@ public final class DeckValidator {
         }
         java.util.OptionalInt printed = card.printedCopyAllowance();
         if (printed.isPresent()) {
-            return printed.getAsInt() == CardMetadata.ANY_NUMBER ? UNLIMITED : printed.getAsInt();
+            // An allowance, never a ceiling: Seven Dwarves does not stop a drafter playing an eighth.
+            return printed.getAsInt() == CardMetadata.ANY_NUMBER ? UNLIMITED
+                    : Math.max(printed.getAsInt(), preset.copyLimit());
         }
         // Restricted carries its own ceiling of one, which is the whole of Vintage's
         // restricted list handled without a line of Vintage-specific code.
@@ -156,6 +158,13 @@ public final class DeckValidator {
         // The sideboard too: a card banned in a format is banned in the whole deck, and
         // sideboarding it in on game two is exactly what a ban is about.
         for (CardMetadata card : deck.registered()) {
+            if (!preset.hasLegalities()) {
+                if (card.digitalOnly() && reportedBans.add(card.name())) {
+                    issues.add(ValidationIssue.error("card_not_legal",
+                            card.name() + " was never printed, so it is not legal in " + preset.displayName() + "."));
+                }
+                continue;
+            }
             Legality legality = card.legalityIn(preset.legalitiesKey());
             if (legality == Legality.UNKNOWN) {
                 if (reportedUnknowns.add(card.name())) {

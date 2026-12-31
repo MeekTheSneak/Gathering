@@ -9,7 +9,7 @@ import java.io.IOException;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.server.ServerStartingEvent;
+import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,29 +33,10 @@ public final class GatheringNeoForge {
         // The Config button beside this mod in the mods list opens its settings, as Create's does: the
         // text size, reduced motion and the rest are wanted before a table has ever been sat at, and
         // the table's menu was the only way in.
-        if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
+        if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             dev.gathering.neoforge.client.GatheringNeoForgeClient.registerConfigScreen(container);
         }
-        // Create's display sources, only where Create is installed. Named through a class loaded
-        // after asking, so a server without Create never touches a class of Create's.
-        if (net.neoforged.fml.ModList.get().isLoaded("create")) {
-            dev.gathering.neoforge.compat.create.CreateCompat.init(modBus);
-            // And its Ponder scenes, on a client. In client setup's queued work rather than here: mod
-            // constructors run in parallel, Ponder's plugin list is not guarded, and Create's own mods
-            // add theirs from their constructors. Ponder reads the list once loading completes.
-            if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
-                modBus.addListener((net.neoforged.fml.event.lifecycle.FMLClientSetupEvent setup) -> setup.enqueueWork(
-                        dev.gathering.neoforge.compat.create.client.GatheringPonderPlugin::register));
-            }
-        }
-
-        // Tables on Sable's moving structures, only where Sable's companion library is installed - Sable brings it.
-        // Named after asking, like Create above, so without it no class naming the library is ever loaded.
-        if (net.neoforged.fml.ModList.get().isLoaded("sablecompanion")) {
-            dev.gathering.neoforge.compat.SableWorldSpace.install();
-            LOGGER.info("Tables follow Sable's moving structures");
-        }
-
+        VersionExtras.install(modBus);
         // Game bus: these are things happening in the game, not mod setup.
         NeoForge.EVENT_BUS.addListener(this::onServerStarting);
         NeoForge.EVENT_BUS.addListener(this::onServerStopped);
@@ -65,7 +46,6 @@ public final class GatheringNeoForge {
         NeoForge.EVENT_BUS.addListener(
                 (net.neoforged.neoforge.event.tick.ServerTickEvent.Post tick) ->
                         dev.gathering.server.ServerTicks.tick(tick.getServer()));
-        NeoForge.EVENT_BUS.addListener(GatheringNeoForge::onVillagerTrades);
         NeoForge.EVENT_BUS.addListener(dev.gathering.neoforge.loot.NestedLootPools::onLoad);
         NeoForge.EVENT_BUS.addListener(GatheringNeoForge::onEntityInteract);
         // A player's wants list, read when they arrive and let go when they leave. Both are
@@ -79,7 +59,13 @@ public final class GatheringNeoForge {
         LOGGER.info("{} loaded. {}", Gathering.MOD_NAME, Gathering.FAN_CONTENT_DISCLAIMER);
     }
 
-    private void onServerStarting(ServerStartingEvent event) {
+    /**
+     * Before the levels are made rather than once they are up. The spawn chunks generate in between,
+     * and a village among them was built from pools the card shop had not been added to yet - which
+     * in a new world is the village most likely to be the first one anybody walks into. Fabric's own
+     * starting event is already this early.
+     */
+    private void onServerStarting(ServerAboutToStartEvent event) {
         // First, before anything is warmed or any work is queued: this stamps the run that
         // everything started here belongs to, and says where the save is that owns whatever
         // gets written down. See dev.gathering.server.ServerRun.
@@ -111,7 +97,6 @@ public final class GatheringNeoForge {
                 });
     }
 
-    /** What a card shop's keeper sells, at each of their levels. */
     private static void onPlayerJoined(
             net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof net.minecraft.server.level.ServerPlayer player) {
@@ -136,16 +121,6 @@ public final class GatheringNeoForge {
         }
     }
 
-    private static void onVillagerTrades(
-            net.neoforged.neoforge.event.village.VillagerTradesEvent event) {
-        if (event.getType() != dev.gathering.village.GatheringVillagers.SHOPKEEPER.get()) {
-            return;
-        }
-        for (int level = 1; level <= dev.gathering.core.sealed.ShopTier.LEVELS; level++) {
-            event.getTrades().get(level).addAll(dev.gathering.village.ShopTrades.at(level));
-        }
-    }
-
     /**
      * Brings a shopkeeper's counter back in step before anybody looks at it.
      * <p>Here rather than on a tick because this is the only moment it matters, and because a
@@ -153,7 +128,7 @@ public final class GatheringNeoForge {
      */
     private static void onEntityInteract(
             net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.EntityInteract event) {
-        if (event.getTarget() instanceof net.minecraft.world.entity.npc.Villager villager) {
+        if (event.getTarget() instanceof net.minecraft.world.entity.npc.villager.Villager villager) {
             dev.gathering.village.Shopkeepers.refresh(villager);
         }
     }

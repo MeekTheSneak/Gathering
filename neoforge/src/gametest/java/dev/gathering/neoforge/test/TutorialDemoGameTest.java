@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.client.ClientNetworking;
 import dev.gathering.client.ClientSettings;
 import dev.gathering.client.ClientTableActions;
@@ -18,11 +17,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The guided first game reaches no server, and can be started over after it runs out.
@@ -36,8 +32,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * are checked with a spy bound in place of the real sender, which is the only way to tell
  * "sent nothing" apart from "sent something nobody was listening for".
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TutorialDemoGameTest {
 
     /** A table somewhere in an ordinary world, to stand in for a real one. */

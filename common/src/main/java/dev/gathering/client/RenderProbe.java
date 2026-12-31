@@ -229,7 +229,7 @@ public final class RenderProbe {
 
     /** What was on the screen as the line was said, so a line can be told apart from the ones round it. */
     private static String onTheScreen() {
-        net.minecraft.client.gui.screens.Screen screen = net.minecraft.client.Minecraft.getInstance().screen;
+        net.minecraft.client.gui.screens.Screen screen = net.minecraft.client.Minecraft.getInstance().gui.screen();
         if (screen instanceof TableScreen table) {
             return table.board() instanceof dev.gathering.core.ui.SurfaceBoard ? "the board on the block" : "the flat board";
         }

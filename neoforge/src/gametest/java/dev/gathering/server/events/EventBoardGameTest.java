@@ -1,6 +1,5 @@
 package dev.gathering.server.events;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TablePart;
 import dev.gathering.core.tournament.Entrant;
@@ -11,17 +10,14 @@ import dev.gathering.core.tournament.Tournament;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.Fixtures;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What a tournament puts on a board beside its tables: the data other mods' boards read. No board
  * here, so no other mod needed - Create's display sources are tested with Create installed.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class EventBoardGameTest {
 
     private EventBoardGameTest() {
@@ -97,7 +93,7 @@ public final class EventBoardGameTest {
             var saved = TableBlock.entityAt(helper.getLevel(), table).orElseThrow()
                     .saveWithFullMetadata(helper.getLevel().registryAccess());
             BlockPos there = place(helper, 7, 2, 7);
-            TableBlock.entityAt(helper.getLevel(), there).orElseThrow().loadWithComponents(saved, helper.getLevel().registryAccess());
+            Fixtures.load(TableBlock.entityAt(helper.getLevel(), there).orElseThrow(), saved, helper.getLevel().registryAccess());
             for (TablePart part : TablePart.values()) {
                 helper.getLevel().setBlock(part.offsetFrom(table), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
             }
@@ -129,8 +125,8 @@ public final class EventBoardGameTest {
             var secondSaved = helper.getLevel().getBlockEntity(second).saveWithFullMetadata(helper.getLevel().registryAccess());
             BlockPos firstThere = place(helper, 1, 2, 10);
             BlockPos secondThere = place(helper, 4, 2, 10);
-            helper.getLevel().getBlockEntity(firstThere).loadWithComponents(firstSaved, helper.getLevel().registryAccess());
-            helper.getLevel().getBlockEntity(secondThere).loadWithComponents(secondSaved, helper.getLevel().registryAccess());
+            Fixtures.load(helper.getLevel().getBlockEntity(firstThere), firstSaved, helper.getLevel().registryAccess());
+            Fixtures.load(helper.getLevel().getBlockEntity(secondThere), secondSaved, helper.getLevel().registryAccess());
             // The second table's corners before its origin, while the first still stands - so the second's
             // blocks find the long table's game kept on the first, not on themselves.
             for (BlockPos origin : List.of(second, first)) {

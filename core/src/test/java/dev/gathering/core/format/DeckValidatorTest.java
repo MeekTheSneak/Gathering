@@ -327,8 +327,35 @@ class DeckValidatorTest {
         assertThat(FormatPresets.LIMITED.hasDeckSizeMaximum()).isFalse();
         assertThat(FormatPresets.LIMITED.hasSideboard()).isTrue();
         assertThat(FormatPresets.LIMITED.isSingleton()).isFalse();
-        assertThat(FormatPresets.all()).allSatisfy(preset ->
+        // And no ban list, for the same reason. Every other format has one to be looked up in.
+        assertThat(FormatPresets.LIMITED.hasLegalities()).isFalse();
+        assertThat(FormatPresets.all()).filteredOn(preset -> preset != FormatPresets.LIMITED).allSatisfy(preset ->
                 assertThat(preset.legalitiesKey()).isNotBlank());
+    }
+
+    @Test
+    @DisplayName("a drafted pool may play everything that came out of the packs, however many")
+    void limitedHasNoListOfItsOwn() {
+        JsonObject restricted = Fixtures.json("sol_ring");
+        JsonObject acorn = Fixtures.json("sol_ring");
+        acorn.addProperty("oracle_id", java.util.UUID.randomUUID().toString());
+        acorn.getAsJsonObject("legalities").addProperty("vintage", "not_legal");
+        JsonObject arena = Fixtures.json("sol_ring");
+        arena.addProperty("oracle_id", java.util.UUID.randomUUID().toString());
+        arena.addProperty("name", "A-Sol Ring");
+        arena.addProperty("digital", true);
+
+        List<CardMetadata> pool = new ArrayList<>(Collections.nCopies(3, ScryfallCardCodec.parse(restricted).orElseThrow()));
+        pool.addAll(Collections.nCopies(5, ScryfallCardCodec.parse(acorn).orElseThrow()));
+        pool.addAll(pad(32));
+        assertThat(codes(DeckValidator.validate(sixtyCardDeck(pool), FormatPresets.LIMITED))).isEmpty();
+        // The same forty are still what Vintage says they are.
+        assertThat(codes(DeckValidator.validate(sixtyCardDeck(pool), FormatPresets.VINTAGE)))
+                .contains("too_many_copies", "card_not_legal");
+
+        pool.set(0, ScryfallCardCodec.parse(arena).orElseThrow());
+        assertThat(codes(DeckValidator.validate(sixtyCardDeck(pool), FormatPresets.LIMITED)))
+                .as("a card no pack ever held").containsExactly("card_not_legal");
     }
 
     // ---------------------------------------------------- the sideboard too

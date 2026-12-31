@@ -1,0 +1,4 @@
+// What turns the source, written for the newest Minecraft, into source for an older one. See versions/README.md.
+plugins {
+    id 'groovy-gradle-plugin'
+}

@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.DeckComponent;
 import dev.gathering.item.DeckItem;
@@ -11,12 +10,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.world.InteractionHand;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What a deck tells the room, and what it keeps to itself.
@@ -25,8 +21,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * nothing at all from a client that reads what it was sent. What crosses now is the box: the
  * name, the note on it, the color, the sleeves, the commanders, and how thick each part is.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DeckPrivacyGameTest {
 
     /** The deck everybody else sees has the counts and none of the cards. */
@@ -145,7 +139,7 @@ public final class DeckPrivacyGameTest {
             helper.fail("a deck in the off hand is not read as being in the off hand");
             return;
         }
-        stack.getItem().inventoryTick(stack, helper.getLevel(), player, 40, true);
+        stack.getItem().inventoryTick(stack, helper.getLevel(), player, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
 
         java.util.UUID handle = DeckItem.handleOf(stack).orElseThrow();
         DeckComponent told = DeckItem.toldTheOwner(player.getUUID(), handle).orElse(null);
@@ -192,7 +186,7 @@ public final class DeckPrivacyGameTest {
             helper.fail("a deck in a pocket is being read as held");
             return;
         }
-        stack.getItem().inventoryTick(stack, helper.getLevel(), player, 9, false);
+        stack.getItem().inventoryTick(stack, helper.getLevel(), player, null);
 
         java.util.UUID handle = DeckItem.handleOf(stack).orElseThrow();
         DeckComponent told = DeckItem.toldTheOwner(player.getUUID(), handle).orElse(null);

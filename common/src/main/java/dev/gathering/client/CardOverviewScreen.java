@@ -12,8 +12,9 @@ import dev.gathering.network.CollectionTakePayload;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -64,13 +65,13 @@ public final class CardOverviewScreen extends ChildScreen {
     /** Opens the overview of one card in a collection, and asks the server about its copies. */
     public static void open(CollectionScreen collection, BlockPos where, CardComponent card, CardSummary about,
             boolean mayTake) {
-        Minecraft.getInstance().setScreen(new CardOverviewScreen(collection, where, card, about, mayTake));
+        Minecraft.getInstance().gui.setScreen(new CardOverviewScreen(collection, where, card, about, mayTake));
         ClientNetworking.send(new CollectionCardAskPayload(where, card));
     }
 
     /** The server's answer about a card, for the overview showing it. */
     public static void accept(CollectionCardPayload payload) {
-        if (Minecraft.getInstance().screen instanceof CardOverviewScreen open
+        if (Minecraft.getInstance().gui.screen() instanceof CardOverviewScreen open
                 && open.where.equals(payload.where()) && open.card.equals(payload.card())) {
             open.copies = payload.copies();
             open.stories = payload.stories();
@@ -107,6 +108,15 @@ public final class CardOverviewScreen extends ChildScreen {
         if (about != null && about.hasAnotherSide()) {
             buttons.add(button("screen.gathering.card_overview.turn_over", () -> flipped = !flipped));
         }
+        // Where somebody is already looking at the one card. The list could be added to from the missing
+        // cards of a set and from nowhere else, so a card nobody was missing from a set could not go on it.
+        saysWanted = CardNameColors.isWanted(card);
+        card.scryfallId().ifPresent(printing -> buttons.add(button(saysWanted
+                ? "screen.gathering.card_overview.not_wanted"
+                : "screen.gathering.card_overview.wanted", () -> {
+                    ClientWants.toggle(printing);
+                    GatheringButtons.clickSound();
+                })));
         Button back = button("gui.back", this::onClose);
         // Left to right from the start of the bar, Back at the far end, each as wide as its word asks
         // and shared out where they do not all fit.
@@ -128,6 +138,22 @@ public final class CardOverviewScreen extends ChildScreen {
         addRenderableWidget(back);
     }
 
+    /** Whether the button about the wants list was written for a card on it. */
+    private boolean saysWanted;
+
+    /**
+     * Written again once the list is different, and not once the button is pressed.
+     * <p>The server keeps the list, so a press is a question, and the answer comes back a moment or a slow
+     * connection later. Rebuilt on the press, the button said the old thing for good.
+     */
+    @Override
+    public void tick() {
+        super.tick();
+        if (saysWanted != CardNameColors.isWanted(card)) {
+            rebuildWidgets();
+        }
+    }
+
     private Button button(String key, Runnable action) {
         Component label = Component.translatable(key);
         int width = Math.max(60, Math.round(this.font.width(label) * GuiText.askedScale()) + 16);
@@ -143,8 +169,8 @@ public final class CardOverviewScreen extends ChildScreen {
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         Rect art = layout.card();
         if (about != null && !art.isEmpty()) {
             CardInspectPanel.renderArt(graphics, about, flipped, art.x(), art.y(), art.width(), art.height());
@@ -153,7 +179,7 @@ public final class CardOverviewScreen extends ChildScreen {
                         0xFFE8C86A);
             }
         } else if (!art.isEmpty()) {
-            graphics.blit(CardFaceRenderer.CARD_BACK, art.x(), art.y(), 0f, 0f, art.width(), art.height(), art.width(),
+            graphics.blit(RenderPipelines.GUI_TEXTURED, CardFaceRenderer.CARD_BACK, art.x(), art.y(), 0f, 0f, art.width(), art.height(), art.width(),
                     art.height());
         }
         Rect words = layout.words();
@@ -166,7 +192,7 @@ public final class CardOverviewScreen extends ChildScreen {
     }
 
     /** How many copies there are, then every history a line at a time, scrolled with the wheel. */
-    private void drawHistory(GuiGraphics graphics) {
+    private void drawHistory(GuiGraphicsExtractor graphics) {
         Rect box = layout.history();
         if (box.isEmpty()) {
             return;

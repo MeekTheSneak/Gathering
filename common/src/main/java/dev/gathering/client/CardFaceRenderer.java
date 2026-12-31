@@ -8,12 +8,16 @@ import dev.gathering.item.CardItem;
 import dev.gathering.network.CardFaceSummary;
 import dev.gathering.network.CardSummary;
 import java.util.Optional;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import java.util.function.Consumer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * Draws a card as the actual card, rather than as a generic icon.
@@ -29,8 +33,8 @@ import org.joml.Matrix4f;
 public final class CardFaceRenderer {
 
     /** Our own card back. Never a Wizards one. */
-    public static final ResourceLocation CARD_BACK =
-            ResourceLocation.fromNamespaceAndPath(Gathering.MOD_ID, "textures/card/back.png");
+    public static final Identifier CARD_BACK =
+            Identifier.fromNamespaceAndPath(Gathering.MOD_ID, "textures/card/back.png");
 
     /** Printed proportions, 2.5 by 3.5 inches, in the 1/16-block units item models use. */
     private static final float WIDTH = 0.64f;
@@ -43,28 +47,58 @@ public final class CardFaceRenderer {
     }
 
     /**
-     * Renders the card held in this stack.
-     * <p>Always draws something card-shaped. A stack with no card on it - the blank from the
+     * What there is to draw of one card: the picture on its front, and the foil over it if it has one.
+     * <p>Everything that decides how the card looks is in here and nothing else is, because the game keeps
+     * the item icons it has drawn and draws one again only when this changes. A picture that has arrived, a
+     * card turned over and a player turning effects down are each a different one of these; without that, a
+     * card whose picture was still being fetched when its slot was first drawn would have been a card back
+     * in that slot for good.
+     *
+     * @param front what is printed on the side toward the viewer
+     * @param sheen how strongly the foil over it catches the light, from nothing to one hundred
+     * @param grain which foil it is; see {@link #grainOf}
+     */
+    public record Look(Identifier front, int sheen, long grain) {
+    }
+
+    /**
+     * How the card held in this stack looks right now.
+     * <p>Always something card-shaped. A stack with no card on it - the blank from the
      * creative tab - shows as a card back, which is what a blank card is; drawing nothing
      * would make the item invisible in the creative menu.
      */
-    public static void render(
-            ItemStack stack, PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
+    public static Look lookOf(ItemStack stack) {
         Optional<CardComponent> card = CardItem.cardOf(stack);
-        ResourceLocation facing = card.map(c -> textureForSide(c, c.flipped())).orElse(CARD_BACK);
+        Identifier front = card.map(c -> textureForSide(c, c.flipped())).orElse(CARD_BACK);
+        // A foil in the hand catches the light the same way one being read does. Only over a
+        // printed face: the reverse of every card is its sleeve, and a sleeve is not foil -
+        // nor is the sleeve a card falls back to while its picture is still being fetched.
+        CardComponent foil = card.filter(CardComponent::foil)
+                .filter(held -> !front.equals(CARD_BACK))
+                .orElse(null);
+        // The player's own strength for it, and nothing at all at zero rather than a sheen nobody can see:
+        // the point of turning an effect down to nothing is that the work stops happening, not that it
+        // happens invisibly. A holographic layer that moves as you walk past is exactly the sort of thing
+        // somebody may want less of without wanting plain cards.
+        int strength = foil == null ? 0 : Math.clamp(ClientSettings.effectIntensity(), 0, 100);
+        return new Look(front, strength, strength == 0 ? 0L : grainOf(foil));
+    }
 
+    /** Draws a card that looks like this, in the one-by-one space an item is drawn in. */
+    public static void submit(Look look, PoseStack poseStack, SubmitNodeCollector nodes, int packedLight) {
+        submit(look, poseStack, nodes, packedLight, 0);
+    }
+
+    /** The same, with a line around it in this color when it glows - a dropped card somebody has marked - or 0. */
+    static void submit(Look look, PoseStack poseStack, SubmitNodeCollector nodes, int packedLight, int outline) {
         poseStack.pushPose();
         // Item models are drawn in a 1x1 space with the origin at a corner; center the card.
         poseStack.translate(0.5f, 0.5f, 0.5f);
 
-        Matrix4f pose = poseStack.last().pose();
-        drawFace(buffers, pose, facing, packedLight, HALF_THICKNESS);
-        // A foil in the hand catches the light the same way one being read does. Only over a
-        // printed face: the reverse of every card is its sleeve, and a sleeve is not foil -
-        // nor is the sleeve a card falls back to while its picture is still being fetched.
-        card.filter(CardComponent::foil)
-                .filter(held -> !facing.equals(CARD_BACK))
-                .ifPresent(held -> drawSheen(buffers, pose, held));
+        submitFace(nodes, poseStack, look.front(), packedLight, HALF_THICKNESS);
+        if (look.sheen() > 0) {
+            submitSheen(nodes, poseStack, look);
+        }
         // The reverse is always the sleeve, never the printed face behind it. Think of every
         // card as sleeved: the back of a sleeve is opaque.
         //
@@ -73,7 +107,14 @@ public final class CardFaceRenderer {
         // such lengths to withhold. Making the two sides complementary would put the card's
         // face on the back of a face-down card, which is a hole in the one security property
         // this mod has.
-        drawFace(buffers, pose, CARD_BACK, packedLight, -HALF_THICKNESS);
+        submitFace(nodes, poseStack, CARD_BACK, packedLight, -HALF_THICKNESS);
+        if (outline != 0) {
+            // One shape seen from either side, so the back's does for both.
+            RenderTypes.entityCutoutCull(CARD_BACK).outline().ifPresent(around -> {
+                submitFace(nodes, poseStack, around, packedLight, HALF_THICKNESS, outline);
+                submitFace(nodes, poseStack, around, packedLight, -HALF_THICKNESS, outline);
+            });
+        }
 
         poseStack.popPose();
     }
@@ -93,10 +134,21 @@ public final class CardFaceRenderer {
      * both faces is also the safe way round: there is no angle anybody can get to where a card in
      * somebody's hand shows anything but its back.
      */
-    public static void renderBack(PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
-        Matrix4f pose = poseStack.last().pose();
-        drawFace(buffers, pose, CARD_BACK, packedLight, HALF_THICKNESS);
-        drawFace(buffers, pose, CARD_BACK, packedLight, -HALF_THICKNESS);
+    public static void submitBack(PoseStack poseStack, SubmitNodeCollector nodes, int packedLight) {
+        submitFace(nodes, poseStack, CARD_BACK, packedLight, HALF_THICKNESS);
+        submitFace(nodes, poseStack, CARD_BACK, packedLight, -HALF_THICKNESS);
+    }
+
+    /**
+     * Where a card reaches in the space it is drawn in: its four corners.
+     * <p>What the game measures an item by, to know how much of a slot it fills.
+     */
+    public static void extents(Consumer<Vector3fc> corners) {
+        for (float across : new float[] {-WIDTH / 2f, WIDTH / 2f}) {
+            for (float up : new float[] {-HEIGHT / 2f, HEIGHT / 2f}) {
+                corners.accept(new Vector3f(0.5f + across, 0.5f + up, 0.5f));
+            }
+        }
     }
 
     /**
@@ -113,7 +165,7 @@ public final class CardFaceRenderer {
      *
      * @param reverseSide false for the printed front, true for whatever is on the other side
      */
-    static ResourceLocation textureForSide(CardComponent card, boolean reverseSide) {
+    static Identifier textureForSide(CardComponent card, boolean reverseSide) {
         Optional<CardSummary> summary = ClientCardCache.get().summary(card);
         if (summary.isEmpty()) {
             return CARD_BACK;
@@ -145,24 +197,18 @@ public final class CardFaceRenderer {
      * is - vanilla's name for the state rather than a debugging tool. Drawn just in front of
      * the face so it lies on the picture rather than fighting it.
      */
-    private static void drawSheen(MultiBufferSource buffers, Matrix4f pose, CardComponent card) {
-        // Nothing at all at zero, rather than a sheen nobody can see: the point of turning an
-        // effect down to nothing is that the work stops happening, not that it happens
-        // invisibly. Everything between is the player's own strength for it - a holographic
-        // layer that moves as you walk past is exactly the sort of thing somebody may want
-        // less of without wanting plain cards.
-        int strength = ClientSettings.effectIntensity();
-        if (strength <= 0) {
-            return;
-        }
-        FoilSheen.paintFlat(
-                buffers.getBuffer(RenderType.debugQuads()), pose,
-                WIDTH / 2f, HEIGHT / 2f, HALF_THICKNESS * SHEEN_LIFT,
-                // The z parts of the card's own axes once posed: zero when an axis lies
-                // across the view, one when it points at the eye. Turning the card, or
-                // walking round it, moves both - which is the whole of what a foil answers to.
-                pose.m20(), pose.m21(),
-                grainOf(card), SHEEN_COLUMNS, SHEEN_ROWS, Math.min(strength, 100) / 100f);
+    private static void submitSheen(SubmitNodeCollector nodes, PoseStack poseStack, Look look) {
+        nodes.submitCustomGeometry(poseStack, RenderTypes.debugQuads(), (posed, consumer) -> {
+            Matrix4f pose = posed.pose();
+            FoilSheen.paintFlat(
+                    consumer, pose,
+                    WIDTH / 2f, HEIGHT / 2f, HALF_THICKNESS * SHEEN_LIFT,
+                    // The z parts of the card's own axes once posed: zero when an axis lies
+                    // across the view, one when it points at the eye. Turning the card, or
+                    // walking round it, moves both - which is the whole of what a foil answers to.
+                    pose.m20(), pose.m21(),
+                    look.grain(), SHEEN_COLUMNS, SHEEN_ROWS, look.sheen() / 100f);
+        });
     }
 
     /**
@@ -193,10 +239,17 @@ public final class CardFaceRenderer {
      * <p>Two of them back to back with a hair of separation, rather than one double-sided
      * quad, so the card has a front and a back and neither z-fights with the other.
      */
-    private static void drawFace(
-            MultiBufferSource buffers, Matrix4f pose, ResourceLocation texture, int packedLight, float z) {
-        VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutout(texture));
+    private static void submitFace(
+            SubmitNodeCollector nodes, PoseStack poseStack, Identifier texture, int packedLight, float z) {
+        submitFace(nodes, poseStack, RenderTypes.entityCutoutCull(texture), packedLight, z, 0xFFFFFFFF);
+    }
 
+    private static void submitFace(
+            SubmitNodeCollector nodes, PoseStack poseStack, RenderType drawnAs, int packedLight, float z, int color) {
+        nodes.submitCustomGeometry(poseStack, drawnAs, (posed, consumer) -> face(consumer, posed, packedLight, z, color));
+    }
+
+    private static void face(VertexConsumer consumer, PoseStack.Pose pose, int packedLight, float z, int color) {
         float left = -WIDTH / 2f;
         float right = WIDTH / 2f;
         float bottom = -HEIGHT / 2f;
@@ -204,25 +257,25 @@ public final class CardFaceRenderer {
         float normal = z >= 0 ? 1f : -1f;
 
         if (z >= 0) {
-            vertex(consumer, pose, left, bottom, z, 0f, 1f, packedLight, normal);
-            vertex(consumer, pose, right, bottom, z, 1f, 1f, packedLight, normal);
-            vertex(consumer, pose, right, top, z, 1f, 0f, packedLight, normal);
-            vertex(consumer, pose, left, top, z, 0f, 0f, packedLight, normal);
+            vertex(consumer, pose, left, bottom, z, 0f, 1f, packedLight, normal, color);
+            vertex(consumer, pose, right, bottom, z, 1f, 1f, packedLight, normal, color);
+            vertex(consumer, pose, right, top, z, 1f, 0f, packedLight, normal, color);
+            vertex(consumer, pose, left, top, z, 0f, 0f, packedLight, normal, color);
         } else {
             // Wound the other way so the back face is not culled, and mirrored so the back
             // reads the right way round rather than as a mirror image.
-            vertex(consumer, pose, right, bottom, z, 0f, 1f, packedLight, normal);
-            vertex(consumer, pose, left, bottom, z, 1f, 1f, packedLight, normal);
-            vertex(consumer, pose, left, top, z, 1f, 0f, packedLight, normal);
-            vertex(consumer, pose, right, top, z, 0f, 0f, packedLight, normal);
+            vertex(consumer, pose, right, bottom, z, 0f, 1f, packedLight, normal, color);
+            vertex(consumer, pose, left, bottom, z, 1f, 1f, packedLight, normal, color);
+            vertex(consumer, pose, left, top, z, 1f, 0f, packedLight, normal, color);
+            vertex(consumer, pose, right, top, z, 0f, 0f, packedLight, normal, color);
         }
     }
 
     private static void vertex(
-            VertexConsumer consumer, Matrix4f pose,
-            float x, float y, float z, float u, float v, int packedLight, float normal) {
+            VertexConsumer consumer, PoseStack.Pose pose,
+            float x, float y, float z, float u, float v, int packedLight, float normal, int color) {
         consumer.addVertex(pose, x, y, z)
-                .setColor(0xFFFFFFFF)
+                .setColor(color)
                 .setUv(u, v)
                 .setOverlay(FULL_BRIGHT_UNUSED)
                 .setLight(packedLight)

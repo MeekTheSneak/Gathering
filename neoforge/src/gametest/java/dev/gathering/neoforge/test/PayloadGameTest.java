@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.decklist.DeckSection;
 import dev.gathering.core.decklist.DecklistEntry;
@@ -21,13 +20,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.RegistryAccess;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Every payload, written and read back against the server's real registries.
@@ -36,8 +31,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * asserted empty afterwards, which is what catches a codec that writes more than it reads
  * - the failure mode that corrupts every packet after it rather than just its own.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PayloadGameTest {
 
     private static final UUID SOL_RING = UUID.fromString("5805f64c-dd88-4e94-8f0a-a01dae67e3ba");
@@ -790,14 +783,14 @@ public final class PayloadGameTest {
                 dev.gathering.network.DeckMadePayload.STREAM_CODEC);
 
         if (!back.handle().equals(handle)) {
-            throw new GameTestAssertException("the deck's handle did not survive the wire: " + back.handle());
+            throw Fixtures.failed("the deck's handle did not survive the wire: " + back.handle());
         }
         if (back.deck().isRedacted()) {
-            throw new GameTestAssertException(
+            throw Fixtures.failed(
                     "the one message that carries a deck's cards arrived with them hidden");
         }
         if (!back.deck().entries().equals(deck.entries())) {
-            throw new GameTestAssertException(
+            throw Fixtures.failed(
                     "the cards did not survive the wire: " + back.deck().entries());
         }
         helper.succeed();
@@ -812,7 +805,7 @@ public final class PayloadGameTest {
         T restored = codec.decode(buffer);
 
         if (buffer.readableBytes() != 0) {
-            throw new GameTestAssertException(
+            throw Fixtures.failed(
                     payload.getClass().getSimpleName() + " left " + buffer.readableBytes()
                             + " bytes unread, which would corrupt every packet after it");
         }

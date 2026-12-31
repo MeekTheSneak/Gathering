@@ -8,12 +8,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The order the creative menu offers things in.
@@ -27,8 +24,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * three things about it that a hand-written list kept getting wrong: nothing is missing,
  * nothing is twice, and every family is whole with its plain member in its own wood's place.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CreativeOrderGameTest {
 
     /**
@@ -53,7 +48,7 @@ public final class CreativeOrderGameTest {
         }
 
         List<String> missing = new ArrayList<>();
-        for (ResourceLocation id : BuiltInRegistries.ITEM.keySet()) {
+        for (Identifier id : BuiltInRegistries.ITEM.keySet()) {
             if (id.getNamespace().equals(Gathering.MOD_ID) && !seen.contains(id.getPath())) {
                 missing.add(id.getPath());
             }

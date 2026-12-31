@@ -1,5 +1,6 @@
 package dev.gathering.server;
 
+import net.minecraft.server.permissions.Permissions;
 import dev.gathering.network.Sending;
 import dev.gathering.core.decklist.DeckSection;
 import dev.gathering.core.decklist.ParseProblem;
@@ -93,8 +94,8 @@ public final class DecklistImport {
      * server and its guests are guests. The one this asks about is the host.
      */
     private static boolean runsThisServer(ServerPlayer player) {
-        return player.hasPermissions(OPERATOR_LEVEL)
-                || player.server.isSingleplayerOwner(player.getGameProfile());
+        return player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER)
+                || player.level().getServer().isSingleplayerOwner(player.nameAndId());
     }
 
     /**
@@ -210,7 +211,7 @@ public final class DecklistImport {
                     }
                     if (failure != null) {
                         LOGGER.warn("Decklist import failed for {}",
-                                player.getGameProfile().getName(), failure);
+                                player.getGameProfile().name(), failure);
                         send(player, new ImportResultPayload("", 0,
                                 List.of("The import could not reach Scryfall: "
                                         + rootMessage(failure)), forRequest));
@@ -297,7 +298,8 @@ public final class DecklistImport {
         return new DeckComponent(
                 chosen,
                 dev.gathering.core.game.PlayerText.lines(description, ImportDecklistPayload.MAX_DESCRIPTION_LENGTH),
-                java.util.Optional.of(owner),
+                // Nobody's, for a deck the server is lending rather than one somebody imported.
+                java.util.Optional.ofNullable(owner),
                 flatten(deck, DeckSection.MAINBOARD),
                 flatten(deck, DeckSection.COMMANDER),
                 flatten(deck, DeckSection.SIDEBOARD));

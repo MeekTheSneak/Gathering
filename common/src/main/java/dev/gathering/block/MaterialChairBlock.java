@@ -1,10 +1,7 @@
 package dev.gathering.block;
 
-import com.mojang.serialization.MapCodec;
-import dev.gathering.item.GatheringContent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
@@ -12,7 +9,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.HorizontalDirectionalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
 import net.minecraft.world.phys.BlockHitResult;
@@ -22,19 +18,24 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** Material-specific furniture sharing the original chair's seat and table behavior. */
 public final class MaterialChairBlock extends ChairBlock {
-    public static final MapCodec<MaterialChairBlock> CODEC = simpleCodec(MaterialChairBlock::new);
 
-    public MaterialChairBlock(Properties properties) {
+    /** What a chair is cut from, told to it as it is made: see {@link TableBlock.Stand}. */
+    public enum Cut { COBBLESTONE, BLACKSTONE, CRYING_OBSIDIAN }
+
+    private final Cut cut;
+
+    public MaterialChairBlock(Properties properties, Cut cut) {
         super(properties);
+        this.cut = cut;
     }
 
     @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() { return CODEC; }
-
-    @Override
     protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
-        VoxelShape[] shapes = state.is(GatheringContent.COBBLESTONE_CHAIR.get()) ? COBBLESTONE
-                : state.is(GatheringContent.BLACKSTONE_CHAIR.get()) ? BLACKSTONE : CRYING_OBSIDIAN;
+        VoxelShape[] shapes = switch (cut) {
+            case COBBLESTONE -> COBBLESTONE;
+            case BLACKSTONE -> BLACKSTONE;
+            case CRYING_OBSIDIAN -> CRYING_OBSIDIAN;
+        };
         return shapes[switch (state.getValue(FACING)) {
             case EAST -> 1;
             case SOUTH -> 2;

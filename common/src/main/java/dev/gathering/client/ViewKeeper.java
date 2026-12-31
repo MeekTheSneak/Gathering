@@ -60,10 +60,10 @@ public final class ViewKeeper {
             // is put back into the world by the game, facing wherever it decided.
             kept.forget();
             hold.release();
-            was = client.screen == null ? Held.NOTHING : Held.SOMETHING_ELSE;
+            was = client.gui.screen() == null ? Held.NOTHING : Held.SOMETHING_ELSE;
             return;
         }
-        Screen screen = client.screen;
+        Screen screen = client.gui.screen();
         Held now = screen == null ? Held.NOTHING : isOurs(screen) ? Held.OURS : Held.SOMETHING_ELSE;
         if (now == Held.OURS && was == Held.NOTHING) {
             kept.opened(facing(player), player.getX(), player.getY(), player.getZ());
@@ -95,7 +95,7 @@ public final class ViewKeeper {
         Player player = client.player;
         boolean holding = player != null
                 && player.isAlive()
-                && client.screen == null
+                && client.gui.screen() == null
                 // The table's own camera is somewhere else entirely and decides its own angles.
                 && !TableCameraView.isLooking()
                 && CardZoomOverlay.isActive()

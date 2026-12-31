@@ -7,12 +7,15 @@ import dev.gathering.core.ui.PackWrapper;
 import dev.gathering.item.PackComponent;
 import dev.gathering.item.PackItem;
 import java.util.Optional;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import java.util.function.Consumer;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
-import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * Draws a sealed pack as its own set's pack.
@@ -28,8 +31,8 @@ import org.joml.Matrix4f;
 public final class PackFaceRenderer {
 
     /** The wrapper. Ours, and the only picture here that is in the jar. */
-    public static final ResourceLocation WRAPPER =
-            ResourceLocation.fromNamespaceAndPath(Gathering.MOD_ID, "textures/item/pack.png");
+    public static final Identifier WRAPPER =
+            Identifier.fromNamespaceAndPath(Gathering.MOD_ID, "textures/item/pack.png");
 
     /** The wrapper texture is square with its own margins, so the quad is the whole item. */
     private static final float SIDE = 1.0f;
@@ -62,30 +65,69 @@ public final class PackFaceRenderer {
     private PackFaceRenderer() {
     }
 
-    public static void render(
-            ItemStack stack, PoseStack poseStack, MultiBufferSource buffers, int packedLight) {
-        PackComponent pack = PackItem.packOf(stack).orElse(null);
+    /**
+     * What there is to draw of one pack: the symbol printed on the wrapper, once it has arrived, and in
+     * what color.
+     * <p>Everything that decides how a pack looks and nothing else, for the reason a card has one of these:
+     * see {@link CardFaceRenderer.Look}.
+     */
+    public record Look(Optional<Identifier> symbol, int color) {
+    }
 
+    /** How the pack in this stack looks right now. */
+    public static Look lookOf(ItemStack stack) {
+        PackComponent pack = PackItem.packOf(stack).orElse(null);
+        Optional<Identifier> symbol = symbolFor(pack);
+        return new Look(symbol, symbol.isPresent() ? PackWrapper.symbolColor(pack.kind()) : 0);
+    }
+
+    /**
+     * Draws a pack that looks like this, in the one-by-one space an item is drawn in.
+     *
+     * @param outline the color of the line around it when it glows - a dropped pack somebody has marked - or 0
+     */
+    public static void submit(
+            Look look, PoseStack poseStack, SubmitNodeCollector nodes, int packedLight, int outline) {
         poseStack.pushPose();
         // Item models are drawn in a 1x1 space with the origin at a corner; center the pack.
         poseStack.translate(0.5f, 0.5f, 0.5f);
-        Matrix4f pose = poseStack.last().pose();
 
-        quad(buffers, pose, WRAPPER, packedLight, HALF_THICKNESS, SIDE, 0f, 0xFFFFFFFF);
-        // Both sides are the wrapper. A booster has no back worth telling from its front, and
-        // an unopened one has nothing behind it to hide.
-        quad(buffers, pose, WRAPPER, packedLight, -HALF_THICKNESS, SIDE, 0f, 0xFFFFFFFF);
-        edges(buffers, pose, packedLight);
-
-        symbolFor(pack).ifPresent(symbol -> {
-            int color = PackWrapper.symbolColor(pack.kind());
-            quad(buffers, pose, symbol, packedLight, HALF_THICKNESS * 1.02f,
-                    SYMBOL_SIDE, -SYMBOL_DROP, color);
-            quad(buffers, pose, symbol, packedLight, -HALF_THICKNESS * 1.02f,
-                    SYMBOL_SIDE, -SYMBOL_DROP, color);
-        });
+        submitBag(poseStack, nodes, RenderTypes.entityCutoutCull(WRAPPER), packedLight, 0xFFFFFFFF);
+        if (outline != 0) {
+            RenderTypes.entityCutoutCull(WRAPPER).outline().ifPresent(
+                    around -> submitBag(poseStack, nodes, around, packedLight, outline));
+        }
+        look.symbol().ifPresent(symbol ->
+                nodes.submitCustomGeometry(poseStack, RenderTypes.entityCutoutCull(symbol), (pose, consumer) -> {
+                    quad(consumer, pose, packedLight, HALF_THICKNESS * 1.02f,
+                            SYMBOL_SIDE, -SYMBOL_DROP, look.color());
+                    quad(consumer, pose, packedLight, -HALF_THICKNESS * 1.02f,
+                            SYMBOL_SIDE, -SYMBOL_DROP, look.color());
+                }));
 
         poseStack.popPose();
+    }
+
+    private static void submitBag(
+            PoseStack poseStack, SubmitNodeCollector nodes, RenderType drawnAs, int packedLight, int color) {
+        nodes.submitCustomGeometry(poseStack, drawnAs, (pose, consumer) -> {
+            quad(consumer, pose, packedLight, HALF_THICKNESS, SIDE, 0f, color);
+            // Both sides are the wrapper. A booster has no back worth telling from its front, and
+            // an unopened one has nothing behind it to hide.
+            quad(consumer, pose, packedLight, -HALF_THICKNESS, SIDE, 0f, color);
+            edges(consumer, pose, packedLight, color);
+        });
+    }
+
+    /** Where a pack reaches in the space it is drawn in: the corners of the bag. */
+    public static void extents(Consumer<Vector3fc> corners) {
+        for (float across : new float[] {-HALF_WIDTH, HALF_WIDTH}) {
+            for (float up : new float[] {-HALF_HEIGHT, HALF_HEIGHT}) {
+                for (float out : new float[] {-HALF_THICKNESS, HALF_THICKNESS}) {
+                    corners.accept(new Vector3f(0.5f + across, 0.5f + up, 0.5f + out));
+                }
+            }
+        }
     }
 
     /**
@@ -93,30 +135,29 @@ public final class PackFaceRenderer {
      * <p>Wound so that each face is front-facing from outside: the render type culls back faces, and a side
      * wound the wrong way round is a hole you can see the inside of the pack through.
      */
-    private static void edges(MultiBufferSource buffers, Matrix4f pose, int packedLight) {
+    private static void edges(VertexConsumer consumer, PoseStack.Pose pose, int packedLight, int color) {
         float w = HALF_WIDTH;
         float h = HALF_HEIGHT;
         float d = HALF_THICKNESS;
-        VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutout(WRAPPER));
 
         // Left, then right: a column of the wrapper a pixel wide, running the height of the bag.
-        side(consumer, pose, packedLight, -1f, 0f,
+        side(consumer, pose, packedLight, color, -1f, 0f,
                 -w, -h, -d, PRINTED_U0, 1f,
                 -w, -h, d, PRINTED_U0 + PIXEL, 1f,
                 -w, h, d, PRINTED_U0 + PIXEL, 0f,
                 -w, h, -d, PRINTED_U0, 0f);
-        side(consumer, pose, packedLight, 1f, 0f,
+        side(consumer, pose, packedLight, color, 1f, 0f,
                 w, -h, d, PRINTED_U1 - PIXEL, 1f,
                 w, -h, -d, PRINTED_U1, 1f,
                 w, h, -d, PRINTED_U1, 0f,
                 w, h, d, PRINTED_U1 - PIXEL, 0f);
         // Then the crimped top and the bottom fold, a row of it a pixel deep.
-        side(consumer, pose, packedLight, 0f, 1f,
+        side(consumer, pose, packedLight, color, 0f, 1f,
                 -w, h, d, PRINTED_U0, 0f,
                 w, h, d, PRINTED_U1, 0f,
                 w, h, -d, PRINTED_U1, PIXEL,
                 -w, h, -d, PRINTED_U0, PIXEL);
-        side(consumer, pose, packedLight, 0f, -1f,
+        side(consumer, pose, packedLight, color, 0f, -1f,
                 -w, -h, -d, PRINTED_U0, 1f - PIXEL,
                 w, -h, -d, PRINTED_U1, 1f - PIXEL,
                 w, -h, d, PRINTED_U1, 1f,
@@ -126,22 +167,22 @@ public final class PackFaceRenderer {
     /** One side of the bag: four corners in order, each with the piece of wrapper printed on it. */
     @SuppressWarnings("checkstyle:ParameterNumber")
     private static void side(
-            VertexConsumer consumer, Matrix4f pose, int packedLight, float normalX, float normalY,
+            VertexConsumer consumer, PoseStack.Pose pose, int packedLight, int color, float normalX, float normalY,
             float x0, float y0, float z0, float u0, float v0,
             float x1, float y1, float z1, float u1, float v1,
             float x2, float y2, float z2, float u2, float v2,
             float x3, float y3, float z3, float u3, float v3) {
-        corner(consumer, pose, packedLight, normalX, normalY, x0, y0, z0, u0, v0);
-        corner(consumer, pose, packedLight, normalX, normalY, x1, y1, z1, u1, v1);
-        corner(consumer, pose, packedLight, normalX, normalY, x2, y2, z2, u2, v2);
-        corner(consumer, pose, packedLight, normalX, normalY, x3, y3, z3, u3, v3);
+        corner(consumer, pose, packedLight, color, normalX, normalY, x0, y0, z0, u0, v0);
+        corner(consumer, pose, packedLight, color, normalX, normalY, x1, y1, z1, u1, v1);
+        corner(consumer, pose, packedLight, color, normalX, normalY, x2, y2, z2, u2, v2);
+        corner(consumer, pose, packedLight, color, normalX, normalY, x3, y3, z3, u3, v3);
     }
 
     private static void corner(
-            VertexConsumer consumer, Matrix4f pose, int packedLight, float normalX, float normalY,
+            VertexConsumer consumer, PoseStack.Pose pose, int packedLight, int color, float normalX, float normalY,
             float x, float y, float z, float u, float v) {
         consumer.addVertex(pose, x, y, z)
-                .setColor(0xFFFFFFFF)
+                .setColor(color)
                 .setUv(u, v)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(packedLight)
@@ -153,7 +194,7 @@ public final class PackFaceRenderer {
      * <p>Asked for every frame on purpose: the answer is a map lookup once it is ready, and
      * asking is what starts the fetch the first time. Nothing here blocks.
      */
-    private static Optional<ResourceLocation> symbolFor(PackComponent pack) {
+    private static Optional<Identifier> symbolFor(PackComponent pack) {
         // The archive is not a set, so there is no symbol to fetch and asking would spend a
         // request on a URL that cannot exist. A plain wrapper is the right answer for it.
         if (pack == null || !pack.isReal() || pack.isArchive()) {
@@ -169,10 +210,8 @@ public final class PackFaceRenderer {
      * quad, so the pack has two sides and neither z-fights with the other.
      */
     private static void quad(
-            MultiBufferSource buffers, Matrix4f pose, ResourceLocation texture, int packedLight,
+            VertexConsumer consumer, PoseStack.Pose pose, int packedLight,
             float z, float side, float dropY, int color) {
-        VertexConsumer consumer = buffers.getBuffer(RenderType.entityCutout(texture));
-
         float half = side / 2f;
         float left = -half;
         float right = half;
@@ -196,7 +235,7 @@ public final class PackFaceRenderer {
     }
 
     private static void vertex(
-            VertexConsumer consumer, Matrix4f pose, float x, float y, float z, float u, float v,
+            VertexConsumer consumer, PoseStack.Pose pose, float x, float y, float z, float u, float v,
             int packedLight, float normal, int color) {
         consumer.addVertex(pose, x, y, z)
                 .setColor(color)

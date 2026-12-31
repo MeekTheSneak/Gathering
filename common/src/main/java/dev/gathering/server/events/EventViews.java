@@ -142,7 +142,7 @@ public final class EventViews {
                 break;
             }
             Tournament tournament = state.tournament;
-            summaries.add(new EventListPayload.Summary(tournament.id(), tournament.name(), hostName(player.getServer(), state),
+            summaries.add(new EventListPayload.Summary(tournament.id(), tournament.name(), hostName(player.level().getServer(), state),
                     tournament.phase().key(), tournament.settings().kind().key(), formatName(tournament.settings()),
                     tournament.entrants().size(), tournament.isRegistered(player.getUUID()),
                     tournament.host().equals(player.getUUID())));
@@ -152,7 +152,7 @@ public final class EventViews {
 
     /** Sends a player the event as they see it. */
     public static void show(ServerPlayer player, EventState state, boolean open) {
-        Sending.to(player, viewFor(player.getServer(), player.getUUID(), state, open));
+        Sending.to(player, viewFor(player.level().getServer(), player.getUUID(), state, open));
     }
 
     /** Everybody an event concerns is sent it, updating a screen they have open. */
@@ -264,7 +264,7 @@ public final class EventViews {
     private static String hostName(MinecraftServer server, EventState state) {
         ServerPlayer host = server == null ? null : server.getPlayerList().getPlayer(state.tournament.host());
         if (host != null) {
-            return host.getGameProfile().getName();
+            return host.getGameProfile().name();
         }
         return EventRecords.recordOf(state.tournament.host()).map(EventRecords.Record::name)
                 .filter(name -> !name.isBlank()).orElse(Events.nameOf(state, state.tournament.host()));

@@ -1,26 +1,20 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.server.ServerTicks;
 import java.util.concurrent.atomic.AtomicInteger;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The tick hook the throttles wait on.
  * <p>This exists because the thing it replaced looked correct and was not.
  * {@code server.execute} was used as "run this next tick", on the strength of the name; in
- * 1.21.1 {@code BlockableEventLoop.scheduleExecutables()} is {@code !isSameThread()}, so a
+ * fact {@code BlockableEventLoop.scheduleExecutables()} is {@code !isSameThread()}, so a
  * call made on the server thread runs the task <em>inline</em> and the tick cannot advance
  * inside it. Two throttled requests in one tick therefore recursed until the stack ran out.
  * <p>So the two properties that fix depends on are asserted here rather than left to read
  * correctly: work never runs in the call that queues it, and work that queues itself again
  * lands on a later tick instead of on this one.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ServerTicksGameTest {
 
     /** Queuing must never run the work, even when the tick it named has already been and gone. */

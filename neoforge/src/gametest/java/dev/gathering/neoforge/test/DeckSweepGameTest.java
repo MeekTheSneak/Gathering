@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.ui.InventorySlots;
 import dev.gathering.item.CardComponent;
@@ -11,11 +10,8 @@ import dev.gathering.network.DeckSweepPayload;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A deck swept over a row of cards takes them all in.
@@ -23,8 +19,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * is the server's, which is what this checks: the cards named end up in the deck, the slots they came
  * from are empty, and nothing that was not named is touched.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DeckSweepGameTest {
 
     private DeckSweepGameTest() {
@@ -205,7 +199,7 @@ public final class DeckSweepGameTest {
                 new net.minecraft.network.protocol.game.ServerboundSetCreativeModeSlotPacket(38, copy));
 
         int decks = 0;
-        for (var stack : player.getInventory().items) {
+        for (var stack : player.getInventory().getNonEquipmentItems()) {
             if (stack.getItem() instanceof DeckItem) {
                 decks++;
             }
@@ -255,7 +249,7 @@ public final class DeckSweepGameTest {
 
         DeckComponent put = DeckItem.deckOf(player.getInventory().getItem(0)).orElse(null);
         long loose = 0;
-        for (var stack : player.getInventory().items) {
+        for (var stack : player.getInventory().getNonEquipmentItems()) {
             if (stack.getItem() instanceof CardItem) {
                 loose += stack.getCount();
             }

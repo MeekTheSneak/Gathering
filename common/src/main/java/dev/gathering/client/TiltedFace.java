@@ -1,17 +1,9 @@
 package dev.gathering.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.gathering.core.ui.CardMesh;
 import dev.gathering.core.ui.Rect;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.renderer.GameRenderer;
-import net.minecraft.resources.ResourceLocation;
-import org.joml.Matrix4f;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 
 /**
  * A printed face, drawn as a card somebody is holding.
@@ -31,9 +23,8 @@ import org.joml.Matrix4f;
  * because nothing is ever drawn off the card in the first place. The earlier version raked
  * bands across a bigger area and trimmed them with a scissor, which worked only for as long as
  * nobody asked it a question the scissor could not answer.
- * <p>Drawn through the ordinary interface pipeline, the same immediate-mode call vanilla's own
- * {@code blit} uses, in the vertex order it uses - so the winding matches and nothing about
- * culling, blending or the projection has to be touched or put back.
+ * <p>Drawn through the ordinary interface pipelines, the ones vanilla's own {@code blit} and
+ * {@code fill} use, in the vertex order they use. See {@link GuiMesh}.
  * <p>Client-only.
  */
 public final class TiltedFace {
@@ -111,65 +102,55 @@ public final class TiltedFace {
      * @param grain a stable number about the printing, so its sparkle is its own
      */
     public static void draw(
-            GuiGraphics graphics, ResourceLocation texture, Rect where,
+            GuiGraphicsExtractor graphics, Identifier texture, Rect where,
             float yaw, float pitch, boolean foil, long grain, float shineX, float shineY) {
         if (!foil && yaw == 0f && pitch == 0f) {
             // Every card in every list takes this line and nothing else. Answered before a
             // lens is even built, because this runs for every card on a board on every frame
             // and the cost of a feature nobody asked for there should be two comparisons.
-            graphics.blit(texture, where.x(), where.y(), where.width(), where.height(),
-                    0f, 0f, 1, 1, 1, 1);
+            graphics.blit(texture, where.x(), where.y(), where.right(), where.bottom(), 0f, 1f, 0f, 1f);
             return;
         }
         CardLens lens = CardLens.of(where, yaw, pitch);
-        Matrix4f matrix = graphics.pose().last().pose();
         if (!lens.isSquare()) {
-            castShadow(matrix, lens, where, shineX);
+            castShadow(graphics, lens, where, shineX);
         }
-        paint(matrix, lens, texture);
+        paint(graphics, lens, texture);
         // The same setting the card in the world answers to - see CardFaceRenderer. Both
         // paths or neither: an effect turned down that is still at full strength on the card
         // being read is a setting that half works, and the card being read is the biggest one
         // on the screen.
         if (foil && ClientSettings.effectIntensity() > 0) {
-            FoilSheen.paint(matrix, lens, shineX, shineY, grain,
+            GuiMesh shine = GuiMesh.colored(graphics);
+            FoilSheen.paint(shine, lens, shineX, shineY, grain,
                     shineColumnsFor(where.height()), shineRowsFor(where.height()),
                     Math.min(ClientSettings.effectIntensity(), 100) / 100f);
+            shine.draw();
         }
     }
 
     /**
      * The picture itself, as a grid of textured quads.
      * <p>Vertices in the order vanilla's own blit uses - top left, bottom left, bottom right,
-     * top right - so the winding is the winding the interface already culls by, and this needs
-     * no state of its own.
+     * top right - so the winding is the winding the interface already culls by.
      */
-    private static void paint(Matrix4f matrix, CardLens lens, ResourceLocation texture) {
-        // With blending, as every other face in the mod is drawn. The shadow before this turns it off
-        // when it is done, so the face was being painted with it off and a picture with any
-        // transparency in it came out with black where the transparency was.
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderTexture(0, texture);
-        RenderSystem.setShader(GameRenderer::getPositionTexShader);
-        BufferBuilder buffer =
-                Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX);
+    private static void paint(GuiGraphicsExtractor graphics, CardLens lens, Identifier texture) {
+        GuiMesh face = GuiMesh.pictured(graphics, texture);
         float[] corner = new float[2];
         CardMesh.walk(lens.aspect(), FACE_COLUMNS, FACE_ROWS, FACE_ARC,
                 (u1, v1, u2, v2, u3, v3, u4, v4) -> {
-                    textured(buffer, matrix, lens, corner, u1, v1);
-                    textured(buffer, matrix, lens, corner, u2, v2);
-                    textured(buffer, matrix, lens, corner, u3, v3);
-                    textured(buffer, matrix, lens, corner, u4, v4);
+                    textured(face, lens, corner, u1, v1);
+                    textured(face, lens, corner, u2, v2);
+                    textured(face, lens, corner, u3, v3);
+                    textured(face, lens, corner, u4, v4);
                 });
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-        RenderSystem.disableBlend();
+        face.draw();
     }
 
     private static void textured(
-            BufferBuilder buffer, Matrix4f matrix, CardLens lens, float[] corner, float u, float v) {
+            GuiMesh face, CardLens lens, float[] corner, float u, float v) {
         lens.at(u, v, corner);
-        buffer.addVertex(matrix, corner[0], corner[1], 0f).setUv(u, v);
+        face.point(corner[0], corner[1], u, v, 0xFFFFFFFF);
     }
 
     /**
@@ -178,34 +159,29 @@ public final class TiltedFace {
      * narrows. A shadow that kept the flat shape read as a gray slab lying beside the card,
      * which is worse than no shadow at all.
      */
-    private static void castShadow(Matrix4f matrix, CardLens lens, Rect where, float shineX) {
+    private static void castShadow(GuiGraphicsExtractor graphics, CardLens lens, Rect where, float shineX) {
         // Measured off the card's own height both ways, so the light comes from one place
         // whatever size the card is drawn at rather than from further away the smaller it is.
         float span = Math.max(1, where.height());
         float cast = -shineX * SHADOW_REACH * span;
         float drop = SHADOW_DROP * span;
-        RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        BufferBuilder buffer =
-                Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+        GuiMesh shadow = GuiMesh.colored(graphics);
         float[] corner = new float[2];
         // The card's own outline, corners and all, so what falls behind it is card-shaped.
         // Walked coarsely: a shadow needs a silhouette and nothing inside it.
         CardMesh.walk(lens.aspect(), 1, 1, SHADOW_ARC, (u1, v1, u2, v2, u3, v3, u4, v4) -> {
-            shade(buffer, matrix, lens, corner, u1, v1, cast, drop);
-            shade(buffer, matrix, lens, corner, u2, v2, cast, drop);
-            shade(buffer, matrix, lens, corner, u3, v3, cast, drop);
-            shade(buffer, matrix, lens, corner, u4, v4, cast, drop);
+            shade(shadow, lens, corner, u1, v1, cast, drop);
+            shade(shadow, lens, corner, u2, v2, cast, drop);
+            shade(shadow, lens, corner, u3, v3, cast, drop);
+            shade(shadow, lens, corner, u4, v4, cast, drop);
         });
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
-        RenderSystem.disableBlend();
+        shadow.draw();
     }
 
     private static void shade(
-            BufferBuilder buffer, Matrix4f matrix, CardLens lens, float[] corner,
+            GuiMesh shadow, CardLens lens, float[] corner,
             float u, float v, float cast, float drop) {
         lens.at(u, v, corner);
-        buffer.addVertex(matrix, corner[0] + cast, corner[1] + drop, 0f).setColor(SHADOW);
+        shadow.point(corner[0] + cast, corner[1] + drop, SHADOW);
     }
 }

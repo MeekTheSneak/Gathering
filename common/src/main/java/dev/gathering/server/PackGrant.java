@@ -46,17 +46,26 @@ public final class PackGrant {
      */
     public static void give(ServerPlayer player, String setCode, String kind,
             dev.gathering.core.story.CardStory.Chapter stamp) {
+        give(player, setCode, kind, stamp, player::sendSystemMessage);
+    }
+
+    /**
+     * @param say who is told how it went, which is whoever asked rather than whoever is given it: an
+     *            operator handing a pack to somebody else is the one who has to know it did not work
+     */
+    public static void give(ServerPlayer player, String setCode, String kind,
+            dev.gathering.core.story.CardStory.Chapter stamp, java.util.function.Consumer<Component> say) {
         // The same question the opening asks, asked before handing anybody a pack rather
         // than after: a booster granted on a server that is not collecting is a booster that
         // will refuse to open, and finding that out afterwards is worse than being told now.
         String refusal = PackOpening.whyNot();
         if (refusal != null) {
-            player.sendSystemMessage(Component.translatable(refusal));
+            say.accept(Component.translatable(refusal));
             return;
         }
         CollationService collation = CollationService.active().orElse(null);
         if (collation == null) {
-            player.sendSystemMessage(Component.translatable("message.gathering.pipeline_unavailable"));
+            say.accept(Component.translatable("message.gathering.pipeline_unavailable"));
             return;
         }
         String set = setCode == null ? "" : setCode.trim().toLowerCase(Locale.ROOT);
@@ -69,7 +78,7 @@ public final class PackGrant {
             ItemStack archive = Archive.pack(wanted);
             CardStories.rememberOnPack(archive, stamp);
             dev.gathering.server.Handing.give(player, archive);
-            player.sendSystemMessage(wanted.isEmpty()
+            say.accept(wanted.isEmpty()
                     ? Component.translatable("message.gathering.archive_given_any")
                     : Component.translatable("message.gathering.archive_given", SetNames.of(wanted)));
             return;
@@ -81,13 +90,13 @@ public final class PackGrant {
             }
             if (failure != null) {
                 LOGGER.warn("Reading what {} sold failed", set, failure);
-                player.sendSystemMessage(Component.translatable(
+                say.accept(Component.translatable(
                         "message.gathering.pack_failed", Failures.rootMessage(failure)));
                 return;
             }
             SealedProduct product = boosterOf(reading, wanted);
             if (product == null) {
-                player.sendSystemMessage(Component.translatable(
+                say.accept(Component.translatable(
                         "message.gathering.sealed_no_such_pack", set,
                         wanted.isEmpty() ? "-" : wanted, describe(reading)));
                 return;
@@ -96,7 +105,7 @@ public final class PackGrant {
                     product.asBooster().setCode(), product.asBooster().kind()));
             CardStories.rememberOnPack(stack, stamp);
             dev.gathering.server.Handing.give(player, stack);
-            player.sendSystemMessage(Component.translatable(
+            say.accept(Component.translatable(
                     "message.gathering.sealed_given", product.name()));
         }));
     }

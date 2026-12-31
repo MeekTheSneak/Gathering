@@ -9,7 +9,7 @@ import net.minecraft.client.Minecraft;
 /**
  * Whether the read-a-card key is being held, including while a screen is open.
  * <p>{@link KeyMapping#isDown()} cannot answer that. {@code KeyboardHandler} only calls
- * {@code KeyMapping.set(key, true)} when {@code minecraft.screen == null}, while release
+ * {@code KeyMapping.set(key, true)} when {@code minecraft.gui.screen() == null}, while release
  * always clears it - so a key mapping reads as permanently up inside <em>any</em> screen.
  * Binding the overlay to {@code isDown()} therefore made it work in the world and silently
  * never work over an inventory slot or a deck list, which is exactly where reading a card
@@ -38,7 +38,7 @@ public final class ZoomKeyState {
         if (mapping.isUnbound() || key == null) {
             return false;
         }
-        if (key.getType() != InputConstants.Type.KEYSYM) {
+        if (key.getType() != InputConstants.Type.KEYBOARD) {
             return mapping.isDown();
         }
 
@@ -46,6 +46,6 @@ public final class ZoomKeyState {
         if (minecraft.getWindow() == null) {
             return false;
         }
-        return InputConstants.isKeyDown(minecraft.getWindow().getWindow(), key.getValue());
+        return InputConstants.isKeyDown(key.getValue());
     }
 }

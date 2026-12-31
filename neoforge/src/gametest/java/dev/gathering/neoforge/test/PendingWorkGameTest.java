@@ -1,14 +1,10 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.client.ClientSettings;
 import dev.gathering.client.PendingWork;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What the screen is allowed to say about a request it has not been answered about.
@@ -16,8 +12,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * an answer to somebody else's press cannot finish this one; nothing unanswered is reported as
  * refused; and nothing here resends a thing by itself.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PendingWorkGameTest {
 
     /** An answer meant for another request cannot finish this one. */

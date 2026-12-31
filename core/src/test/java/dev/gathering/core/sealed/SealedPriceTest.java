@@ -15,6 +15,7 @@ class SealedPriceTest {
 
     private static final SealedProduct PACK = booster("pack-play", "play");
     private static final SealedProduct COLLECTOR = booster("pack-collector", "collector");
+    private static final SealedProduct SAMPLE = booster("pack-sample", "collector-sample");
 
     private static final SealedProduct BOX = new SealedProduct(
             "box-play", "Test Play Booster Box", "tst", "booster_box", "play", 420,
@@ -52,16 +53,39 @@ class SealedPriceTest {
                     List.of(new SealedProduct.InDeck("Test Commander Deck", "tst")),
                     List.of()));
 
-    private static final SealedCatalog CATALOG = Catalogs.of(PACK, COLLECTOR, BOX, CASE);
+    private static final SealedCatalog CATALOG = Catalogs.of(PACK, COLLECTOR, SAMPLE, BOX, CASE);
 
     @Test
     @DisplayName("a booster is the unit")
     void aBoosterIsOne() {
-        assertThat(SealedPrice.inBoosters(PACK, CATALOG)).isEqualTo(1);
-        assertThat(SealedPrice.inBoosters(COLLECTOR, CATALOG))
-                .as("a collector booster is one booster to buy; being the rare one is what "
-                        + "opening it is for, not what it costs")
-                .isEqualTo(1);
+        for (String kind : List.of("play", "draft", "set", "default", "jumpstart", "collector-sample")) {
+            assertThat(SealedPrice.inBoosters(booster("pack", kind), CATALOG)).as(kind).isEqualTo(1);
+        }
+    }
+
+    @Test
+    @DisplayName("and one with several boosters' worth of rares in it costs several")
+    void aRicherPackCostsMore() {
+        assertThat(SealedPrice.inBoosters(COLLECTOR, CATALOG)).isEqualTo(4);
+        assertThat(SealedPrice.inBoosters(booster("old-starter", "starter"), CATALOG)).isEqualTo(3);
+        assertThat(SealedPrice.inBoosters(booster("old-tournament", "tournament"), CATALOG)).isEqualTo(3);
+        // In a box of them as well as on its own.
+        assertThat(SealedPrice.inBoosters(new SealedProduct(
+                "box-collector", "Test Collector Booster Display", "tst", "booster_box", "collector", 180,
+                new SealedProduct.Contents(
+                        List.of(), List.of(new SealedProduct.Held("pack-collector", "Pack", 12)),
+                        List.of(), List.of(), List.of())), CATALOG)).isEqualTo(48);
+    }
+
+    @Test
+    @DisplayName("the basic lands in a bundle are not charged for")
+    void landsAreFree() {
+        SealedProduct bundle = new SealedProduct(
+                "bundle-lands", "Test Bundle", "tst", "bundle", "default", 170,
+                new SealedProduct.Contents(
+                        List.of(), List.of(new SealedProduct.Held("pack-play", "Pack", 9)), List.of(),
+                        List.of(new SealedProduct.InDeck("Test Bundle Land Pack", "tst")), List.of()));
+        assertThat(SealedPrice.inBoosters(bundle, CATALOG)).isEqualTo(9);
     }
 
     @Test
@@ -150,7 +174,7 @@ class SealedPriceTest {
                 "precon-plus", "Test Commander Deck", "tst", "deck", "commander", 100,
                 new SealedProduct.Contents(
                         List.of(),
-                        List.of(new SealedProduct.Held("pack-collector", "Sample", 1)),
+                        List.of(new SealedProduct.Held("pack-sample", "Sample", 1)),
                         List.of(), List.of(new SealedProduct.InDeck("Test Commander Deck", "tst")),
                         List.of("spinning life counter", "paper deck box")));
 

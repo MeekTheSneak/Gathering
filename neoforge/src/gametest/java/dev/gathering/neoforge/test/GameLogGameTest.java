@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.game.CardInstanceId;
 import dev.gathering.core.game.Facing;
@@ -19,12 +18,9 @@ import dev.gathering.core.game.visibility.VisibilityRules;
 import dev.gathering.core.game.visibility.Viewer;
 import java.util.List;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The log, as sentences.
@@ -36,8 +32,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * Chris cards for 3" is what an unindexed string produces the moment an event's argument order
  * is not the sentence's word order, which for English is most of them.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class GameLogGameTest {
 
     private static final SeatId ALICE = new SeatId(0);

@@ -5,6 +5,7 @@ import dev.gathering.Gathering;
 import dev.gathering.core.image.CardImageDecoder;
 import java.io.IOException;
 import dev.gathering.core.net.ArtHosts;
+import dev.gathering.core.net.RetryWaits;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpResponse;
@@ -27,7 +28,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -87,7 +88,7 @@ public final class ClientCardImages {
      * megabytes, against a documented ceiling of three hundred and twenty-five. Reading a page
      * of cards with the key held filled it with the large ones.
      */
-    private record Held(ResourceLocation id, long bytes, boolean crisp) {
+    private record Held(Identifier id, long bytes, boolean crisp) {
     }
 
     /** Access-ordered, so iteration order is least-recently-used first. Client thread only. */
@@ -128,12 +129,11 @@ public final class ClientCardImages {
      * worth asking again - with how many goes each has had, so a dead one is eventually
      * given up on for real.
      */
-    private final java.util.Map<String, Long> waiting = new ConcurrentHashMap<>();
-    private final java.util.Map<String, Integer> attempts = new ConcurrentHashMap<>();
+    private final RetryWaits waiting = new RetryWaits(FIRST_RETRY_MILLIS, MOST_ATTEMPTS);
 
     /** How long to wait before the first retry, doubling after that, and how many to allow. */
-    private static final long FIRST_RETRY_MILLIS = 2_000L;
-    private static final int MOST_ATTEMPTS = 5;
+    static final long FIRST_RETRY_MILLIS = 2_000L;
+    static final int MOST_ATTEMPTS = 5;
     private final AtomicInteger textureCounter = new AtomicInteger();
 
     private String userAgent = Gathering.MOD_NAME + " (Minecraft client)";
@@ -155,7 +155,7 @@ public final class ClientCardImages {
      * <p>Returns empty and starts fetching otherwise, so callers render a placeholder this
      * frame and the real art a few frames later. Never blocks.
      */
-    public Optional<ResourceLocation> texture(String url) {
+    public Optional<Identifier> texture(String url) {
         if (url == null || url.isBlank() || failed.contains(url)) {
             return Optional.empty();
         }
@@ -179,8 +179,7 @@ public final class ClientCardImages {
             }
             return Optional.empty();
         }
-        Long notBefore = waiting.get(url);
-        if (notBefore != null && System.currentTimeMillis() < notBefore) {
+        if (waiting.isWaiting(url, System.currentTimeMillis())) {
             return Optional.empty();
         }
         if (inFlight.add(url)) {
@@ -241,8 +240,7 @@ public final class ClientCardImages {
                 cached = came.bytes();
             }
             final byte[] bytes = cached;
-            waiting.remove(url);
-            attempts.remove(url);
+            waiting.forget(url);
             // Back to the client thread: NativeImage and the GL upload both belong there.
             // The url stays in flight until upload() has published the texture. Releasing it
             // here opened a gap - resident not yet filled, inFlight already empty - that the
@@ -291,8 +289,8 @@ public final class ClientCardImages {
 
     private void upload(String url, NativeImage image, long size, boolean crisp) {
         try {
-            ResourceLocation id = Gathering.id("card_art/" + textureCounter.incrementAndGet());
-            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(image));
+            Identifier id = Gathering.id("card_art/" + textureCounter.incrementAndGet());
+            Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(id::toString, image));
             resident.put(url, new Held(id, size, crisp));
             residentBytes += size;
             if (crisp) {
@@ -341,7 +339,7 @@ public final class ClientCardImages {
         NativeImage image = new NativeImage(NativeImage.Format.RGBA, decoded.width(), decoded.height(), false);
         for (int y = 0; y < decoded.height(); y++) {
             for (int x = 0; x < decoded.width(); x++) {
-                image.setPixelRGBA(x, y, decoded.pixelAt(x, y));
+                image.setPixelABGR(x, y, decoded.pixelAt(x, y));
             }
         }
         return image;
@@ -477,7 +475,7 @@ public final class ClientCardImages {
             try (java.io.InputStream in = dev.gathering.core.net.ReadDeadline.wrap(response.body(), TIMEOUT)) {
                 int status = response.statusCode();
                 if (status != 200) {
-                    LOGGER.warn("Card art fetch returned HTTP {} for {}", status, url);
+                    couldNotFetch(url, "HTTP " + status);
                     // Only "it is not there" is final. Everything else - a rate limit, a bad
                     // gateway, a proxy having a moment - is worth asking again about.
                     return status == 404 || status == 410 ? Fetched.GONE : Fetched.LATER;
@@ -497,12 +495,37 @@ public final class ClientCardImages {
             // permanently broken: dozens of images are asked for at once when a collection
             // opens, and whichever of them lost that race used to be given up on for the
             // rest of the session while everything else about the card loaded fine.
-            LOGGER.warn("Card art fetch failed for {}: {}", url, e.toString());
+            couldNotFetch(url, e.toString());
             return Fetched.LATER;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Fetched.LATER;
         }
+    }
+
+    /** The longest the log goes between two lines about pictures that would not come. */
+    private static final long SAID_EVERY_MILLIS = 60_000L;
+
+    private long saidAt;
+    private int unsaid;
+
+    /**
+     * Says a picture would not come, once a minute with a count and not once a picture.
+     * <p>With no network a collection of a thousand cards is a thousand pictures tried three times each,
+     * and it was a line of the log for every one - which is where somebody sent to look for the reason
+     * their game was slow went looking for it.
+     */
+    private synchronized void couldNotFetch(String url, String why) {
+        long now = System.currentTimeMillis();
+        if (saidAt != 0 && now - saidAt < SAID_EVERY_MILLIS) {
+            unsaid++;
+            LOGGER.debug("Card art fetch failed for {}: {}", url, why);
+            return;
+        }
+        LOGGER.warn("Card art fetch failed for {}: {}{}", url, why,
+                unsaid == 0 ? "" : " (and " + unsaid + " more since the last time this was said)");
+        saidAt = now;
+        unsaid = 0;
     }
 
     private void writeCache(String url, byte[] bytes) {
@@ -542,21 +565,17 @@ public final class ClientCardImages {
      * up for real after a few goes so a dead link cannot be retried forever.
      */
     private void waitBeforeRetrying(String url) {
-        int gone = attempts.merge(url, 1, Integer::sum);
-        if (gone >= MOST_ATTEMPTS) {
-            LOGGER.warn("Giving up on card art at {} after {} tries", url, gone);
+        if (!waiting.failed(url, System.currentTimeMillis())) {
+            LOGGER.debug("Giving up on card art at {} after {} tries", url, MOST_ATTEMPTS);
             markFailed(url);
-            return;
         }
-        waiting.put(url, System.currentTimeMillis() + FIRST_RETRY_MILLIS * (1L << (gone - 1)));
     }
 
     private void markFailed(String url) {
         failed.add(url);
-        // The two maps that got it here are no use once it is in the failed set, and leaving
-        // them full would mean a url the set later forgets came back already out of tries.
-        waiting.remove(url);
-        attempts.remove(url);
+        // The tries that got it here are no use once it is in the failed set, and leaving
+        // them counted would mean a url the set later forgets came back already out of tries.
+        waiting.forget(url);
     }
 
     private static String sha1(String value) {

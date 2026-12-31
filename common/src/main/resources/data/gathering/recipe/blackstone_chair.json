@@ -7,12 +7,8 @@
     "M M"
   ],
   "key": {
-    "M": {
-      "item": "minecraft:polished_blackstone"
-    },
-    "W": {
-      "item": "minecraft:white_wool"
-    }
+    "M": "minecraft:polished_blackstone",
+    "W": "minecraft:white_wool"
   },
   "result": {
     "id": "gathering:blackstone_chair",

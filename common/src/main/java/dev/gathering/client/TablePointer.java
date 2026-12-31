@@ -1,14 +1,14 @@
 package dev.gathering.client;
 
-import com.mojang.blaze3d.systems.RenderSystem;
 import dev.gathering.core.ui.TableTop;
 import java.util.Optional;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
+import org.joml.Matrix4fc;
 import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * What the mouse is pointing at, once the table is a thing in the world.
@@ -29,6 +29,14 @@ public final class TablePointer {
     /** Last frame's projection, including whatever the game had folded into it. */
     private static final Matrix4f projection = new Matrix4f();
 
+    /** The projection the world was last drawn with, once it has been: see {@link #drawnWith}. */
+    private static final Matrix4f drawn = new Matrix4f();
+    private static boolean drawnOnce;
+
+    /** Two depths on the line under the cursor, as the game counts them: see {@link #at}. */
+    private static final float NEAREST = 1f;
+    private static final float FARTHER = 0.01f;
+
     private static Vec3 eye = Vec3.ZERO;
     private static final Matrix4f view = new Matrix4f();
     private static boolean ready;
@@ -37,18 +45,28 @@ public final class TablePointer {
     }
 
     /**
-     * Remembers how this frame was drawn.
-     * <p>Called from the thing that draws the board, because that runs inside the world render
-     * with the projection still set - which is the only moment any of this is true.
+     * Told by the loaders' hook what the world is being drawn with, at the moment it is.
+     * <p>The camera has a projection of its own that is worked out sooner, and it is not this one: the game
+     * leans it when the player is hurt, rocks it with their step and bends it when they are sick, all while
+     * drawing. A table played at while nauseous would be pointed at in the wrong place.
+     */
+    public static void drawnWith(Matrix4fc projectionMatrix) {
+        drawn.set(projectionMatrix);
+        drawnOnce = true;
+    }
+
+    /**
+     * Remembers where this frame is seen from, and through what.
+     * <p>Called from the thing that draws the board, when it takes down what there is to draw: the camera
+     * has settled for the frame by then, and it is the camera the drawing will use. What it is drawn
+     * <em>with</em> is only known once it is drawn, so that half is the last frame's - as is everything
+     * a mouse is pointing at - and the camera's own on the first frame, when there is no last one.
      */
     public static void capture(Camera camera) {
-        projection.set(RenderSystem.getProjectionMatrix());
-        // The view matrix the game builds: the camera's rotation, conjugated, with the world
-        // drawn relative to the camera rather than to the origin. Built here from the camera's
-        // own rotation rather than read back, because that is the one the level renderer was
-        // handed and it is public.
-        view.rotation(camera.rotation().conjugate(new Quaternionf()));
-        eye = camera.getPosition();
+        projection.set(drawnOnce ? drawn : Minecraft.getInstance().gameRenderer.gameRenderState()
+                .levelRenderState.cameraRenderState.projectionMatrix);
+        camera.getViewRotationMatrix(view);
+        eye = camera.position();
         ready = true;
     }
 
@@ -99,8 +117,6 @@ public final class TablePointer {
         Minecraft client = Minecraft.getInstance();
         int width = Math.max(1, client.getWindow().getGuiScaledWidth());
         int height = Math.max(1, client.getWindow().getGuiScaledHeight());
-        int pixelsWide = Math.max(1, client.getWindow().getWidth());
-        int pixelsHigh = Math.max(1, client.getWindow().getHeight());
 
         Matrix4f viewProjection = new Matrix4f(projection).mul(view);
         // Where that place on the felt is in the world - the surface's coordinates are the table's
@@ -109,20 +125,18 @@ public final class TablePointer {
         double[] onTheTable = top.inTheWorld(top.worldX(surfaceX), top.worldZ(surfaceY));
         net.minecraft.world.phys.Vec3 inWorld = dev.gathering.platform.WorldSpace.get().toWorld(client.level,
                 new net.minecraft.world.phys.Vec3(onTheTable[0], top.topY(), onTheTable[1]));
-        Vector3f point = new Vector3f(
+        Vector4f point = viewProjection.transform(new Vector4f(
                 (float) (inWorld.x - eye.x),
                 (float) (inWorld.y - eye.y),
-                (float) (inWorld.z - eye.z));
-        Vector3f window = viewProjection.project(
-                point.x(), point.y(), point.z(),
-                new int[] {0, 0, pixelsWide, pixelsHigh}, new Vector3f());
-        if (window.z() < 0 || window.z() > 1) {
+                (float) (inWorld.z - eye.z), 1f));
+        // Its w is how far in front of the eye it is, whichever way the game counts depth.
+        if (point.w() <= Camera.PROJECTION_Z_NEAR) {
             return Optional.empty();
         }
-        // Back to GUI units, and back to counting down the screen.
+        // From minus one to one across the window into GUI units, counting down the screen.
         return Optional.of(new double[] {
-                window.x() / pixelsWide * width,
-                (pixelsHigh - window.y()) / pixelsHigh * height});
+                (point.x() / point.w() + 1f) / 2f * width,
+                (1f - point.y() / point.w()) / 2f * height});
     }
 
     /**
@@ -131,14 +145,14 @@ public final class TablePointer {
      */
     public static void forget() {
         ready = false;
+        drawnOnce = false;
     }
 
     /**
      * Where a point on the screen meets a table's surface, if it meets it.
      * <p>Mouse coordinates are the GUI's, which are the window's divided by the GUI scale, so
-     * they are turned into a fraction of the screen first and the framebuffer's own size used
-     * from there. Mixing the two is how a picker ends up right at one GUI scale and off at
-     * every other.
+     * they are turned into a fraction of the screen first and used as that. Mixing the two is how a
+     * picker ends up right at one GUI scale and off at every other.
      */
     public static Optional<TableTop.Spot> at(TableTop top, double mouseX, double mouseY) {
         if (!ready) {
@@ -147,18 +161,15 @@ public final class TablePointer {
         Minecraft client = Minecraft.getInstance();
         int width = Math.max(1, client.getWindow().getGuiScaledWidth());
         int height = Math.max(1, client.getWindow().getGuiScaledHeight());
-        int pixelsWide = Math.max(1, client.getWindow().getWidth());
-        int pixelsHigh = Math.max(1, client.getWindow().getHeight());
 
-        Matrix4f viewProjection = new Matrix4f(projection).mul(view);
-        Vector3f from = new Vector3f();
-        Vector3f along = new Vector3f();
-        // OpenGL counts up the screen and the GUI counts down it, so the y is turned over.
-        viewProjection.unprojectRay(
-                (float) (mouseX / width * pixelsWide),
-                (float) (pixelsHigh - mouseY / height * pixelsHigh),
-                new int[] {0, 0, pixelsWide, pixelsHigh},
-                from, along);
+        Matrix4f seen = new Matrix4f(projection).mul(view).invert();
+        // From minus one to one across the window, and counting up it where the GUI counts down.
+        float across = (float) (mouseX / width * 2.0 - 1.0);
+        float up = (float) (1.0 - mouseY / height * 2.0);
+        // Two places on the line under the cursor. The game counts depth from one at the eye down to
+        // nothing far away, so these are the nearest that can be seen and a few blocks beyond it.
+        Vector3f from = seen.transformProject(new Vector3f(across, up, NEAREST));
+        Vector3f along = seen.transformProject(new Vector3f(across, up, FARTHER)).sub(from);
 
         // Camera-relative, because that is how the world was drawn; the eye puts it back. Then into
         // the table's own coordinates, where its surface is described - the same place in the world

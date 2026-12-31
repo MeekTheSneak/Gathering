@@ -4,6 +4,7 @@ import dev.gathering.client.DeckSweep;
 import java.util.Set;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.world.inventory.Slot;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -22,11 +23,13 @@ public abstract class ContainerSweepMixin implements DeckSweep.Sweepable {
      * A right-click of a deck onto a card in the creative inventory goes to the server as the gesture it
      * is, and is not done here: see DeckSweep.
      */
-    @org.spongepowered.asm.mixin.injection.Inject(method = "slotClicked", at = @org.spongepowered.asm.mixin.injection.At("HEAD"),
+    // Named down to its types: there is another of the name, which calls this one.
+    @org.spongepowered.asm.mixin.injection.Inject(method = "slotClicked(Lnet/minecraft/world/inventory/Slot;II"
+            + "Lnet/minecraft/world/inventory/ContainerInput;)V", at = @org.spongepowered.asm.mixin.injection.At("HEAD"),
             cancellable = true, require = 0)
-    private void gathering$deckClick(Slot slot, int slotId, int button, net.minecraft.world.inventory.ClickType type,
+    private void gathering$deckClick(Slot slot, int slotId, int button, net.minecraft.world.inventory.ContainerInput type,
             org.spongepowered.asm.mixin.injection.callback.CallbackInfo info) {
-        if (type == net.minecraft.world.inventory.ClickType.PICKUP
+        if (type == net.minecraft.world.inventory.ContainerInput.PICKUP
                 && DeckSweep.clickedInCreative((AbstractContainerScreen<?>) (Object) this, slot, button)) {
             info.cancel();
         }
@@ -90,23 +93,23 @@ public abstract class ContainerSweepMixin implements DeckSweep.Sweepable {
     // Fabric has no event for a drag inside a screen, so the hooks are here. NeoForge's are its screen
     // events, which run before Mouse Tweaks' own.
     @org.spongepowered.asm.mixin.injection.Inject(method = "mouseClicked", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), require = 0)
-    private void gathering$pressed(double mouseX, double mouseY, int button,
+    private void gathering$pressed(MouseButtonEvent event, boolean doubleClick,
             org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> result) {
-        DeckSweep.pressed((AbstractContainerScreen<?>) (Object) this, button);
+        DeckSweep.pressed((AbstractContainerScreen<?>) (Object) this, event.button());
     }
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "mouseDragged", at = @org.spongepowered.asm.mixin.injection.At("HEAD"),
             cancellable = true, require = 0)
-    private void gathering$dragged(double mouseX, double mouseY, int button, double dragX, double dragY,
+    private void gathering$dragged(MouseButtonEvent event, double dragX, double dragY,
             org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> result) {
-        if (DeckSweep.dragged((AbstractContainerScreen<?>) (Object) this, button)) {
+        if (DeckSweep.dragged((AbstractContainerScreen<?>) (Object) this, event.button())) {
             result.setReturnValue(true);
         }
     }
 
     @org.spongepowered.asm.mixin.injection.Inject(method = "mouseReleased", at = @org.spongepowered.asm.mixin.injection.At("HEAD"), require = 0)
-    private void gathering$released(double mouseX, double mouseY, int button,
+    private void gathering$released(MouseButtonEvent event,
             org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> result) {
-        DeckSweep.released(button);
+        DeckSweep.released(event.button());
     }
 }

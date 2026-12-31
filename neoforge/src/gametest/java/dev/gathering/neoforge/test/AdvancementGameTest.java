@@ -4,12 +4,9 @@ import dev.gathering.Gathering;
 import dev.gathering.server.Achievements;
 import java.util.List;
 import net.minecraft.advancements.AdvancementHolder;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The advancements load, and the code that grants them can.
@@ -19,8 +16,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * all - deliberately, so a data pack may remove one. Between the two, an advancement that
  * never appears looks exactly like an advancement nobody has earned yet.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class AdvancementGameTest {
 
     /** Every one the code can grant. A name here that no file matches is a dead grant. */
@@ -52,7 +47,7 @@ public final class AdvancementGameTest {
             }
             // A parent that did not load leaves the child hanging off nothing, and the whole
             // branch under it disappears from the screen without an error anywhere.
-            ResourceLocation parent = holder.value().parent().orElse(null);
+            Identifier parent = holder.value().parent().orElse(null);
             if (parent != null && helper.getLevel().getServer().getAdvancements().get(parent) == null) {
                 helper.fail("gathering:" + name + " hangs off " + parent + ", which is not loaded");
                 return;
@@ -111,6 +106,6 @@ public final class AdvancementGameTest {
 
     private static AdvancementHolder holderOf(GameTestHelper helper, String name) {
         return helper.getLevel().getServer().getAdvancements()
-                .get(ResourceLocation.fromNamespaceAndPath(Gathering.MOD_ID, name));
+                .get(Identifier.fromNamespaceAndPath(Gathering.MOD_ID, name));
     }
 }

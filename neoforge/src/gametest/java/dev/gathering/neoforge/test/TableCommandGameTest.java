@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableClusters;
 import dev.gathering.block.TablePart;
@@ -12,13 +11,10 @@ import dev.gathering.core.table.SeatAnchor;
 import dev.gathering.item.GatheringContent;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What the table commands let somebody do to a game that is not theirs.
@@ -26,8 +22,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * felt. That reasoning only holds if the person typing it is at the table: a command anybody
  * can point at anybody's match is a click on the felt with extra steps and no owner.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TableCommandGameTest {
 
     /**
@@ -161,7 +155,7 @@ public final class TableCommandGameTest {
         // Standing on the table, not above the plot. A game test structure is boxed in
         // barrier blocks, so a player placed clear of the table by a couple of blocks is
         // outside that box looking down at its roof, and the ray stops at the barrier.
-        player.moveTo(origin.getX() + 0.5, origin.getY() + 1.0, origin.getZ() + 0.5, 0.0f, 90.0f);
+        player.snapTo(origin.getX() + 0.5, origin.getY() + 1.0, origin.getZ() + 0.5, 0.0f, 90.0f);
     }
 
     private static BlockPos tableAt(GameTestHelper helper) {

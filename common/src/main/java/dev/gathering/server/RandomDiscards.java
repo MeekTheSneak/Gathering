@@ -40,7 +40,7 @@ public final class RandomDiscards {
         if (at == null) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = at.origin();
         GameSession session = at.session();
         SeatId seat = at.seat();

@@ -1,15 +1,11 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.Rarity;
 import dev.gathering.network.CardFaceSummary;
 import dev.gathering.network.CardSummary;
 import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Which side of a card is showing.
@@ -21,8 +17,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * piece whichever way it is read. What tells them apart is whether the second face carries
  * art of its own.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DoubleFacedGameTest {
 
     @GameTest(template = "empty")

@@ -7,18 +7,10 @@
     "PPP"
   ],
   "key": {
-    "W": {
-      "tag": "minecraft:wool"
-    },
-    "G": {
-      "item": "minecraft:gold_ingot"
-    },
-    "A": {
-      "item": "minecraft:paper"
-    },
-    "P": {
-      "item": "minecraft:dark_oak_planks"
-    }
+    "W": "#minecraft:wool",
+    "G": "minecraft:gold_ingot",
+    "A": "minecraft:paper",
+    "P": "minecraft:dark_oak_planks"
   },
   "result": {
     "id": "gathering:shop_counter",

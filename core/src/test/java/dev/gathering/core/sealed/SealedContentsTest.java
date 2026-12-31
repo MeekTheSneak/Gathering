@@ -101,6 +101,39 @@ class SealedContentsTest {
     }
 
     @Test
+    @DisplayName("a deck with cards missing is not sold, and opens for whoever already has one")
+    void aShortDeckIsNotSoldButStillOpens() {
+        SealedDeck fiftyNine = new SealedDeck("Animated Army", "tst",
+                List.of(card(1)), List.of(card(2)), List.of(), 41);
+        SealedCatalog catalog = Catalogs.of(List.of(fiftyNine), PACK, PRECON);
+
+        assertThat(SealedContents.of(PRECON, catalog)).isEmpty();
+        assertThat(SealedContents.opening(PRECON, catalog).decks()).containsExactly(fiftyNine);
+    }
+
+    @Test
+    @DisplayName("a box short of a promo, or with a part nobody can say, is not sold in the rest of itself")
+    void aProductReadInPartIsNotSold() {
+        SealedProduct.Contents promoless = new SealedProduct.Contents(
+                List.of(new SealedProduct.Booster("tst", "play"), new SealedProduct.Booster("tst", "play")),
+                List.of(), List.of(), List.of(), List.of(), 1);
+        SealedProduct.Contents battlePack = new SealedProduct.Contents(
+                List.of(), List.of(new SealedProduct.Held("pack-play", "Pack", 2)),
+                List.of(), List.of(), List.of(), 0, 1);
+        SealedProduct bundle = new SealedProduct("b", "Bundle", "tst", "bundle", "", 0, promoless);
+        SealedProduct battle = new SealedProduct("p", "Battle Pack", "tst", "bundle", "", 0, battlePack);
+        SealedProduct crate = holding("c", "Case of bundles", 6, "b");
+        SealedCatalog catalog = Catalogs.of(PACK, bundle, battle, crate);
+
+        assertThat(SealedContents.canBeHandedOver(bundle, catalog)).isFalse();
+        assertThat(SealedContents.canBeHandedOver(battle, catalog)).isFalse();
+        assertThat(SealedContents.canBeHandedOver(crate, catalog)).as("nor a case of them").isFalse();
+        // One bought before is somebody's, and opens into what there is of it.
+        assertThat(SealedContents.opening(bundle, catalog).boosters()).hasSize(2);
+        assertThat(SealedContents.opening(battle, catalog).boxes()).hasSize(1);
+    }
+
+    @Test
     @DisplayName("opening goes one level down, not all the way")
     void openingIsOneLevel() {
         SealedContents.Layer layer = SealedContents.opening(CASE, CATALOG);

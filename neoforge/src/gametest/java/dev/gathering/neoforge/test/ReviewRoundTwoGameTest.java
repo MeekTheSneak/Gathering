@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.*;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.format.FormatPresets;
@@ -20,11 +19,8 @@ import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.neoforged.neoforge.gametest.*;
 
 /** Independent audit-only tests. Source under review is unchanged. */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ReviewRoundTwoGameTest {
     @GameTest(template="empty")
     public static void delayedCommitMustNotTakeADeckMovedIntoStorage(GameTestHelper h) throws Exception {
@@ -147,7 +143,7 @@ public final class ReviewRoundTwoGameTest {
 
     private static int packsHeldBy(ServerPlayer player) {
         int packs=0;
-        for(var stack:player.getInventory().items) if(stack.getItem() instanceof PackItem) packs+=stack.getCount();
+        for(var stack:player.getInventory().getNonEquipmentItems()) if(stack.getItem() instanceof PackItem) packs+=stack.getCount();
         return packs;
     }
 
@@ -163,17 +159,25 @@ public final class ReviewRoundTwoGameTest {
         public boolean awaitTermination(long n,TimeUnit u){return stopped;}
     }
 
+    /** Both of a card service's workers, the one that reads this disk and the one that asks Scryfall, stopped. */
+    private static HeldExecutor holdTheWorkersOf(CardDataService service) throws ReflectiveOperationException {
+        var held=new HeldExecutor();
+        for(String worker : List.of("files","executor")) {
+            var field=CardDataService.class.getDeclaredField(worker);
+            field.setAccessible(true);
+            ((ExecutorService)field.get(service)).shutdownNow();
+            field.set(service,held);
+        }
+        return held;
+    }
+
     @GameTest(template="empty")
     public static void reconnectMustNotResetTheBudgetOfWorkStillQueued(GameTestHelper h) throws Exception {
         var player=h.makeMockServerPlayerInLevel();
         var ctor=CardDataService.class.getDeclaredConstructor(Path.class,String.class);
         ctor.setAccessible(true);
         var service=(CardDataService)ctor.newInstance(Files.createTempDirectory("gathering-review-queue-"),"audit/no-network");
-        var field=CardDataService.class.getDeclaredField("executor");
-        field.setAccessible(true);
-        ((ExecutorService)field.get(service)).shutdownNow();
-        var executor=new HeldExecutor();
-        field.set(service,executor);
+        var executor=holdTheWorkersOf(service);
         try {
             CardMetadataRequests.forget(player.getUUID());
             for(int connection=0;connection<6;connection++) {
@@ -211,11 +215,7 @@ public final class ReviewRoundTwoGameTest {
         var ctor=CardDataService.class.getDeclaredConstructor(Path.class,String.class);
         ctor.setAccessible(true);
         var service=(CardDataService)ctor.newInstance(Files.createTempDirectory("gathering-review-told-"),"audit/no-network");
-        var field=CardDataService.class.getDeclaredField("executor");
-        field.setAccessible(true);
-        ((ExecutorService)field.get(service)).shutdownNow();
-        var executor=new HeldExecutor();
-        field.set(service,executor);
+        var executor=holdTheWorkersOf(service);
         var held=CardDataService.class.getDeclaredField("store");
         held.setAccessible(true);
         var store=(dev.gathering.core.scryfall.DiskCardMetadataStore)held.get(service);

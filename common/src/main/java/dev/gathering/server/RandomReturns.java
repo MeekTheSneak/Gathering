@@ -6,6 +6,7 @@ import dev.gathering.block.TableSessions;
 import dev.gathering.core.game.CardInstance;
 import dev.gathering.core.game.CardInstanceId;
 import dev.gathering.core.game.GameSession;
+import dev.gathering.core.game.LibraryReach;
 import dev.gathering.core.game.Placement;
 import dev.gathering.core.game.RandomPick;
 import dev.gathering.core.game.Zone;
@@ -40,15 +41,20 @@ public final class RandomReturns {
         if (at == null || payload.cards().isEmpty()) {
             return;
         }
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos origin = at.origin();
         GameSession session = at.session();
 
         // Only cards this game actually holds, and each one only once: a list that named the
         // same card twice would move it, then move it again from wherever it had landed.
         List<CardInstanceId> real = new ArrayList<>();
+        // And only ones they can see where they are: under the library is somewhere for a card in hand or on
+        // the felt to go, and not a way to get one off the top unread. See LibraryReach.
+        java.util.Set<CardInstanceId> open = LibraryReach.openTo(session.state(), at.seat());
         for (CardInstanceId card : payload.cards()) {
-            if (!real.contains(card) && session.state().card(card).isPresent()) {
+            if (!real.contains(card) && session.state().card(card).isPresent()
+                    && (open.contains(card) || session.state().locationOf(card)
+                            .map(where -> where.zone() != Zone.LIBRARY).orElse(false))) {
                 real.add(card);
             }
         }

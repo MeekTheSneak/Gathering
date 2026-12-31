@@ -21,9 +21,9 @@ public final class ShopTier {
 
     /**
      * The most a thing at each level can be worth, in boosters.
-     * <p>Chosen against what sets are really sold as: a pack is one, a prerelease kit or a
-     * precon is around eight, a bundle or a collector box is a dozen, a display box is
-     * thirty-six, and everything past that is a case.
+     * <p>Chosen against what sets are really sold as: a pack is one, a collector booster is four, a
+     * prerelease kit or a precon is around eight, a bundle is a dozen, a display box is thirty-six
+     * and a collector's forty-eight, and everything past that is a case.
      */
     private static final int[] AT_MOST = {1, 9, 19, 71};
 

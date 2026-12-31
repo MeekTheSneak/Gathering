@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableClusters;
 import dev.gathering.block.TablePart;
@@ -16,12 +15,9 @@ import dev.gathering.item.GatheringContent;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Getting out of a chair.
@@ -31,8 +27,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * player could take a seat and have no way at all to leave it. Sitting down is the first
  * thing anybody does here, which made a dead end out of the very first flow.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class SeatGameTest {
 
     /** With no game running, a seat can be given up. */
@@ -180,7 +174,7 @@ public final class SeatGameTest {
             return;
         }
         ServerPlayer latecomer = helper.makeMockServerPlayerInLevel();
-        latecomer.setPos(origin.getCenter());
+        latecomer.setPos(net.minecraft.world.phys.Vec3.atCenterOf(origin));
         if (TableSeats.take(level, origin, seats.get(1).cell(), seats.get(1).side(), latecomer.getUUID())
                 != TableSeats.Claim.TAKEN) {
             helper.fail("the second player could not claim a chair");

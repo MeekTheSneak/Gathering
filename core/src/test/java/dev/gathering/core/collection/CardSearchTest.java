@@ -139,6 +139,81 @@ class CardSearchTest {
     }
 
     @Test
+    @DisplayName("a plain colon on an identity means what may go in that deck, as it does on Scryfall")
+    void anIdentityIsWhatFits() {
+        assertThat(finds("id:rg", BOLT)).isTrue();
+        assertThat(finds("id:gruul", ELF)).isTrue();
+        assertThat(finds("id:rg", SOL_RING)).isTrue();
+        assertThat(finds("id:rg", TALRAND)).isFalse();
+        // Of colors the colon still asks for a card that is both.
+        assertThat(finds("c:rg", BOLT)).isFalse();
+        assertThat(finds("id>=rg", BOLT)).isFalse();
+    }
+
+    @Test
+    @DisplayName("how many colors can be asked, by number or as multicolor")
+    void colorsCanBeCounted() {
+        CardMetadata charm = card("Gruul Charm", "{R}{G}", 2, "Instant", "Choose one -",
+                Set.of("R", "G"), Set.of("R", "G"), Rarity.UNCOMMON, "gtc", "Gatecrash", "", "");
+        for (String typed : List.of("c:m", "c:multicolor", "c=2", "c:2", "c>1", "id:multicolor")) {
+            assertThat(finds(typed, charm)).as(typed).isTrue();
+            assertThat(finds(typed, BOLT)).as(typed).isFalse();
+            assertThat(finds(typed, SOL_RING)).as(typed).isFalse();
+        }
+        assertThat(finds("c=0", SOL_RING)).isTrue();
+        assertThat(finds("c!=c", BOLT)).isTrue();
+        assertThat(finds("c!=c", SOL_RING)).isFalse();
+    }
+
+    @Test
+    @DisplayName("more than and less than leave out the colors themselves")
+    void moreAndLessAreStrict() {
+        assertThat(finds("c<rg", BOLT)).isTrue();
+        assertThat(finds("c<r", BOLT)).isFalse();
+        assertThat(finds("c<r", SOL_RING)).isTrue();
+        assertThat(finds("c>r", BOLT)).isFalse();
+        assertThat(finds("c>=r", BOLT)).isTrue();
+    }
+
+    @Test
+    @DisplayName("a color nobody has heard of finds nothing, not whichever letters of it are colors")
+    void aWordThatIsNotAColor() {
+        assertThat(finds("c:purple", BOLT)).isFalse();
+        assertThat(finds("c:purple", TALRAND)).isFalse();
+        assertThat(finds("c:zzz", BOLT)).isFalse();
+        // Half typed is not wrong yet.
+        assertThat(finds("c:", BOLT)).isTrue();
+    }
+
+    @Test
+    @DisplayName("a mana cost is typed without its braces, in any order")
+    void manaCostsAreTypedPlainly() {
+        CardMetadata wrath = card("Wrath of God", "{2}{W}{W}", 4, "Sorcery", "Destroy all creatures.",
+                Set.of("W"), Set.of("W"), Rarity.RARE, "lea", "Limited Edition Alpha", "", "");
+        for (String typed : List.of("m:2ww", "m:ww", "m:w2w", "m={2}{W}{W}", "mana:{w}{w}", "m>=1w", "m<3www", "m:")) {
+            assertThat(finds(typed, wrath)).as(typed).isTrue();
+        }
+        for (String typed : List.of("m:www", "m:3ww", "m=ww", "m:u", "m>2ww", "m!=2ww")) {
+            assertThat(finds(typed, wrath)).as(typed).isFalse();
+        }
+        CardMetadata fireIce = dev.gathering.core.testing.Fixtures.card("fire_ice");
+        assertThat(finds("m=1r", fireIce)).isTrue();
+        assertThat(finds("m=1u", fireIce)).isTrue();
+        assertThat(finds("m:ru", fireIce)).isFalse();
+        // Not a cost anybody prints, and not a crash either.
+        assertThat(finds("m:99999999999", wrath)).isFalse();
+    }
+
+    @Test
+    @DisplayName("nobody has to type an accent")
+    void accentsAreOptional() {
+        CardMetadata vault = card("Lim-Dûl's Vault", "{U}{B}", 2, "Instant", "Pay 1 life.",
+                Set.of("U", "B"), Set.of("U", "B"), Rarity.UNCOMMON, "all", "Alliances", "", "");
+        assertThat(finds("lim-dul", vault)).isTrue();
+        assertThat(finds("n:\"Lim-Dûl's\"", vault)).isTrue();
+    }
+
+    @Test
     @DisplayName("rarity is ordered as well as named")
     void rarityCompares() {
         assertThat(finds("r:rare", HYDRA)).isTrue();
@@ -155,6 +230,17 @@ class CardSearchTest {
         assertThat(finds("e:ori", HYDRA)).isTrue();
         assertThat(finds("set:origins", HYDRA)).isTrue();
         assertThat(finds("s:lea", HYDRA)).isFalse();
+    }
+
+    @Test
+    @DisplayName("an equals sign means that set and no other")
+    void anEqualsSignIsTheWholeSet() {
+        // What picking a set off the progress screen types. "s:a" is every set with an a in its name.
+        assertThat(finds("s=lea", BOLT)).isTrue();
+        assertThat(finds("s=ori", HYDRA)).isTrue();
+        assertThat(finds("s:a", BOLT)).isTrue();
+        assertThat(finds("s=a", BOLT)).isFalse();
+        assertThat(finds("s=origins", HYDRA)).isFalse();
     }
 
     @Test
@@ -175,6 +261,22 @@ class CardSearchTest {
         assertThat(finds("is:legendary", TALRAND)).isTrue();
         assertThat(finds("is:vanilla", BEARS)).isTrue();
         assertThat(finds("is:vanilla", BOLT)).isFalse();
+    }
+
+    @Test
+    @DisplayName("is:foil asks about the copies, not the card")
+    void foilIsAskedOfTheRow() {
+        assertThat(CardSearch.matches(BOLT, 1, true, CardSearch.parse("is:foil"))).isTrue();
+        assertThat(CardSearch.matches(BOLT, 1, false, CardSearch.parse("is:foil"))).isFalse();
+        assertThat(CardSearch.matches(BOLT, 1, false, CardSearch.parse("-is:foil"))).isTrue();
+
+        UUID printing = BOLT.scryfallId();
+        CollectionSearch.Row foil =
+                new CollectionSearch.Row(dev.gathering.core.card.CardIdentity.ofPrinting(printing, true), 1, BOLT);
+        CollectionSearch.Row plain =
+                new CollectionSearch.Row(dev.gathering.core.card.CardIdentity.ofPrinting(printing, false), 4, BOLT);
+        assertThat(CollectionSearch.run(List.of(foil, plain), CollectionSearch.Query.everything().searchingFor("is:foil")))
+                .containsExactly(foil);
     }
 
     // ------------------------------------------------------------ combinations

@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.DraftPods;
 import dev.gathering.block.PodSignup;
 import dev.gathering.block.TableBlock;
@@ -25,13 +24,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A draft or sealed event from its packs to its cards.
@@ -40,8 +36,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * used up, the pod or the sealed pools, the handing out, the table breaking halfway. What is
  * checked each time is where every card ended up, by identity.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PodEventGameTest {
 
     /** Sealed: each player is handed exactly what their own packs held, as a pool to build. */
@@ -261,7 +255,7 @@ public final class PodEventGameTest {
         var registries = helper.getLevel().registryAccess();
         TableBlockEntity table = tableAt(helper, origin);
         TableBlockEntity reloaded = new TableBlockEntity(origin, helper.getLevel().getBlockState(origin));
-        reloaded.loadWithComponents(table.saveWithoutMetadata(registries), registries);
+        Fixtures.load(reloaded, table.saveWithoutMetadata(registries), registries);
         if (reloaded.podRecord().isEmpty() || !reloaded.podRecord().get().equals(table.podRecord().orElse(null))) {
             helper.fail("the record of the event's packs did not survive a save");
             return;

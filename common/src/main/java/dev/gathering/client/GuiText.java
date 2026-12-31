@@ -2,7 +2,7 @@ package dev.gathering.client;
 
 import dev.gathering.core.ui.TextScale;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
@@ -75,7 +75,7 @@ public final class GuiText {
 
     /** Draws left-aligned at {@code x}, shrinking or trimming to sit inside {@code maxWidth}. */
     public static void draw(
-            GuiGraphics graphics, Font font, Component text, int x, int y, int maxWidth, int color) {
+            GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int maxWidth, int color) {
         drawFitted(graphics, font, text, x, y, maxWidth, color, NO_SHADOW);
     }
 
@@ -90,7 +90,7 @@ public final class GuiText {
      * the panel was in the way. Taking it off means the writing has to hold up on its own.
      */
     public static void drawOverTheBoard(
-            GuiGraphics graphics, Font font, Component text, int x, int y, int maxWidth, int color) {
+            GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int maxWidth, int color) {
         drawFitted(graphics, font, text, x, y, maxWidth, color, SHADOWED);
     }
 
@@ -100,7 +100,7 @@ public final class GuiText {
 
     /** Draws centered on {@code centerX}, shrinking or trimming to sit inside {@code maxWidth}. */
     public static void drawCentered(
-            GuiGraphics graphics, Font font, Component text, int centerX, int y, int maxWidth, int color) {
+            GuiGraphicsExtractor graphics, Font font, Component text, int centerX, int y, int maxWidth, int color) {
         drawFitted(graphics, font, text,
                 centerX - width(font, text, maxWidth) / 2, y, maxWidth, color, NO_SHADOW);
     }
@@ -154,11 +154,11 @@ public final class GuiText {
      * trimming it makes it untrue; breaking it costs a line of height and keeps every word.
      */
     public static int drawWrappedCentered(
-            GuiGraphics graphics, Font font, Component text, int centerX, int y, int maxWidth,
+            GuiGraphicsExtractor graphics, Font font, Component text, int centerX, int y, int maxWidth,
             int color) {
         int line = y;
         for (FormattedCharSequence row : font.split(text, Math.max(1, maxWidth))) {
-            graphics.drawString(font, row, centerX - font.width(row) / 2, line, color, false);
+            graphics.text(font, row, centerX - font.width(row) / 2, line, color, false);
             line += font.lineHeight + 1;
         }
         return line - y;
@@ -178,7 +178,7 @@ public final class GuiText {
      * is tall at it.
      */
     public static void drawWholeInBox(
-            GuiGraphics graphics, Font font, Component text, int x, int y, int width, int height,
+            GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int width, int height,
             int color) {
         int centerX = x + width / 2;
         int lineY = y + height / 2 - font.lineHeight / 2;
@@ -206,22 +206,22 @@ public final class GuiText {
 
     /** Rows already broken, each centered on {@code centerX}, the first at {@code top}, all at one scale. */
     private static void drawRows(
-            GuiGraphics graphics, Font font, java.util.List<FormattedCharSequence> rows, int centerX, float top,
+            GuiGraphicsExtractor graphics, Font font, java.util.List<FormattedCharSequence> rows, int centerX, float top,
             float scale, int color) {
         if (!TextScale.isSane(scale)) {
             // Counted like any other line drawn at a size nobody asked for: see drawAt.
             wrongScales++;
             scale = TextScale.sane(scale);
         }
-        graphics.pose().pushPose();
-        graphics.pose().translate(centerX, top, 0f);
-        graphics.pose().scale(scale, scale, 1f);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(centerX, top);
+        graphics.pose().scale(scale, scale);
         int line = 0;
         for (FormattedCharSequence row : rows) {
-            graphics.drawString(font, row, -font.width(row) / 2, line, color, false);
+            graphics.text(font, row, -font.width(row) / 2, line, color, false);
             line += font.lineHeight + 1;
         }
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     /**
@@ -254,10 +254,10 @@ public final class GuiText {
 
     /** Draws text over as many lines as it needs, breaking on words. */
     public static void drawWrapped(
-            GuiGraphics graphics, Font font, Component text, int x, int y, int maxWidth, int color) {
+            GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int maxWidth, int color) {
         int line = y;
         for (FormattedCharSequence row : font.split(text, Math.max(1, maxWidth))) {
-            graphics.drawString(font, row, x, line, color, false);
+            graphics.text(font, row, x, line, color, false);
             line += font.lineHeight + 1;
         }
     }
@@ -300,7 +300,7 @@ public final class GuiText {
 
     /** Draws centered on {@code centerX} at exactly this scale, whatever the text's own width. */
     public static void drawCenteredAt(
-            GuiGraphics graphics, Font font, Component text, int centerX, int y,
+            GuiGraphicsExtractor graphics, Font font, Component text, int centerX, int y,
             float scale, int color) {
         drawAt(graphics, font, text, centerX - font.width(text) * scale / 2f, y, scale, color);
     }
@@ -313,14 +313,14 @@ public final class GuiText {
      * the words having been dropped in rather than laid out.
      */
     public static void drawFlushRight(
-            GuiGraphics graphics, Font font, Component text, int rightX, int y,
+            GuiGraphicsExtractor graphics, Font font, Component text, int rightX, int y,
             float scale, int color) {
         drawAt(graphics, font, text, rightX - font.width(text) * scale, y, scale, color);
     }
 
     /** Draws with its left-hand end at {@code leftX}, at exactly this scale. */
     public static void drawFlushLeft(
-            GuiGraphics graphics, Font font, Component text, int leftX, int y,
+            GuiGraphicsExtractor graphics, Font font, Component text, int leftX, int y,
             float scale, int color) {
         drawAt(graphics, font, text, leftX, y, scale, color);
     }
@@ -333,7 +333,7 @@ public final class GuiText {
      * the whole line, and cut short only below the smallest size text is drawn at anywhere.
      */
     public static void drawUpTo(
-            GuiGraphics graphics, Font font, Component text, int x, int y, int maxWidth, float scale,
+            GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int maxWidth, float scale,
             int color) {
         int width = font.width(text);
         if (width <= 0 || maxWidth <= 0) {
@@ -355,13 +355,13 @@ public final class GuiText {
      * sizes as it has lengths, which reads as unfinished however correct each line is.
      */
     public static void drawExactly(
-            GuiGraphics graphics, Font font, Component text, int x, int y, float scale,
+            GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, float scale,
             int color) {
         drawAt(graphics, font, text, x, y, scale, color);
     }
 
     private static void drawAt(
-            GuiGraphics graphics, Font font, Component text, float x, int y,
+            GuiGraphicsExtractor graphics, Font font, Component text, float x, int y,
             float scale, int color) {
         if (!TextScale.isSane(scale)) {
             // Almost always an int width handed to the float scale parameter - the two ways
@@ -377,18 +377,18 @@ public final class GuiText {
 
     /** The same, for text that has already been laid out - a trimmed line, say. */
     private static void drawAt(
-            GuiGraphics graphics, Font font, FormattedCharSequence sequence, float x, int y,
+            GuiGraphicsExtractor graphics, Font font, FormattedCharSequence sequence, float x, int y,
             float scale, int color) {
         if (!TextScale.isSane(scale)) {
             wrongScales++;
             scale = TextScale.sane(scale);
         }
-        graphics.pose().pushPose();
+        graphics.pose().pushMatrix();
         graphics.pose().translate(
-                x, y + (font.lineHeight - font.lineHeight * scale) / 2f, 0f);
-        graphics.pose().scale(scale, scale, 1f);
-        graphics.drawString(font, sequence, 0, 0, color, false);
-        graphics.pose().popPose();
+                x, y + (font.lineHeight - font.lineHeight * scale) / 2f);
+        graphics.pose().scale(scale, scale);
+        graphics.text(font, sequence, 0, 0, color, false);
+        graphics.pose().popMatrix();
     }
 
     /**
@@ -404,7 +404,7 @@ public final class GuiText {
      * ellipsis is not information, it is a smudge on the card.
      */
     public static void drawTrimmed(
-            GuiGraphics graphics, Font font, Component text, int x, int y, int maxWidth,
+            GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int maxWidth,
             int leastWidth, int color) {
         drawTrimmedAt(graphics, font, text, x, y, maxWidth, leastWidth, 1f, color);
     }
@@ -416,7 +416,7 @@ public final class GuiText {
      * still happens at that scale, in the space the scaled letters actually take.
      */
     public static void drawTrimmedAt(
-            GuiGraphics graphics, Font font, Component text, int x, int y, int maxWidth,
+            GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int maxWidth,
             int leastWidth, float scale, int color) {
         if (maxWidth < leastWidth || scale <= 0f) {
             return;
@@ -444,7 +444,7 @@ public final class GuiText {
      * a string here would quietly drop the styling a caller went to the trouble of adding.
      */
     private static void drawFitted(
-            GuiGraphics graphics, Font font, Component text, int x, int y, int maxWidth, int color,
+            GuiGraphicsExtractor graphics, Font font, Component text, int x, int y, int maxWidth, int color,
             boolean shadow) {
         if (maxWidth <= 0) {
             return;
@@ -456,7 +456,7 @@ public final class GuiText {
         float asked = askedScale();
         if (width * asked <= maxWidth) {
             if (asked == 1f) {
-                graphics.drawString(font, text, x, y, color, shadow);
+                graphics.text(font, text, x, y, color, shadow);
                 return;
             }
             drawScaled(graphics, font,
@@ -467,7 +467,7 @@ public final class GuiText {
             // Asked for more than fits, but it fits at its own size, so it is drawn at its own
             // size. Somebody who turns text up does not want the rows that were already full
             // to start losing their tails to an ellipsis.
-            graphics.drawString(font, text, x, y, color, shadow);
+            graphics.text(font, text, x, y, color, shadow);
             return;
         }
 
@@ -496,12 +496,12 @@ public final class GuiText {
      * size is.
      */
     private static void drawScaled(
-            GuiGraphics graphics, Font font, FormattedCharSequence sequence,
+            GuiGraphicsExtractor graphics, Font font, FormattedCharSequence sequence,
             int x, int y, float scale, int color, boolean shadow) {
-        graphics.pose().pushPose();
-        graphics.pose().translate(x, y + (font.lineHeight - font.lineHeight * scale) / 2f, 0f);
-        graphics.pose().scale(scale, scale, 1f);
-        graphics.drawString(font, sequence, 0, 0, color, shadow);
-        graphics.pose().popPose();
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(x, y + (font.lineHeight - font.lineHeight * scale) / 2f);
+        graphics.pose().scale(scale, scale);
+        graphics.text(font, sequence, 0, 0, color, shadow);
+        graphics.pose().popMatrix();
     }
 }

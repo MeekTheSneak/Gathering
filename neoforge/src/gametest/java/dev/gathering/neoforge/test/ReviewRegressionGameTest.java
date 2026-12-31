@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.*;
 import dev.gathering.core.card.CardIdentity;
 import dev.gathering.core.format.FormatPresets;
@@ -15,11 +14,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.*;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.level.block.Blocks;
-import net.neoforged.neoforge.gametest.*;
 
 /** Acceptance tests in a disposable audit checkout; not a repository change. */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class ReviewRegressionGameTest {
     static CardComponent card() {return CardComponent.of(CardIdentity.ofPrinting(UUID.randomUUID()));}
     static DeckComponent withStory(CardComponent c) {

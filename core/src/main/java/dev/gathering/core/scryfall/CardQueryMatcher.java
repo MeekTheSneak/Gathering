@@ -16,26 +16,33 @@ public final class CardQueryMatcher {
     }
 
     public static boolean matches(CardQuery query, CardMetadata card) {
+        return closeness(query, card) < CardNames.NOT_ITS_NAME;
+    }
+
+    /**
+     * How well this card answers this query, lowest first; {@link CardNames#NOT_ITS_NAME} is not at all.
+     * <p>Scryfall accepts either half of a double-faced card's name and answers with the whole card, so
+     * more than one card in a reply can answer to the same name - and the first of them is not
+     * necessarily the one that was meant. A list with both Demonic Tutor and Emeritus of Woe // Demonic
+     * Tutor in it has two cards answering "Demonic Tutor", and only one of them is Demonic Tutor.
+     */
+    static int closeness(CardQuery query, CardMetadata card) {
         if (query == null || card == null) {
-            return false;
+            return CardNames.NOT_ITS_NAME;
         }
         return switch (query) {
-            case CardQuery.ById byId -> byId.id().equals(card.scryfallId());
-            case CardQuery.ByName byName -> namesMatch(byName.name(), card);
-            case CardQuery.ByNameInSet byNameInSet ->
-                    namesMatch(byNameInSet.name(), card) && equalsIgnoreCase(byNameInSet.setCode(), card.setCode());
+            case CardQuery.ById byId -> exactlyIf(byId.id().equals(card.scryfallId()));
+            case CardQuery.ByName byName -> CardNames.closeness(byName.name(), card);
+            case CardQuery.ByNameInSet byNameInSet -> equalsIgnoreCase(byNameInSet.setCode(), card.setCode())
+                    ? CardNames.closeness(byNameInSet.name(), card) : CardNames.NOT_ITS_NAME;
             case CardQuery.ByPrinting byPrinting ->
-                    equalsIgnoreCase(byPrinting.setCode(), card.setCode())
-                            && equalsIgnoreCase(byPrinting.collectorNumber(), card.collectorNumber());
+                    exactlyIf(equalsIgnoreCase(byPrinting.setCode(), card.setCode())
+                            && equalsIgnoreCase(byPrinting.collectorNumber(), card.collectorNumber()));
         };
     }
 
-    /** Scryfall accepts either half of a double-faced card's name and answers with the whole card. */
-    private static boolean namesMatch(String requested, CardMetadata card) {
-        if (equalsIgnoreCase(requested, card.name())) {
-            return true;
-        }
-        return card.faces().stream().anyMatch(face -> equalsIgnoreCase(requested, face.name()));
+    private static int exactlyIf(boolean itIs) {
+        return itIs ? CardNames.WHOLE : CardNames.NOT_ITS_NAME;
     }
 
     private static boolean equalsIgnoreCase(String a, String b) {

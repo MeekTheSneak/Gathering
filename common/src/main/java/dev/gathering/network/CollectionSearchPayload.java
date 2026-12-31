@@ -8,7 +8,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 
 /**
  * Client to server: show me this page of this collection.
- * <p>The search crosses rather than the collection, and how much of it will fit crosses with
+ * <p>The search crosses rather than the collection, and how much of it is wanted crosses with
  * it. Answered only for a collection block the
  * player is standing next to, because a payload naming a position is a payload naming any
  * position: without that check this would be a way to read every collection on the server
@@ -66,9 +66,8 @@ public record CollectionSearchPayload(
     public CollectionSearchPayload {
         query = query == null ? CollectionQuery.EVERYTHING : query;
         page = Math.max(0, page);
-        // How many rows the window has room for. Asked by the screen because the screen is
-        // the thing with a height: a page bigger than the box is rows nobody can see and,
-        // worse, rows somebody can click on without seeing.
+        // How many cards the screen wants at once, which is the screen's to say: the builder asks for
+        // what its window has room for, and the collection for pages of one size that it scrolls over.
         perPage = Math.clamp(perPage, 1, CollectionPagePayload.ROWS_PER_PAGE);
     }
 

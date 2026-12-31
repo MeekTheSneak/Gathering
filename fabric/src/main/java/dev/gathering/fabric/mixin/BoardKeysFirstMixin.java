@@ -3,6 +3,7 @@ package dev.gathering.fabric.mixin;
 import dev.gathering.client.TableScreen;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.input.KeyEvent;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -25,10 +26,9 @@ public abstract class BoardKeysFirstMixin {
     // Optional (require = 0): if another mod has changed this vanilla method so the hook cannot find its place, the
     // game still starts, and the board's verbs give way to those keys as they always did.
     @Inject(method = "keyPress", at = @At("HEAD"), cancellable = true, require = 0)
-    private void gathering$theBoardsVerbsFirst(long window, int key, int scanCode, int action, int modifiers,
-            CallbackInfo info) {
-        if (window == Minecraft.getInstance().getWindow().getWindow()
-                && TableScreen.takesAVerbsKeyFirst(key, scanCode, action, modifiers)) {
+    private void gathering$theBoardsVerbsFirst(long window, int action, KeyEvent event, CallbackInfo info) {
+        if (window == Minecraft.getInstance().getWindow().handle()
+                && TableScreen.takesAVerbsKeyFirst(action, event)) {
             info.cancel();
         }
     }

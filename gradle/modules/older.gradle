@@ -1,0 +1,41 @@
+// ---------------------------------------------------------------------------
+// Builds a module for an older Minecraft out of the same source as the newest: read through that version's names,
+// with that version's own files wherever it has any. See versions/README.md.
+// ---------------------------------------------------------------------------
+import gathering.OlderJava
+import gathering.OlderResources
+
+def version = file('..')
+
+sourceSets.configureEach { set ->
+    def shared = rootProject.file("${project.name}/src/${set.name}")
+    if (!shared.directory) {
+        return
+    }
+    def java = tasks.register(set.getTaskName('older', 'java'), OlderJava) {
+        it.shared = new File(shared, 'java')
+        it.instead = file("src/${set.name}/java")
+        it.names = new File(version, 'names.txt')
+        it.without = new File(version, 'without.txt')
+        it.into = layout.buildDirectory.dir("older/${set.name}/java")
+    }
+    def resources = tasks.register(set.getTaskName('older', 'resources'), OlderResources) {
+        it.shared = new File(shared, 'resources')
+        it.instead = file("src/${set.name}/resources")
+        it.into = layout.buildDirectory.dir("older/${set.name}/resources")
+    }
+    // The one that puts Minecraft together reads the module's resources too, for what it is to open up.
+    tasks.matching { it.name == 'createMinecraftArtifacts' }.configureEach { it.dependsOn(resources) }
+    set.java.srcDir(java.flatMap { it.into })
+    set.resources.srcDirs = set.resources.srcDirs.findAll { it.path.contains('generated') } + [resources.flatMap { it.into }]
+}
+
+dependencies {
+    // What may be null is marked with these, which newer Minecrafts bring along themselves. Read by the compiler
+    // and by nobody after it.
+    compileOnly 'org.jspecify:jspecify:1.0.0'
+}
+
+if (project.hasProperty('handAuthored')) {
+    ext.handAuthored = layout.buildDirectory.dir('older/main/resources').get().asFile
+}

@@ -195,6 +195,13 @@ public final class ServerSettings {
         LOGGER.info("Gathering is running with import {} and collection {}",
                 config.modes().importEnabled() ? "on" : "off",
                 config.modes().collectionEnabled() ? "on" : "off");
+        String takes = config.collecting().sealedPriceItem();
+        if (config.modes().collectionEnabled() && !GatheringConfig.DEFAULT_PRICE_ITEM.equals(takes)) {
+            // Somebody's own choice, and one they may have forgotten making: the shop that will not take the
+            // coins this mod puts in chests looks like a shop that is broken.
+            LOGGER.info("Card shops here take {} rather than {}, because {} says so "
+                    + "(collection.sealed_price_item)", takes, GatheringConfig.DEFAULT_PRICE_ITEM, FILE_NAME);
+        }
         return config;
     }
 }

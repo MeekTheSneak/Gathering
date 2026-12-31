@@ -4,6 +4,7 @@ import dev.gathering.core.story.CardStory;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.item.StoryComponent;
+import dev.gathering.server.SavedTags;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -12,7 +13,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -31,7 +31,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * ordinary copy of its printing. Histories are public - anybody holding the card can read one - so they
  * travel to clients with the card and give nothing away.
  */
-public class DisplayCaseBlockEntity extends BlockEntity {
+public class DisplayCaseBlockEntity extends SavedBlockEntity {
 
     /** The block entity's own id, which both loaders register it under. */
     public static final String ID = "display_case";
@@ -187,6 +187,7 @@ public class DisplayCaseBlockEntity extends BlockEntity {
             stacks.add(dev.gathering.item.CardItem.of(card));
         }
         setChanged();
+        dev.gathering.server.WorldSaves.soon(this);
         if (level != null) {
             // The card is drawn in the world, so every client that can see the block has to be told.
             level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
@@ -194,21 +195,20 @@ public class DisplayCaseBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
-        owner = tag.hasUUID(OWNER_KEY) ? tag.getUUID(OWNER_KEY) : null;
-        locked = tag.getBoolean(LOCKED_KEY);
+    protected void read(CompoundTag tag, HolderLookup.Provider registries) {
+        owner = SavedTags.hasUuid(tag, OWNER_KEY) ? SavedTags.uuid(tag, OWNER_KEY) : null;
+        locked = tag.getBooleanOr(LOCKED_KEY, false);
         cards.clear();
         stories.clear();
         // The one-card key first, so a case put down before it held four keeps what is in it. A case that
         // old kept no stories, and neither did one written before stories were kept beside each card: both
         // read as cards that remember nothing, which is what they were saved as.
         if (tag.contains(CARD_KEY)) {
-            readOne(tag.getCompound(CARD_KEY));
+            readOne(tag.getCompoundOrEmpty(CARD_KEY));
         }
-        net.minecraft.nbt.ListTag written = tag.getList(CARDS_KEY, net.minecraft.nbt.Tag.TAG_COMPOUND);
+        net.minecraft.nbt.ListTag written = tag.getListOrEmpty(CARDS_KEY);
         for (int index = 0; index < written.size() && cards.size() < HOLDS; index++) {
-            readOne(written.getCompound(index));
+            readOne(written.getCompoundOrEmpty(index));
         }
         stacks.clear();
         for (CardComponent card : cards) {
@@ -234,10 +234,9 @@ public class DisplayCaseBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void write(CompoundTag tag, HolderLookup.Provider registries) {
         if (owner != null) {
-            tag.putUUID(OWNER_KEY, owner);
+            SavedTags.putUuid(tag, OWNER_KEY, owner);
         }
         if (locked) {
             tag.putBoolean(LOCKED_KEY, true);

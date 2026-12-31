@@ -3,6 +3,7 @@ package dev.gathering.core.config;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -166,6 +167,59 @@ class TomlTest {
             assertThat(toml.flag("modes.import_enabled", true)).isTrue();
             assertThat(toml.unknownKeys(List.of())).isEmpty();
         }
+    }
+
+    @Test
+    @DisplayName("read for what it can give, a bad line costs that line and no other")
+    void aBadLineCostsOnlyItself() throws Exception {
+        List<TomlException> refused = new ArrayList<>();
+        Toml toml = Toml.readWhatItCan("""
+                [gui]
+                theme = "gathering:blue"
+                scale = huge
+                [table]
+                on_the_block
+                sounds = false
+                sounds = true
+                """, refused::add);
+
+        assertThat(refused).extracting(TomlException::line).containsExactly(3, 5, 7);
+        assertThat(toml.string("gui.theme", "")).isEqualTo("gathering:blue");
+        assertThat(toml.has("gui.scale")).isFalse();
+        assertThat(toml.flag("table.sounds", true)).isFalse();
+    }
+
+    @Test
+    @DisplayName("what is under a heading nobody can read is left out, not put under the one before it")
+    void aBadHeadingTakesItsSettingsWithIt() throws Exception {
+        List<TomlException> refused = new ArrayList<>();
+        Toml toml = Toml.readWhatItCan("""
+                [gui]
+                scale = 1
+                [table
+                scale = 2
+                volume = 3
+                [feedback]
+                volume = 4
+                """, refused::add);
+
+        assertThat(refused).extracting(TomlException::line).containsExactly(3);
+        assertThat(toml.number("gui.scale", 0)).isEqualTo(1);
+        assertThat(toml.has("gui.volume")).isFalse();
+        assertThat(toml.number("feedback.volume", 0)).isEqualTo(4);
+    }
+
+    @Test
+    @DisplayName("a file with nothing wrong with it reads the same either way")
+    void aGoodFileReadsTheSameEitherWay() throws Exception {
+        String text = GatheringConfig.defaultFileText();
+
+        Toml whole = Toml.read(text);
+        Toml lenient = Toml.readWhatItCan(text, unreadable -> {
+            throw new AssertionError(unreadable);
+        });
+
+        assertThat(lenient.unknownKeys(List.of())).isEqualTo(whole.unknownKeys(List.of())).isNotEmpty();
     }
 
     private static void assertMalformed(String text, int line, String says) {

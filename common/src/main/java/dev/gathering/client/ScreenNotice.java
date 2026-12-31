@@ -3,11 +3,11 @@ package dev.gathering.client;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.ui.NoticeLine;
 import dev.gathering.core.ui.Rect;
-import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Util;
 
 /**
  * The mod's one voice for an answer the player needs now.
@@ -30,10 +30,8 @@ public final class ScreenNotice {
     private static final int TEXT = 0x00E0B15A;
 
     /**
-     * How far the notice sits above everything else drawn on the screen.
-     * <p>A slot's item is drawn at depth 150 and the inspect panel sits with the tooltips at
-     * 400; a notice drawn at the ordinary depth would come out behind both, which for the one
-     * thing on the screen that has to be read is exactly wrong.
+     * In front of a slot's item and of the inspect panel, which sits with the tooltips: a notice behind either
+     * would be the one thing on the screen that has to be read, unreadable. See {@link GameUi#lift}.
      */
     private static final float OVER_EVERYTHING = 500f;
 
@@ -66,7 +64,7 @@ public final class ScreenNotice {
      * <p>Called from each loader's screen hook and its HUD hook, so a notice said inside a
      * screen carries on fading where the player can see it when they close the screen.
      */
-    public static void render(GuiGraphics graphics, int screenWidth, int screenHeight) {
+    public static void render(GuiGraphicsExtractor graphics, int screenWidth, int screenHeight) {
         Component said = line;
         if (said == null) {
             return;
@@ -90,8 +88,7 @@ public final class ScreenNotice {
         if (box.isEmpty()) {
             return;
         }
-        graphics.pose().pushPose();
-        graphics.pose().translate(0f, 0f, OVER_EVERYTHING);
+        GameUi.lift(graphics, OVER_EVERYTHING);
         GatheringSprites.draw(graphics, Element.PANEL,
                 box.x(), box.y(), box.width(), box.height(), (alpha << 24) | 0xFFFFFF);
         // Down the middle of the box rather than a fixed distance from its top: the box is now as
@@ -101,7 +98,7 @@ public final class ScreenNotice {
                 (int) Math.round(box.centerX()),
                 box.y() + Math.max(inset, (box.height() - font.lineHeight) / 2),
                 box.width() - inset * 2, (alpha << 24) | TEXT);
-        graphics.pose().popPose();
+        GameUi.lower(graphics);
     }
 
     /**

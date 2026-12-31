@@ -3,13 +3,17 @@ package dev.gathering.core.collection;
 import dev.gathering.core.card.CardFace;
 import dev.gathering.core.card.CardMetadata;
 import dev.gathering.core.card.Rarity;
+import dev.gathering.core.text.Folded;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * What somebody typed into a collection's search box, as something that can be asked of a card.
@@ -49,7 +53,7 @@ public final class CardSearch {
         RARITY,
         SET,
         COUNT,
-        /** {@code is:foil}, {@code is:known} - the yes-or-no questions. */
+        /** {@code is:foil}, {@code is:creature} - the yes-or-no questions. */
         IS
     }
 
@@ -62,7 +66,7 @@ public final class CardSearch {
     public record Term(Field field, Op op, String value, boolean negated) {
 
         public Term {
-            value = value == null ? "" : value.trim().toLowerCase(Locale.ROOT);
+            value = lower(value).trim();
         }
     }
 
@@ -108,6 +112,9 @@ public final class CardSearch {
             Map.entry("jund", "BRG"), Map.entry("naya", "RGW"), Map.entry("abzan", "WBG"),
             Map.entry("jeskai", "URW"), Map.entry("sultai", "BGU"), Map.entry("mardu", "RWB"),
             Map.entry("temur", "GUR"), Map.entry("wubrg", "WUBRG"), Map.entry("rainbow", "WUBRG"));
+
+    /** More than one color, whichever they are. Read as letters, "m" is no color and "multicolor" is colorless. */
+    private static final Set<String> MORE_THAN_ONE = Set.of("m", "multi", "multicolor", "multicolored", "gold");
 
     // ------------------------------------------------------------------ parsing
 
@@ -216,6 +223,15 @@ public final class CardSearch {
      * @param count how many copies the collection holds, for {@code count>=4}
      */
     public static boolean matches(CardMetadata about, int count, List<Term> terms) {
+        return matches(about, count, false, terms);
+    }
+
+    /**
+     * The same of one row of a collection, which also knows whether its copies are foil.
+     * <p>That is a fact about the cardboard rather than the card, so it has to be handed in, and it
+     * was not: {@code is:foil} was in the language and always answered no.
+     */
+    static boolean matches(CardMetadata about, int count, boolean foil, List<Term> terms) {
         if (terms == null || terms.isEmpty()) {
             return true;
         }
@@ -227,14 +243,14 @@ public final class CardSearch {
             return false;
         }
         for (Term term : terms) {
-            if (answers(about, count, term) == term.negated()) {
+            if (answers(about, count, foil, term) == term.negated()) {
                 return false;
             }
         }
         return true;
     }
 
-    private static boolean answers(CardMetadata about, int count, Term term) {
+    private static boolean answers(CardMetadata about, int count, boolean foil, Term term) {
         return switch (term.field()) {
             case ANY -> lower(about.name()).contains(term.value())
                     || lower(about.typeLine()).contains(term.value())
@@ -243,9 +259,12 @@ public final class CardSearch {
             case NAME -> lower(about.name()).contains(term.value());
             case ORACLE -> everyFaceText(about).contains(term.value());
             case TYPE -> everyFaceTypeLine(about).contains(term.value());
-            case MANA_COST -> lower(about.manaCost()).contains(term.value());
+            case MANA_COST -> manaAnswers(about.manaCost(), term);
+            // An equals sign means that set and no other. "s:con" is Conflux and every set with those three
+            // letters in its name, which is right for something typed and wrong for a set somebody picked.
             case SET -> lower(about.setCode()).equals(term.value())
-                    || lower(about.setName()).contains(term.value());
+                    || (term.op() == Op.EQUALS ? lower(about.setName()).equals(term.value())
+                            : lower(about.setName()).contains(term.value()));
             case COLOR -> colorsAnswer(about.colors(), term);
             case IDENTITY -> colorsAnswer(about.colorIdentity(), term);
             case MANA_VALUE -> numberAnswers(about.cmc(), term);
@@ -255,7 +274,7 @@ public final class CardSearch {
                     .map(toughness -> numberAnswers(toughness, term)).orElse(false);
             case COUNT -> numberAnswers(count, term);
             case RARITY -> rarityAnswers(about.rarity(), term);
-            case IS -> isAnswers(about, term);
+            case IS -> term.value().equals("foil") ? foil : isAnswers(about, term);
         };
     }
 
@@ -264,38 +283,108 @@ public final class CardSearch {
      * <p>The three readings people actually want: <em>at least</em> these colors (the plain
      * colon, and how somebody asks for "my Gruul cards"), <em>exactly</em> these, and
      * <em>within</em> these, which is the one a commander deck is built on - every card whose
-     * identity fits inside the commander's.
+     * identity fits inside the commander's. So within is what the plain colon means of an
+     * identity, as it is on Scryfall: {@code id:rg} is what may go in a Gruul deck.
      */
     private static boolean colorsAnswer(Set<String> has, Term term) {
-        Set<String> wanted = colorsIn(term.value());
         Set<String> mine = upperCased(has);
+        if (term.value().isEmpty()) {
+            // Half a term, which is the ordinary state of a box somebody is typing into.
+            return true;
+        }
+        if (MORE_THAN_ONE.contains(term.value())) {
+            return mine.size() > 1 != (term.op() == Op.NOT_EQUALS);
+        }
+        if (number(term.value()).isPresent()) {
+            return numberAnswers(mine.size(), term);
+        }
+        Set<String> wanted = colorsIn(term.value());
         if (wanted.contains("C")) {
             // Colorless is the absence of color rather than one of them, so it is its own
             // question: nothing else in the term matters and having any color is a no.
-            return mine.isEmpty();
+            return mine.isEmpty() != (term.op() == Op.NOT_EQUALS);
         }
         if (wanted.isEmpty()) {
-            return true;
+            return false;
         }
         return switch (term.op()) {
             case EQUALS -> mine.equals(wanted);
             case NOT_EQUALS -> !mine.equals(wanted);
-            case AT_MOST, LESS -> wanted.containsAll(mine);
-            default -> mine.containsAll(wanted);
+            case AT_MOST -> wanted.containsAll(mine);
+            case LESS -> wanted.containsAll(mine) && !mine.equals(wanted);
+            case AT_LEAST -> mine.containsAll(wanted);
+            case GREATER -> mine.containsAll(wanted) && !mine.equals(wanted);
+            case CONTAINS -> term.field() == Field.IDENTITY ? wanted.containsAll(mine) : mine.containsAll(wanted);
         };
     }
 
-    /** The colors in a term: a guild name, a color word, or a run of letters. */
-    private static Set<String> colorsIn(String value) {
-        String word = value.trim().toLowerCase(Locale.ROOT);
+    /**
+     * The colors in a term: a guild name, a color word, or a run of letters.
+     * <p>None where it is not one of those. Taking whichever letters happened to be colors made
+     * "purple" blue and red.
+     */
+    private static Set<String> colorsIn(String word) {
         String letters = COLOR_WORDS.getOrDefault(word, word.toUpperCase(Locale.ROOT));
         Set<String> found = new LinkedHashSet<>();
         for (char letter : letters.toCharArray()) {
-            if ("WUBRGC".indexOf(letter) >= 0) {
-                found.add(String.valueOf(letter));
+            if ("WUBRGC".indexOf(letter) < 0) {
+                return Set.of();
             }
+            found.add(String.valueOf(letter));
         }
         return found;
+    }
+
+    /**
+     * A mana cost, typed as {@code 2ww} or as {@code {2}{W}{W}}, in any order.
+     * <p>The plain colon means at least these symbols, as it does for colors. Compared as text it only
+     * ever answered somebody who typed the braces, and typed them in the printed order. Either half
+     * of a split card may answer: nobody casts both for one price.
+     */
+    private static boolean manaAnswers(String cost, Term term) {
+        Map<String, Integer> asked = manaIn(term.value());
+        for (String half : lower(cost).split("//")) {
+            Map<String, Integer> has = manaIn(half);
+            boolean answers = switch (term.op()) {
+                case EQUALS -> has.equals(asked);
+                case NOT_EQUALS -> !has.equals(asked);
+                case AT_MOST -> holds(asked, has);
+                case LESS -> holds(asked, has) && !has.equals(asked);
+                case GREATER -> holds(has, asked) && !has.equals(asked);
+                case AT_LEAST, CONTAINS -> holds(has, asked);
+            };
+            if (answers) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** What a cost asks for: how many of each symbol, with the generic part under {@link #GENERIC}. */
+    private static Map<String, Integer> manaIn(String cost) {
+        Map<String, Integer> symbols = new HashMap<>();
+        Matcher symbol = MANA_SYMBOL.matcher(cost);
+        while (symbol.find()) {
+            String said = symbol.group(1) != null ? symbol.group(1) : symbol.group();
+            if (said.chars().allMatch(Character::isDigit)) {
+                symbols.merge(GENERIC, Integer.parseInt(said), Integer::sum);
+            } else {
+                symbols.merge(said, 1, Integer::sum);
+            }
+        }
+        // {0} and no generic mana at all are the same amount of it.
+        symbols.remove(GENERIC, 0);
+        return symbols;
+    }
+
+    private static final String GENERIC = "generic";
+
+    /** A symbol in its braces, a number of at most four digits, or one bare letter. */
+    private static final Pattern MANA_SYMBOL = Pattern.compile("\\{([^{}]{1,8})\\}|\\d{1,4}|[^\\s\\d{}]");
+
+    private static boolean holds(Map<String, Integer> has, Map<String, Integer> asked) {
+        return asked.entrySet().stream()
+                .allMatch(symbol -> has.getOrDefault(symbol.getKey(), 0) >= symbol.getValue());
     }
 
     /**
@@ -333,7 +422,6 @@ public final class CardSearch {
 
     private static boolean isAnswers(CardMetadata about, Term term) {
         return switch (term.value()) {
-            case "foil" -> false;
             case "creature", "land", "instant", "sorcery", "artifact", "enchantment",
                  "planeswalker", "battle", "legendary", "basic", "snow" ->
                     everyFaceTypeLine(about).contains(term.value());
@@ -420,6 +508,6 @@ public final class CardSearch {
     }
 
     private static String lower(String value) {
-        return value == null ? "" : value.toLowerCase(Locale.ROOT);
+        return Folded.of(value);
     }
 }

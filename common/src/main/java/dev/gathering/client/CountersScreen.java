@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -84,6 +84,7 @@ public final class CountersScreen extends ChildScreen {
 
     private Rect panel = Rect.NONE;
     private EditBox customName;
+    private final FocusKeeper focus = new FocusKeeper();
 
     /**
      * What the panel was last laid out for, so the screen knows when it needs rebuilding.
@@ -239,8 +240,19 @@ public final class CountersScreen extends ChildScreen {
 
     private List<String> named = List.of();
 
+    /**
+     * Built again with the keyboard, and whatever is half typed in the box, left where they were.
+     * <p>The panel is built again whenever a counter appears or goes anywhere on the subject, which on a
+     * shared board is whenever anybody else feels like it: a name being typed was wiped in the middle of
+     * the word because another player had put a loyalty counter on something.
+     */
+    private void refresh() {
+        focus.rebuild(this, this::rebuildWidgets, () -> "done");
+    }
+
     @Override
     protected void init() {
+        String typed = customName == null ? "" : customName.getValue();
         List<String> present = new ArrayList<>(current().keySet());
         builtRows = List.copyOf(present);
         builtButtons = common();
@@ -259,7 +271,7 @@ public final class CountersScreen extends ChildScreen {
         // What is on it now, each with a minus and a plus.
         for (int index = 0; index < layout.counterRows(); index++) {
             String name = present.get(this.scroll + index);
-            steppers(layout.counterRow(index), () -> change(name, -1), () -> change(name, 1));
+            steppers("counter:" + name, layout.counterRow(index), () -> change(name, -1), () -> change(name, 1));
         }
 
         // The ones worth a button. Adding one that is already there just adds another.
@@ -267,8 +279,8 @@ public final class CountersScreen extends ChildScreen {
         for (int index = 0; index < layout.commonRows() * CountersLayout.BUTTON_COLUMNS
                 && index < common.size(); index++) {
             String name = common.get(index);
-            addRenderableWidget(GatheringButtons.of(layout.commonButton(index),
-                    Component.literal(CounterText.name(name)), () -> change(name, 1)));
+            addRenderableWidget(focus.named("common:" + name, GatheringButtons.of(layout.commonButton(index),
+                    Component.literal(CounterText.name(name)), () -> change(name, 1))));
         }
 
         // Commander tax, one row per commander here, on a table that has commanders. A minus
@@ -276,7 +288,7 @@ public final class CountersScreen extends ChildScreen {
         // hour and cannot hold in their head.
         for (int index = 0; index < layout.taxRows(); index++) {
             CardInstanceId commander = taxed.get(index);
-            steppers(layout.taxRow(index),
+            steppers("tax:" + commander, layout.taxRow(index),
                     () -> castCommander(commander, -1), () -> castCommander(commander, 1));
         }
 
@@ -286,26 +298,27 @@ public final class CountersScreen extends ChildScreen {
                 Component.translatable("screen.gathering.counters.custom"));
         customName.setMaxLength(MAX_NAME);
         customName.setHint(Component.translatable("screen.gathering.counters.custom"));
-        addRenderableWidget(customName);
-        addRenderableWidget(GatheringButtons.of(
+        customName.setValue(typed);
+        addRenderableWidget(focus.named("custom", customName));
+        addRenderableWidget(focus.named("add", GatheringButtons.of(
                 field.right() - 44, field.y(), 44, field.height(),
-                Component.translatable("screen.gathering.counters.add"), this::addCustom));
+                Component.translatable("screen.gathering.counters.add"), this::addCustom)));
 
         // Every change here has already been sent by the time it is drawn, so this closes
         // rather than confirms - but a panel whose only exit is a key nobody was told about
         // is a dead end, and the sibling screens all offer the same button.
-        addRenderableWidget(GatheringButtons.of(layout.done(),
-                Component.translatable("gui.done"), this::onClose));
+        addRenderableWidget(focus.named("done", GatheringButtons.of(layout.done(),
+                Component.translatable("gui.done"), this::onClose)));
     }
 
     /** The minus and plus at the right-hand end of a row, which every grid here has. */
-    private void steppers(Rect row, Runnable down, Runnable up) {
-        addRenderableWidget(GatheringButtons.of(
+    private void steppers(String what, Rect row, Runnable down, Runnable up) {
+        addRenderableWidget(focus.named(what + ":down", GatheringButtons.of(
                 row.right() - STEP_WIDTH * 2 - GAP, row.y(), STEP_WIDTH, row.height(),
-                Component.literal("-"), down));
-        addRenderableWidget(GatheringButtons.of(
+                Component.literal("-"), down)));
+        addRenderableWidget(focus.named(what + ":up", GatheringButtons.of(
                 row.right() - STEP_WIDTH, row.y(), STEP_WIDTH, row.height(),
-                Component.literal("+"), up));
+                Component.literal("+"), up)));
     }
 
     private void addCustom() {
@@ -497,7 +510,7 @@ public final class CountersScreen extends ChildScreen {
                 // button - the panel is sized around how many there are, so one appearing
                 // without a rebuild is a button drawn off the bottom of its own box.
                 || !common().equals(builtButtons)) {
-            rebuildWidgets();
+            refresh();
         }
     }
 
@@ -563,23 +576,23 @@ public final class CountersScreen extends ChildScreen {
             int wanted = Math.max(0, Math.min(scroll - (int) Math.signum(scrollY), most));
             if (wanted != scroll) {
                 scroll = wanted;
-                rebuildWidgets();
+                refresh();
             }
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
     }
 
-    /** Behind the widgets. Drawn in render(), the panel covers every button on the screen. */
+    /** Behind the widgets. Drawn after them, the panel covers every button on the screen. */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         if (layout == null) {
             return;
         }
@@ -623,7 +636,7 @@ public final class CountersScreen extends ChildScreen {
      * <p>Counted in casts and shown in mana, because casts are what the rule counts and mana
      * is what the player is about to pay. Two more for every cast that came before.
      */
-    private void renderCommanderTax(GuiGraphics graphics) {
+    private void renderCommanderTax(GuiGraphicsExtractor graphics) {
         taxRowsDrawn = 0;
         if (layout.tax().isEmpty()) {
             return;

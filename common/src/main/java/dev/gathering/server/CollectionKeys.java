@@ -125,7 +125,7 @@ public final class CollectionKeys {
             return;
         }
         BlockPos where = payload.where().immutable();
-        int pressed = player.getServer() == null ? 0 : player.getServer().getTickCount();
+        int pressed = player.level().getServer() == null ? 0 : player.level().getServer().getTickCount();
         whoIs(player, collection, payload.name().trim(), who -> askThenHandOver(player, where, who, pressed));
     }
 
@@ -154,7 +154,7 @@ public final class CollectionKeys {
                 || asked == null || asked >= pressed) {
             askedBefore.put(where, player.getUUID());
             askedAbout.put(where, who);
-            askedWhen.put(where, player.getServer() == null ? 0 : player.getServer().getTickCount());
+            askedWhen.put(where, player.level().getServer() == null ? 0 : player.level().getServer().getTickCount());
             Notices.tell(player, Component.translatable(
                     "message.gathering.collection_hand_over_sure", nameOf(player, who)));
             return;
@@ -234,7 +234,7 @@ public final class CollectionKeys {
      */
     private static void whoIs(ServerPlayer asking, CollectionBlockEntity collection, String name,
             java.util.function.Consumer<UUID> then) {
-        net.minecraft.server.MinecraftServer server = asking.getServer();
+        net.minecraft.server.MinecraftServer server = asking.level().getServer();
         if (name.isEmpty() || server == null) {
             noSuchPlayer(asking, name);
             return;
@@ -250,7 +250,7 @@ public final class CollectionKeys {
                 return;
             }
         }
-        net.minecraft.server.players.GameProfileCache cache = profiles(server);
+        net.minecraft.server.players.UserNameToIdResolver cache = profiles(server);
         // Nobody is called anything a player cannot be called, so that is not worth a question.
         if (cache == null || !net.minecraft.util.StringUtil.isValidPlayerName(name)) {
             noSuchPlayer(asking, name);
@@ -264,7 +264,7 @@ public final class CollectionKeys {
         // server's queue in the order it was asked. A lookup that finished before anything was
         // waiting for it ran its answer there and then instead, ahead of answers to earlier presses
         // still in the queue - and two presses on one row could land the wrong way round.
-        java.util.concurrent.CompletableFuture<Optional<com.mojang.authlib.GameProfile>> lookup =
+        java.util.concurrent.CompletableFuture<Optional<net.minecraft.server.players.NameAndId>> lookup =
                 new java.util.concurrent.CompletableFuture<>();
         lookup.whenComplete(ServerRun.onServerThread(asking, (found, failure) -> {
             if (asking.hasDisconnected()) {
@@ -272,7 +272,7 @@ public final class CollectionKeys {
             }
             UUID who = failure != null || found == null
                     ? null
-                    : found.map(com.mojang.authlib.GameProfile::getId).orElse(null);
+                    : found.map(net.minecraft.server.players.NameAndId::id).orElse(null);
             if (who == null) {
                 noSuchPlayer(asking, name);
                 return;
@@ -343,28 +343,33 @@ public final class CollectionKeys {
      * A profile cache to ask instead of the server's, for a test. A game-test server has none at all,
      * which is why the lookup by name never ran in one.
      */
-    private static volatile net.minecraft.server.players.GameProfileCache standIn;
+    private static volatile net.minecraft.server.players.UserNameToIdResolver standIn;
 
     /** Asks this cache rather than the server's, until it is given null. */
-    static void profilesForTesting(net.minecraft.server.players.GameProfileCache cache) {
+    static void profilesForTesting(net.minecraft.server.players.UserNameToIdResolver cache) {
         standIn = cache;
     }
 
-    private static net.minecraft.server.players.GameProfileCache profiles(net.minecraft.server.MinecraftServer server) {
-        net.minecraft.server.players.GameProfileCache cache = standIn;
-        return cache != null ? cache : server.getProfileCache();
+    private static net.minecraft.server.players.UserNameToIdResolver profiles(net.minecraft.server.MinecraftServer server) {
+        net.minecraft.server.players.UserNameToIdResolver cache = standIn;
+        return cache != null ? cache : server.services().nameToIdCache();
     }
 
     /** What to call a player the owner has let in, or their id where the server has forgotten them. */
     private static String nameOf(ServerPlayer asking, UUID who) {
-        if (asking.getServer() != null) {
-            ServerPlayer online = asking.getServer().getPlayerList().getPlayer(who);
+        return nameOf(asking.level().getServer(), who);
+    }
+
+    /** The same, for a command, which may have no player behind it. */
+    public static String nameOf(net.minecraft.server.MinecraftServer server, UUID who) {
+        if (server != null) {
+            ServerPlayer online = server.getPlayerList().getPlayer(who);
             if (online != null) {
-                return online.getGameProfile().getName();
+                return online.getGameProfile().name();
             }
-            net.minecraft.server.players.GameProfileCache cache = profiles(asking.getServer());
+            net.minecraft.server.players.UserNameToIdResolver cache = profiles(server);
             Optional<String> remembered = cache == null ? Optional.empty()
-                    : cache.get(who).map(com.mojang.authlib.GameProfile::getName);
+                    : cache.get(who).map(net.minecraft.server.players.NameAndId::name);
             if (remembered.isPresent()) {
                 return remembered.get();
             }

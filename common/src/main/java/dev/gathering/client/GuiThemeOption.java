@@ -1,6 +1,7 @@
 package dev.gathering.client;
 
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.OptionsList;
@@ -50,15 +51,27 @@ public final class GuiThemeOption {
             // in the config file.
             return;
         }
-        list.addSmall(button(), null);
+        list.addSmall(button(), settings(screen));
+    }
+
+    /**
+     * The way to the rest of the mod's own settings, beside the look.
+     * <p>Text size, motion, volume and the read key were behind a table's menu and nowhere else, so
+     * somebody who needed the words bigger had to build a table and sit at it to say so.
+     */
+    private static AbstractWidget settings(Screen screen) {
+        return net.minecraft.client.gui.components.Button.builder(
+                        Component.translatable("options.gathering.settings"),
+                        pressed -> Minecraft.getInstance().gui.setScreen(new SettingsScreen(screen)))
+                .size(WIDTH, HEIGHT)
+                .build();
     }
 
     /** The row itself: every installed theme, cycled, saved as it is pressed. */
     private static AbstractWidget button() {
         List<GuiTheme> themes = GuiThemes.all();
-        return CycleButton.<GuiTheme>builder(GuiTheme::name)
+        return CycleButton.<GuiTheme>builder(GuiTheme::name, GuiThemes.active())
                 .withValues(themes)
-                .withInitialValue(GuiThemes.active())
                 .withTooltip(theme -> net.minecraft.client.gui.components.Tooltip.create(
                         Component.translatable("options.gathering.look.tip")))
                 .create(0, 0, WIDTH, HEIGHT,

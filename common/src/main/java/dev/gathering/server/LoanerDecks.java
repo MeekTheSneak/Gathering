@@ -144,7 +144,11 @@ public final class LoanerDecks {
      * slower - it is one where the decks arrive on the shelf a moment after the world does.
      */
     public static void warm() {
-        read();
+        read().whenComplete((lent, failure) -> {
+            if (failure != null) {
+                LOGGER.warn("The loaner decks could not be read", failure);
+            }
+        });
     }
 
     /**
@@ -156,7 +160,7 @@ public final class LoanerDecks {
      * network call - where the server lends nothing at all, and somebody sitting down inside
      * it is told this server has no decks.
      *
-     * @return how many decklists the folder held, which is not yet how many are lent
+     * @return completes with how many decks are being lent once it is done
      */
     public static java.util.concurrent.CompletableFuture<Integer> reload() {
         return read();
@@ -192,9 +196,15 @@ public final class LoanerDecks {
                     if (!ServerRun.isStill(run)) {
                         return 0;
                     }
-                    SHELF.keySet().retainAll(staging.keySet());
+                    // What leaves is what is no longer in the folder. A deck whose file is still
+                    // there and could not be read this time - no network, most often - goes on
+                    // being lent as it last read, rather than one failed lookup emptying the shelf.
+                    java.util.Set<String> inTheFolder =
+                            new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+                    inTheFolder.addAll(shelf.names());
+                    SHELF.keySet().removeIf(name -> !inTheFolder.contains(name));
                     SHELF.putAll(staging);
-                    return staging.size();
+                    return SHELF.size();
                 });
     }
 
@@ -212,16 +222,28 @@ public final class LoanerDecks {
                         + " being lent", loaner.name());
                 return null;
             }
-            // Named after the file rather than after whatever the list called itself. The
-            // name on the button and the name the client sends back have to be the same
-            // string, and the file is the one an admin can see.
-            DeckComponent made = DecklistImport.toComponent(
-                    deck, null, loaner.name(), description(deck));
-            staging.put(loaner.name(), made);
-            LOGGER.info("Lending \"{}\": {} cards{}", loaner.name(), made.deckSize(),
-                    problems(deck));
+            // One at a time all the way down: a deck that cannot be made is that deck not being
+            // lent, and never the reason the others are not.
+            try {
+                DeckComponent made = made(loaner.name(), deck);
+                staging.put(loaner.name(), made);
+                LOGGER.info("Lending \"{}\": {} cards{}", loaner.name(), made.deckSize(),
+                        problems(deck));
+            } catch (RuntimeException couldNotMake) {
+                LOGGER.warn("The loaner deck \"{}\" could not be made into a deck", loaner.name(), couldNotMake);
+            }
             return null;
         });
+    }
+
+    /**
+     * A decklist that has been looked up, as the deck the shelf keeps.
+     * <p>Named after the file rather than after whatever the list called itself. The name on the
+     * button and the name the client sends back have to be the same string, and the file is the one
+     * an admin can see. Nobody's in particular until somebody borrows it.
+     */
+    public static DeckComponent made(String name, ResolvedDeck deck) {
+        return DecklistImport.toComponent(deck, null, name, description(deck));
     }
 
     private static String description(ResolvedDeck deck) {

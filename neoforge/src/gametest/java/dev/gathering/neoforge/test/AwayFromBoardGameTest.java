@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.ChairBlock;
 import dev.gathering.block.ChairSeat;
 import dev.gathering.block.Chairs;
@@ -18,22 +17,16 @@ import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Away from the board, the owner's rule: getting up in the middle of a game without conceding keeps the seat
  * for eight minutes and nobody else sits there; sitting back down carries on; the time running out, or every
  * other player at a game of four or more voting, frees it, and the next player may take it board and all.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class AwayFromBoardGameTest {
 
     private AwayFromBoardGameTest() {
@@ -399,7 +392,7 @@ public final class AwayFromBoardGameTest {
 
     private static void start(GameTestHelper helper, BlockPos table) {
         if (TableSessions.start(helper.getLevel(), table, TableSessions.defaultRules()) != TableSessions.Outcome.STARTED) {
-            throw new GameTestAssertException("fixture: the game did not start");
+            throw Fixtures.failed("fixture: the game did not start");
         }
     }
 

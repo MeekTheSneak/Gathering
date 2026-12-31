@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableClusters;
 import dev.gathering.block.TablePart;
@@ -22,11 +21,8 @@ import dev.gathering.server.TableBroadcast;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A verb on a selection, sent as one batch: the same game as the same moves sent one at a
@@ -37,8 +33,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * looked at, and the server bounds what one payload can make it do regardless of what the
  * client promises.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class BatchedActionsGameTest {
 
     private static BlockPos table(GameTestHelper helper) {

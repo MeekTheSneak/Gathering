@@ -1,14 +1,15 @@
 package dev.gathering.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
 import dev.gathering.core.ui.HeldFan;
 import java.util.List;
-import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.model.player.PlayerModel;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.world.entity.HumanoidArm;
 
 /**
@@ -20,13 +21,12 @@ import net.minecraft.world.entity.HumanoidArm;
  * another player's hand is public: the whole table watches you draw, and {@code VisibilityRules}
  * has always sent it as {@code ZoneView.countOnly}. An identity is not, and the way this class is
  * kept honest about that is that it has no type in scope that could carry one -
- * {@link CardFaceRenderer#renderBack} takes nothing at all.
+ * {@link CardFaceRenderer#submitBack} takes nothing at all.
  * <p>Not while this client's table camera is over the table the player is seated at: the board
  * there draws every other seat's hand on the felt at their edge, and one hand is drawn once.
  * <p>Client-only.
  */
-public class HandOfCardsLayer
-        extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
+public class HandOfCardsLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 
     /**
      * How big a card is drawn in a held hand, as a share of the card renderer's own card.
@@ -42,18 +42,16 @@ public class HandOfCardsLayer
     /** And how far down the arm the fist is: the far end of a twelve-pixel arm. */
     private static final float DOWN_THE_ARM = 10.5f;
 
-    public HandOfCardsLayer(
-            RenderLayerParent<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> parent) {
+    public HandOfCardsLayer(RenderLayerParent<AvatarRenderState, PlayerModel> parent) {
         super(parent);
     }
 
     @Override
-    public void render(PoseStack poseStack, MultiBufferSource buffers, int packedLight,
-            AbstractClientPlayer player, float limbSwing, float limbSwingAmount, float partialTick,
-            float ageInTicks, float netHeadYaw, float headPitch) {
+    public void submit(PoseStack poseStack, SubmitNodeCollector nodes, int packedLight,
+            AvatarRenderState drawn, float yRot, float xRot) {
         // Before the pose stack is touched at all: this runs for every player in every frame, and
         // almost every one of them is standing up somewhere else entirely.
-        SeatedPlayers.Seated seated = TableBodyPose.fanOf(player).orElse(null);
+        SeatedPlayers.Seated seated = TableBodyPose.fanOf(TablePoseParts.playerOf(drawn)).orElse(null);
         if (seated == null) {
             return;
         }
@@ -69,28 +67,29 @@ public class HandOfCardsLayer
             return;
         }
 
-        PlayerModel<AbstractClientPlayer> model = getParentModel();
+        PlayerModel model = getParentModel();
         // The hand that is not pointing. Read from the player rather than assumed, or a
         // left-handed player's cards are drawn straight through their pointing arm.
-        boolean rightHanded = player.getMainArm() == HumanoidArm.RIGHT;
+        boolean rightHanded = drawn.mainArm == HumanoidArm.RIGHT;
         ModelPart holding = rightHanded ? model.leftArm : model.rightArm;
 
         poseStack.pushPose();
         // Onto the arm the pose class moved, and turning with it, rather than placed beside where
         // the arm used to be: the fan rides the hand through every frame of the arm coming up.
+        model.root().translateAndRotate(poseStack);
         holding.translateAndRotate(poseStack);
         // Model parts are drawn in sixteenths of a block, and the card renderer works in blocks.
         poseStack.translate(0.0f, DOWN_THE_ARM / 16.0f, -OUT_OF_THE_HAND / 16.0f);
         poseStack.scale(CARD_SCALE, CARD_SCALE, CARD_SCALE);
         // Backs to the room. The fan is held facing its owner, which is what makes it a hand of
         // cards rather than a display of one.
-        poseStack.mulPose(com.mojang.math.Axis.XP.rotationDegrees(90f));
+        poseStack.rotateDegrees(Axis.XP, 90f);
 
         for (HeldFan.Card card : fan) {
             poseStack.pushPose();
             poseStack.translate(card.slide(), card.lift(), card.depth());
-            poseStack.mulPose(com.mojang.math.Axis.ZP.rotationDegrees(card.angle()));
-            CardFaceRenderer.renderBack(poseStack, buffers, packedLight);
+            poseStack.rotateDegrees(Axis.ZP, card.angle());
+            CardFaceRenderer.submitBack(poseStack, nodes, packedLight);
             poseStack.popPose();
         }
         poseStack.popPose();

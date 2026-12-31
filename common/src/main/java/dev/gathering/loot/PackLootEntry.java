@@ -6,14 +6,14 @@ import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import dev.gathering.core.sealed.LootRichness;
 import dev.gathering.core.sealed.LootSource;
-import dev.gathering.registry.GatheringLoot;
 import dev.gathering.server.SealedLoot;
-import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
+import net.minecraft.core.Holder;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.storage.loot.LootContext;
-import net.minecraft.world.level.storage.loot.entries.LootPoolEntryType;
-import net.minecraft.world.level.storage.loot.entries.LootPoolSingletonContainer;
+import net.minecraft.world.level.storage.loot.entries.SingleEntryContainerBase;
+import net.minecraft.world.level.storage.loot.entries.UniformContainerBase;
 import net.minecraft.world.level.storage.loot.functions.LootItemFunction;
 import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
 
@@ -36,7 +36,7 @@ import net.minecraft.world.level.storage.loot.predicates.LootItemCondition;
  * writing {@code {"type": "gathering:sealed_product", "source": "structures"}}, and say it is
  * a find worth making with {@code "richness": "rich"}.
  */
-public final class PackLootEntry extends LootPoolSingletonContainer {
+public final class PackLootEntry extends SingleEntryContainerBase {
 
     /** A source as a config file names it, so a data pack and the config agree. */
     private static final Codec<LootSource> SOURCE_CODEC = Codec.STRING.comapFlatMap(
@@ -58,10 +58,10 @@ public final class PackLootEntry extends LootPoolSingletonContainer {
     public static final MapCodec<PackLootEntry> CODEC = RecordCodecBuilder.mapCodec(
             instance -> instance.group(
                             SOURCE_CODEC.optionalFieldOf("source")
-                                    .forGetter(entry -> java.util.Optional.ofNullable(entry.source)),
+                                    .forGetter(entry -> Optional.ofNullable(entry.source)),
                             RICHNESS_CODEC.optionalFieldOf("richness", LootRichness.PLAIN)
                                     .forGetter(entry -> entry.richness))
-                    .and(singletonFields(instance))
+                    .and(uniformFields(instance))
                     .apply(instance, PackLootEntry::new));
 
     private final LootSource source;
@@ -77,23 +77,23 @@ public final class PackLootEntry extends LootPoolSingletonContainer {
      */
     private final String archiveTable;
 
-    private PackLootEntry(java.util.Optional<LootSource> source, LootRichness richness,
-            int weight, int quality, List<LootItemCondition> conditions,
-            List<LootItemFunction> functions) {
-        this(source, richness, null, weight, quality, conditions, functions);
+    private PackLootEntry(Optional<LootSource> source, LootRichness richness,
+            int weight, int quality, Optional<Holder<LootItemCondition>> condition,
+            Optional<Holder<LootItemFunction>> modifier) {
+        this(source, richness, null, weight, quality, condition, modifier);
     }
 
-    private PackLootEntry(java.util.Optional<LootSource> source, LootRichness richness,
-            String archiveTable, int weight, int quality, List<LootItemCondition> conditions,
-            List<LootItemFunction> functions) {
-        super(weight, quality, conditions, functions);
+    private PackLootEntry(Optional<LootSource> source, LootRichness richness,
+            String archiveTable, int weight, int quality, Optional<Holder<LootItemCondition>> condition,
+            Optional<Holder<LootItemFunction>> modifier) {
+        super(weight, quality, condition, modifier);
         this.source = source == null ? null : source.orElse(null);
         this.richness = richness == null ? LootRichness.PLAIN : richness;
         this.archiveTable = archiveTable;
     }
 
     /** An entry for one chest, ready to go into a pool. */
-    public static LootPoolSingletonContainer.Builder<?> forTable(
+    public static UniformContainerBase.Builder<?> forTable(
             LootSource source, LootRichness richness) {
         return forTable(source, richness, null);
     }
@@ -106,20 +106,20 @@ public final class PackLootEntry extends LootPoolSingletonContainer {
      * rarest thing in the mod could not drop on Fabric at all, and nothing said so: the
      * chests kept producing ordinary packs exactly as they were meant to.
      */
-    public static LootPoolSingletonContainer.Builder<?> forTable(
+    public static UniformContainerBase.Builder<?> forTable(
             LootSource source, LootRichness richness, String table) {
-        return simpleBuilder((weight, quality, conditions, functions) -> new PackLootEntry(
-                java.util.Optional.ofNullable(source), richness, table, weight, quality,
-                conditions, functions));
+        return simpleBuilder((weight, quality, condition, modifier) -> new PackLootEntry(
+                Optional.ofNullable(source), richness, table, weight, quality,
+                condition, modifier));
     }
 
     @Override
-    public LootPoolEntryType getType() {
-        return GatheringLoot.SEALED_PRODUCT.get();
+    public MapCodec<PackLootEntry> codec() {
+        return CODEC;
     }
 
     @Override
-    public void createItemStack(Consumer<ItemStack> stackConsumer, LootContext lootContext) {
+    protected void createItemStack(Consumer<ItemStack> stackConsumer, LootContext lootContext) {
         // The archive first, and before the source is looked at, because the two are not the
         // same question. A boss is not a source of ordinary packs and never will be, but it
         // is an archive table - so an entry built for one has no LootSource and still has to

@@ -1,6 +1,5 @@
 package dev.gathering.client;
 
-import com.mojang.math.Axis;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.card.Sleeve;
 import dev.gathering.core.game.visibility.CardView;
@@ -13,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -51,17 +50,15 @@ final class TableCardRenderer {
      *     shadow and a tapped tint - a card in a hand or in a list has neither
      */
     void draw(
-            GuiGraphics graphics, Font font, BlockPos table, CardView card, Sleeve sleeve,
+            GuiGraphicsExtractor graphics, Font font, BlockPos table, CardView card, Sleeve sleeve,
             Rect where, int angle, boolean hovered, boolean onTheFelt) {
         if (where.isEmpty()) {
             return;
         }
         boolean turned = Math.floorMod(angle, 360) != 0;
         if (turned) {
-            graphics.pose().pushPose();
-            graphics.pose().translate((float) where.centerX(), (float) where.centerY(), 0f);
-            graphics.pose().mulPose(Axis.ZP.rotationDegrees(angle));
-            graphics.pose().translate((float) -where.centerX(), (float) -where.centerY(), 0f);
+            graphics.pose().pushMatrix();
+            graphics.pose().rotateAbout((float) Math.toRadians(angle), (float) where.centerX(), (float) where.centerY());
         }
         if (onTheFelt) {
             // Cast first, under everything, so the card above reads as being above. Only the
@@ -111,7 +108,7 @@ final class TableCardRenderer {
         // table talking rather than a fact about the card.
         drawPointedAt(graphics, table, card, where);
         if (turned) {
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
     }
 
@@ -131,7 +128,7 @@ final class TableCardRenderer {
      * demonstration and a replay each file their news under a different position, and a renderer
      * that remembered one would ring cards from the wrong game.
      */
-    private void drawPointedAt(GuiGraphics graphics, BlockPos table, CardView card, Rect where) {
+    private void drawPointedAt(GuiGraphicsExtractor graphics, BlockPos table, CardView card, Rect where) {
         if (!(card instanceof CardView.Visible visible)) {
             return;
         }
@@ -163,7 +160,7 @@ final class TableCardRenderer {
      * <p>Over the name rather than the art: the name is the one thing on a card its owner
      * already knows, and the art is what makes a board readable from across the table.
      */
-    private void drawWriting(GuiGraphics graphics, Font font, CardView card, Rect art) {
+    private void drawWriting(GuiGraphicsExtractor graphics, Font font, CardView card, Rect art) {
         // Not on blank stock. There the writing is the card - drawn across the whole of it by
         // PaperFace - and a band repeating the first few words of it over the top would be
         // the same sentence twice, the second copy covering the first.
@@ -182,7 +179,7 @@ final class TableCardRenderer {
      *
      * @return the line the counters may stack up from, which is above this when there is one
      */
-    private int drawStrength(GuiGraphics graphics, Font font, CardView card, Rect art) {
+    private int drawStrength(GuiGraphicsExtractor graphics, Font font, CardView card, Rect art) {
         return CardInspectPanel.drawStrength(
                 graphics, font, CounterText.cornerNumber(card), art);
     }
@@ -196,7 +193,7 @@ final class TableCardRenderer {
      * <p>Cold against the warm gold of a written power and toughness and the cursor's cyan:
      * three marks on one card have to be three colors or they read as one.
      */
-    private void drawFrost(GuiGraphics graphics, Rect where) {
+    private void drawFrost(GuiGraphicsExtractor graphics, Rect where) {
         GatheringSprites.draw(graphics, Element.FROZEN_TINT,
                 where.x(), where.y(), where.width(), where.height());
         // Caked along the top and bottom rather than ringing the card. A full outline is what
@@ -217,7 +214,7 @@ final class TableCardRenderer {
      * <p>The text of each label is prepared once per card view - see {@link CardCounterLabels} -
      * and measured every draw, so a zoom or a font change never meets a remembered width.
      */
-    private void drawCounters(GuiGraphics graphics, Font font, CardView card, Rect art, int floor) {
+    private void drawCounters(GuiGraphicsExtractor graphics, Font font, CardView card, Rect art, int floor) {
         if (card.counters().isEmpty()) {
             return;
         }

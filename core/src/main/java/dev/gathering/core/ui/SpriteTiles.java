@@ -3,21 +3,21 @@ package dev.gathering.core.ui;
 /**
  * The pieces a GUI sprite is cut into when it is drawn bigger than it was painted, in the order
  * the game draws them.
- * <p><b>Why this exists.</b> Minecraft 1.21.1 draws a nine-sliced sprite by <em>tiling</em> its
- * edges and middle, and it draws every tile as its own draw call - a buffer begun, four vertices,
- * uploaded, drawn. A seat's ring is sixteen pixels with a four-pixel border, so its middle repeats
- * every eight pixels; a mat two hundred pixels wide is about four hundred draw calls for one ring,
- * and zooming in multiplies that by the square of the zoom. That was the whole of the board's lag:
+ * <p><b>Why this exists.</b> Minecraft 1.21.1 drew a nine-sliced sprite by <em>tiling</em> its
+ * edges and middle, with every tile its own draw call - a buffer begun, four vertices, uploaded,
+ * drawn. A seat's ring is sixteen pixels with a four-pixel border, so its middle repeats every
+ * eight pixels; a mat two hundred pixels wide was about four hundred draw calls for one ring, and
+ * zooming in multiplied that by the square of the zoom. That was the whole of the board's lag:
  * measured, the ring cost three and a half times the mat under it, which is exactly how many more
- * tiles an eight-pixel middle has than a sixteen-pixel one. Cards were never the cost.
- * <p>The pictures are right and the art is the owner's, so nothing about the tiling changes. What
- * changes is how many times the game is asked to draw: every piece here goes into one buffer and
- * the buffer is drawn once. Same quads, same texture coordinates, same order - one call.
- * <p><b>A port, not a design.</b> Everything below is {@code GuiGraphics#blitNineSlicedSprite} and
- * {@code #blitTiledSprite} from the decompiled 1.21.1 sources, statement for statement, down to
- * the quirk that the right-hand edge column is as wide as the <em>left</em> border. Every sprite
- * this mod ships has one border for all four sides, so the quirk never shows - but a port that
- * tidied it would be a port that draws something the game does not.
+ * tiles an eight-pixel middle has than a sixteen-pixel one. Cards were never the cost. The game
+ * since 26 draws the tiles of one edge together, and a frame is still nine things to sort against
+ * everything else on the screen where this makes it one.
+ * <p>The pictures are right and the art is the owner's, so nothing about the tiling changes: same
+ * quads, same texture coordinates, same order, handed over at once.
+ * <p><b>A port, not a design.</b> Everything below is {@code blitNineSlicedSprite} and
+ * {@code blitTiledSprite} from the game's decompiled sources, piece for piece, because a frame
+ * that differed from the game's by a pixel would be a frame drawn wrong. On 1.21.1 the right-hand
+ * edge column was as wide as the <em>left</em> border; 26.3 put that right, and so does this.
  * <p>Pure: no Minecraft in it, so what it cuts can be checked against the arithmetic in
  * milliseconds rather than by squinting at a frame.
  */
@@ -76,10 +76,7 @@ public final class SpriteTiles {
                     left, sliceHeight - bottom - top, sliceWidth, sliceHeight, piece);
             tiled(x + left, y + top, width - right - left, height - bottom - top, left, top,
                     sliceWidth - right - left, sliceHeight - bottom - top, sliceWidth, sliceHeight, piece);
-            // The game's own quirk, kept: this column is as wide as the LEFT border, and tiled at the
-            // right border's width. Identical for a sprite with one border all round, which is every
-            // sprite this mod has.
-            tiled(x + width - right, y + top, left, height - bottom - top, sliceWidth - right, top,
+            tiled(x + width - right, y + top, right, height - bottom - top, sliceWidth - right, top,
                     right, sliceHeight - bottom - top, sliceWidth, sliceHeight, piece);
         }
     }

@@ -40,6 +40,10 @@ public record SealedProduct(
      *                  forgotten: a product read without a card bridge would otherwise look
      *                  like a product with nothing in it, and a bundle with a promo in it
      *                  would read as a plain booster.
+     * @param undecided how many parts of it are published as a choice - this deck or that one,
+     *                  with the odds of each - and so are not in any of the lists. Counted for
+     *                  the same reason: a battle pack is two boosters and two of five decks, and
+     *                  without this it is two boosters.
      */
     public record Contents(
             List<Booster> boosters,
@@ -47,7 +51,8 @@ public record SealedProduct(
             List<CardIdentity> cards,
             List<InDeck> decks,
             List<String> extras,
-            int unbridged) {
+            int unbridged,
+            int undecided) {
 
         public Contents {
             boosters = boosters == null ? List.of() : List.copyOf(boosters);
@@ -56,6 +61,13 @@ public record SealedProduct(
             decks = decks == null ? List.of() : List.copyOf(decks);
             extras = extras == null ? List.of() : List.copyOf(extras);
             unbridged = Math.max(0, unbridged);
+            undecided = Math.max(0, undecided);
+        }
+
+        /** Contents where every copy of the product held the same things. */
+        public Contents(List<Booster> boosters, List<Held> holds, List<CardIdentity> cards,
+                List<InDeck> decks, List<String> extras, int unbridged) {
+            this(boosters, holds, cards, decks, extras, unbridged, 0);
         }
 
         /** Contents where every card published in it was bridged. */
@@ -66,7 +78,12 @@ public record SealedProduct(
 
         public boolean isEmpty() {
             return boosters.isEmpty() && holds.isEmpty() && cards.isEmpty() && decks.isEmpty()
-                    && unbridged == 0;
+                    && isWhole();
+        }
+
+        /** Whether the lists here are all of what was published in it, whatever that came to. */
+        public boolean isWhole() {
+            return unbridged == 0 && undecided == 0;
         }
     }
 
@@ -130,7 +147,7 @@ public record SealedProduct(
         return contents.boosters().size() == 1
                 && contents.holds().isEmpty()
                 && contents.cards().isEmpty()
-                && contents.unbridged() == 0
+                && contents.isWhole()
                 && contents.decks().isEmpty();
     }
 

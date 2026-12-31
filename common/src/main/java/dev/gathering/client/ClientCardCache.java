@@ -126,6 +126,11 @@ public final class ClientCardCache implements CardNameLookup {
         return summary(card).map(CardSummary::name);
     }
 
+    @Override
+    public Optional<CardSummary> printed(CardComponent card) {
+        return summary(card);
+    }
+
     /** Called on disconnect: what one server told us is not true of the next one. */
     public void clear() {
         summaries.clear();

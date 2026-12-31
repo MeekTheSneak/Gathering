@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.DraftPods;
 import dev.gathering.block.PodSignup;
 import dev.gathering.block.TableBlock;
@@ -20,15 +19,12 @@ import dev.gathering.server.PodSignups;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * Signing up for a draft or sealed event at real tables, with real packs.
@@ -37,8 +33,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * broken - has to end with it back with that person and nowhere else. Counted, not assumed:
  * each test checks where the pack is afterwards, not only that nothing threw.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class PodSignupGameTest {
 
     private static ItemStack packs(String set, int count) {
@@ -230,7 +224,7 @@ public final class PodSignupGameTest {
         var registries = helper.getLevel().registryAccess();
         CompoundTag saved = tableAt(helper, origin).saveWithoutMetadata(registries);
         TableBlockEntity reloaded = new TableBlockEntity(origin, helper.getLevel().getBlockState(origin));
-        reloaded.loadWithComponents(saved, registries);
+        Fixtures.load(reloaded, saved, registries);
 
         PodSignup back = reloaded.signup().orElse(null);
         if (back == null) {
@@ -264,9 +258,9 @@ public final class PodSignupGameTest {
 
         var registries = helper.getLevel().registryAccess();
         CompoundTag saved = tableAt(helper, origin).saveWithoutMetadata(registries);
-        saved.getCompound("pod_signup").putString("kind", "SOMETHING_ELSE");
+        saved.getCompoundOrEmpty("pod_signup").putString("kind", "SOMETHING_ELSE");
         TableBlockEntity table = tableAt(helper, origin);
-        table.loadWithComponents(saved, registries);
+        Fixtures.load(table, saved, registries);
         if (!table.signupIsToBeHandedBack() || table.signup().orElseThrow().held().size() != 2) {
             helper.fail("a signup with unreadable settings was not kept to hand back");
             return;

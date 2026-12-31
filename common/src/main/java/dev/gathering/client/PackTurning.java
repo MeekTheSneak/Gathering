@@ -6,7 +6,7 @@ import dev.gathering.core.ui.Rect;
 import dev.gathering.item.CardComponent;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -110,7 +110,7 @@ final class PackTurning {
      *
      * @param where where a card is drawn, which the screen works out from the pack it came from
      */
-    void draw(GuiGraphics graphics, net.minecraft.client.gui.Font font,
+    void draw(GuiGraphicsExtractor graphics, net.minecraft.client.gui.Font font,
             Rect where, int mouseX, int mouseY, boolean reducedMotion) {
         if (reveal.finished()) {
             return;
@@ -119,7 +119,7 @@ final class PackTurning {
             // By the time that passed rather than by the frame: taken off once a frame, the spring
             // snapped back three times as fast at a hundred and forty-four frames a second as at
             // sixty, and dawdled at thirty. SPRING is what one sixtieth of a second takes off.
-            long at = net.minecraft.Util.getMillis();
+            long at = net.minecraft.util.Util.getMillis();
             float frames = springAt == 0L ? 1f : Math.min(10f, (at - springAt) / (1000f / 60f));
             springAt = at;
             swipe *= (float) Math.pow(1f - SPRING, frames);
@@ -129,7 +129,7 @@ final class PackTurning {
         } else {
             springAt = 0L;
         }
-        long now = net.minecraft.Util.getMillis();
+        long now = net.minecraft.util.Util.getMillis();
 
         // What is coming, lit around the stack - which is exactly behind the card in front, so the light
         // is the only part of the next card you can see until you move the top one off it. It breathes;
@@ -173,22 +173,22 @@ final class PackTurning {
         if (reveal.inFront().worthAnnouncing()) {
             int mine = lightOf(reveal.inFront());
             Rect lit = lean == 0f ? where : CardLens.of(where, lean * SWEEP, 0f).bounds();
-            graphics.pose().pushPose();
-            graphics.pose().translate(swipe, Math.abs(lean) * 6f, 0f);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(swipe, Math.abs(lean) * 6f);
             GuiGlow.aroundCard(graphics, lit.x(), lit.y(), lit.width(), lit.height(),
                     Math.max(4, where.width() / 7), 0xC0000000 | (mine & 0x00FFFFFF));
-            graphics.pose().popPose();
+            graphics.pose().popMatrix();
         }
 
-        graphics.pose().pushPose();
-        graphics.pose().translate(swipe, Math.abs(lean) * 6f, 0f);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(swipe, Math.abs(lean) * 6f);
         ClientCardCache.get().summary(front).ifPresentOrElse(
                 summary -> CardInspectPanel.renderArtTurned(graphics, summary, false,
                         where.x(), where.y(), where.width(), where.height(),
                         lean * SWEEP, 0f, front.foil()),
                 () -> GatheringSprites.inset(graphics, where.x(), where.y(),
                         where.width(), where.height()));
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
 
         // And the one just taken off, still on its way out over the top of everything - which is what
         // makes this a card being moved aside rather than a card being replaced.
@@ -206,7 +206,7 @@ final class PackTurning {
      * <p>Over everything else and easing as it goes, so what the eye follows is one card being moved
      * aside and the next one being underneath it all along.
      */
-    private void drawTheOneLeaving(GuiGraphics graphics, Rect where, long now) {
+    private void drawTheOneLeaving(GuiGraphicsExtractor graphics, Rect where, long now) {
         if (leaving == null) {
             return;
         }
@@ -222,8 +222,8 @@ final class PackTurning {
         float to = leavingWay * where.width() * FLIES;
         float away = leavingFrom + (to - leavingFrom) * eased;
         final float carried = eased;
-        graphics.pose().pushPose();
-        graphics.pose().translate(away, eased * 10f, 0f);
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(away, eased * 10f);
         CardComponent going = leaving;
         ClientCardCache.get().summary(going).ifPresentOrElse(
                 summary -> CardInspectPanel.renderArtTurned(graphics, summary, false,
@@ -233,7 +233,7 @@ final class PackTurning {
                         (leavingLean + (leavingWay - leavingLean) * carried) * SWEEP, 0f, going.foil()),
                 () -> GatheringSprites.inset(graphics, where.x(), where.y(),
                         where.width(), where.height()));
-        graphics.pose().popPose();
+        graphics.pose().popMatrix();
     }
 
     /** The shimmer, while something worth announcing is next. Called once a client tick. */
@@ -241,7 +241,7 @@ final class PackTurning {
         if (reveal.finished() || !reveal.tells()) {
             return;
         }
-        long now = net.minecraft.Util.getMillis();
+        long now = net.minecraft.util.Util.getMillis();
         if (now - shimmeredAt >= SHIMMER_EVERY) {
             shimmeredAt = now;
             PackSounds.shimmer(reveal.nextUp());
@@ -299,7 +299,7 @@ final class PackTurning {
         leavingWay = swipe < 0f ? -1f : 1f;
         leavingFrom = swipe;
         leavingLean = Math.clamp(swipe / 200f, -1f, 1f);
-        leftAt = net.minecraft.Util.getMillis();
+        leftAt = net.minecraft.util.Util.getMillis();
         reveal = reveal.turned();
         swipe = 0f;
         shimmeredAt = 0L;

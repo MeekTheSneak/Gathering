@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.DraftPods;
 import dev.gathering.block.TableBlock;
 import dev.gathering.block.TableBlockEntity;
@@ -17,11 +16,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A draft on real tables in a real world.
@@ -30,8 +26,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * refuses the cases it should, and above all that it survives a save and load - a draft is
  * twenty minutes of decisions and a server restart in the middle of one must not eat it.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class DraftPodGameTest {
 
     @GameTest(template = "tables")
@@ -102,7 +96,7 @@ public final class DraftPodGameTest {
             return;
         }
         for (var player : drafters) {
-            var pool = player.getInventory().items.stream()
+            var pool = player.getInventory().getNonEquipmentItems().stream()
                     .map(dev.gathering.item.DeckItem::deckOf).flatMap(java.util.Optional::stream).findFirst().orElse(null);
             if (pool == null) {
                 helper.fail("a drafter was handed no pool");
@@ -279,7 +273,7 @@ public final class DraftPodGameTest {
                 return;
             }
         }
-        throw new net.minecraft.gametest.framework.GameTestAssertException("nothing on the server takes a draft pick");
+        throw Fixtures.failed("nothing on the server takes a draft pick");
     }
 
     /** Three people is not a pod, and being told so is better than a draft that plays badly. */
@@ -363,7 +357,7 @@ public final class DraftPodGameTest {
         CompoundTag saved = table.saveWithFullMetadata(helper.getLevel().registryAccess());
         TableBlockEntity reloaded =
                 new TableBlockEntity(origin, helper.getLevel().getBlockState(origin));
-        reloaded.loadWithComponents(saved, helper.getLevel().registryAccess());
+        Fixtures.load(reloaded, saved, helper.getLevel().registryAccess());
 
         DraftPod restored = reloaded.pod().orElse(null);
         if (restored == null) {

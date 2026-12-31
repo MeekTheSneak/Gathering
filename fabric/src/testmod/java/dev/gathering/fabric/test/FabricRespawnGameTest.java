@@ -2,8 +2,7 @@ package dev.gathering.fabric.test;
 
 import dev.gathering.item.PackItem;
 import dev.gathering.server.Owed;
-import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
-import net.minecraft.gametest.framework.GameTest;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -16,9 +15,9 @@ import net.minecraft.world.entity.Entity;
  * is checked on both: a hook left unregistered on one loader keeps a dead player's cards until they next
  * log in, and says nothing.
  */
-public class FabricRespawnGameTest implements FabricGameTest {
+public class FabricRespawnGameTest {
 
-    @GameTest(template = EMPTY_STRUCTURE)
+    @GameTest(maxTicks = 100)
     public void whatIsOwedComesWithTheRespawn(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         Owed.forget(player.getUUID());

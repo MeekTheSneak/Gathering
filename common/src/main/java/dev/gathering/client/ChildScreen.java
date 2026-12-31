@@ -1,7 +1,7 @@
 package dev.gathering.client;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -25,7 +25,7 @@ public abstract class ChildScreen extends Screen {
     /**
      * Whether the screen behind is drawn, as distinct from returned to.
      * <p>Two questions that were one field. Almost every detour wants the board behind it -
-     * that is what {@link #renderBackground} is for - but a screen whose whole content is a
+     * that is what {@link #extractBackground} is for - but a screen whose whole content is a
      * grid of pictures gains nothing from it and loses something to it: the mod's mana
      * symbols are a bitmap font with one texture per symbol, so each lands in a batch of its
      * own, and a batch is drawn when the frame empties it rather than when it was written.
@@ -48,7 +48,7 @@ public abstract class ChildScreen extends Screen {
     @Override
     public void onClose() {
         ClientHoverState.clear();
-        Minecraft.getInstance().setScreen(back);
+        Minecraft.getInstance().gui.setScreen(back);
     }
 
     /**
@@ -73,7 +73,7 @@ public abstract class ChildScreen extends Screen {
      * board answering something nobody asked it.
      */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         if (back == null || !showParent) {
             GatheringSprites.draw(graphics, GatheringSprites.Element.SCREEN_BACKDROP,
                     0, 0, this.width, this.height);
@@ -81,28 +81,14 @@ public abstract class ChildScreen extends Screen {
         }
         // A window resized while this was open resized this screen and not the one behind it,
         // which only finds out when it is put back. It is being drawn now, so it finds out now.
-        if (back.width != this.width || back.height != this.height) {
-            back.resize(Minecraft.getInstance(), this.width, this.height);
-        }
-        back.render(graphics, OFF_THE_SCREEN, OFF_THE_SCREEN, partialTick);
-        // Everything the parent drew, put on the screen before this one draws a pixel.
-        // Text goes into a batch that is drawn when somebody empties it rather than when it
-        // was written, and a batch left full outlives whatever is drawn next: the deck
-        // screen's mana glyphs sat on top of the sleeve picker that had covered them, because
-        // they were still queued when the panel went down. A screen drawn underneath has to
-        // be finished being drawn.
-        graphics.flush();
-        // And its depth forgotten. The board draws some of itself lifted off the screen's plane -
-        // the writing along its top among it - and anything this screen then drew at the ordinary
-        // depth went behind it: the guide's panel had the board's top row showing through it.
-        com.mojang.blaze3d.systems.RenderSystem.clear(org.lwjgl.opengl.GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
+        GameUi.underneath(back, graphics, this.width, this.height, OFF_THE_SCREEN, partialTick);
         GatheringSprites.draw(graphics, GatheringSprites.Element.SCREEN_SCRIM,
                 0, 0, this.width, this.height);
     }
 
     /** No blur either: the point of drawing the board behind is that it can be read. */
     @Override
-    protected void renderBlurredBackground(float partialTick) {
+    protected void extractBlurredBackground(GuiGraphicsExtractor graphics) {
     }
 
     /** Far enough outside the window that nothing behind can think it is being pointed at. */

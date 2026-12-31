@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.card.CardMetadata;
 import dev.gathering.core.card.Rarity;
@@ -23,13 +22,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A set clicked on the set list is answered, whatever the answer is.
@@ -39,8 +34,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * played its click and opened nothing. Through the real packet route, because that is where the
  * budget was.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CollectionSetsGameTest {
 
     @GameTest(template = "tables")
@@ -112,11 +105,11 @@ public final class CollectionSetsGameTest {
         }
         helper.succeedWhen(() -> {
             if (inMemoryAnswered.isEmpty()) {
-                throw new GameTestAssertException("a set already read this run was charged as a fetch and"
+                throw Fixtures.failed("a set already read this run was charged as a fetch and"
                         + " refused, so its missing cards never came back");
             }
             if (inMemoryAnswered.stream().noneMatch(answer -> answer.code().equals(read))) {
-                throw new GameTestAssertException("the answer was about another set: " + inMemoryAnswered);
+                throw Fixtures.failed("the answer was about another set: " + inMemoryAnswered);
             }
         });
     }
@@ -167,7 +160,7 @@ public final class CollectionSetsGameTest {
         }
         helper.succeedWhen(() -> {
             if (answered.stream().noneMatch(answer -> answer.code().equals(read))) {
-                throw new GameTestAssertException("a set clicked as the list arrived opened nothing: " + answered);
+                throw Fixtures.failed("a set clicked as the list arrived opened nothing: " + answered);
             }
         });
     }
@@ -266,7 +259,7 @@ public final class CollectionSetsGameTest {
         }
         helper.succeedWhen(() -> {
             if (answered.stream().noneMatch(answer -> answer.code().equals(reading))) {
-                throw new GameTestAssertException("a set asked for while it was being read never came back: "
+                throw Fixtures.failed("a set asked for while it was being read never came back: "
                         + answered);
             }
         });
@@ -321,7 +314,7 @@ public final class CollectionSetsGameTest {
                 return;
             }
         }
-        throw new GameTestAssertException("nothing on the server takes " + payload.type().id());
+        throw Fixtures.failed("nothing on the server takes " + payload.type().id());
     }
 
     private static CardMetadata printing(String setCode, String number) {

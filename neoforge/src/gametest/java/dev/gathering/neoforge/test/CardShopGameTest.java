@@ -10,18 +10,12 @@ import dev.gathering.village.ShopTrades;
 import dev.gathering.village.Shopkeepers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
-import net.minecraft.world.entity.npc.Villager;
-import net.minecraft.world.entity.npc.VillagerData;
-import net.minecraft.world.entity.npc.VillagerType;
+import net.minecraft.world.entity.npc.villager.Villager;
 import java.util.List;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The card shop, in a running server.
@@ -34,8 +28,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * and a game test that reached one would be a game test that fails when somebody else's host
  * is down.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class CardShopGameTest {
 
     /**
@@ -80,14 +72,12 @@ public final class CardShopGameTest {
                 helper.fail("A cleared shop still says which turnover it is stocked for");
                 return;
             }
-            Villager villager = EntityType.VILLAGER.create(helper.getLevel());
+            Villager villager = Fixtures.shopkeeper(helper, 3);
             if (villager == null) {
                 helper.fail("Could not make a villager to stand behind the counter");
                 return;
             }
-            villager.setPos(helper.absoluteVec(new BlockPos(1, 1, 1).getCenter()));
-            villager.setVillagerData(new VillagerData(
-                    VillagerType.PLAINS, GatheringVillagers.SHOPKEEPER.get(), 3));
+            villager.setPos(helper.absoluteVec(net.minecraft.world.phys.Vec3.atCenterOf(new BlockPos(1, 1, 1))));
             helper.getLevel().addFreshEntity(villager);
 
             Shopkeepers.refresh(villager);
@@ -116,14 +106,12 @@ public final class CardShopGameTest {
      */
     @GameTest(template = "empty")
     public static void lookingTwiceChangesNothing(GameTestHelper helper) {
-        Villager villager = EntityType.VILLAGER.create(helper.getLevel());
+        Villager villager = Fixtures.shopkeeper(helper, 3);
         if (villager == null) {
             helper.fail("Could not make a villager to stand behind the counter");
             return;
         }
-        villager.setPos(helper.absoluteVec(new BlockPos(1, 1, 1).getCenter()));
-        villager.setVillagerData(new VillagerData(
-                VillagerType.PLAINS, GatheringVillagers.SHOPKEEPER.get(), 3));
+        villager.setPos(helper.absoluteVec(net.minecraft.world.phys.Vec3.atCenterOf(new BlockPos(1, 1, 1))));
         helper.getLevel().addFreshEntity(villager);
 
         // Tried again on a later tick rather than failed on the first: the shelf is read on a
@@ -158,7 +146,7 @@ public final class CardShopGameTest {
     @GameTest(template = "empty")
     public static void everyLevelOffersWhatAVillagerCanHold(GameTestHelper helper) {
         for (int level = 1; level <= dev.gathering.core.sealed.ShopTier.LEVELS; level++) {
-            if (ShopTrades.at(level).size()
+            if (ShopTrades.at(level, 0).size()
                     != dev.gathering.core.sealed.ShopCounter.PER_LEVEL) {
                 helper.fail("Level " + level + " does not offer what a villager can hold");
             }
@@ -213,7 +201,7 @@ public final class CardShopGameTest {
         });
         var player = helper.makeMockServerPlayerInLevel();
         player.getInventory().clearContent();
-        player.getInventory().selected = 0;
+        player.getInventory().setSelectedSlot(0);
         player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,
                 SealedItem.of(new SealedComponent("tst", id, "A box of twenty")));
 
@@ -274,12 +262,11 @@ public final class CardShopGameTest {
     }
 
     private static Villager shopkeeper(GameTestHelper helper, int x) {
-        Villager villager = EntityType.VILLAGER.create(helper.getLevel());
+        Villager villager = Fixtures.shopkeeper(helper, 1);
         if (villager == null) {
             return null;
         }
-        villager.setPos(helper.absoluteVec(new BlockPos(x, 1, 1).getCenter()));
-        villager.setVillagerData(new VillagerData(VillagerType.PLAINS, GatheringVillagers.SHOPKEEPER.get(), 1));
+        villager.setPos(helper.absoluteVec(net.minecraft.world.phys.Vec3.atCenterOf(new BlockPos(x, 1, 1))));
         villager.getOffers().clear();
         helper.getLevel().addFreshEntity(villager);
         return villager;

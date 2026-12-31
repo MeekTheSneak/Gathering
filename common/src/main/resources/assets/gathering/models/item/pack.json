@@ -1,14 +1,16 @@
 {
   "_comment": [
-    "builtin/entity hands rendering to PackItemRenderer, which draws the wrapper and the",
+    "How it is held, and no shape: items/pack.json hands the drawing to PackItemRenderer, which draws the wrapper and the",
     "set's own symbol printed on it.",
     "",
     "The transforms follow the card's, because a booster is the same kind of object on a",
     "screen: a flat rectangle held in a hand. It is squarer and a little thicker, so it is",
     "not shrunk as far in the hand."
   ],
-  "parent": "builtin/entity",
   "gui_light": "front",
+  "textures": {
+    "particle": "gathering:item/pack"
+  },
   "display": {
     "gui": {
       "rotation": [

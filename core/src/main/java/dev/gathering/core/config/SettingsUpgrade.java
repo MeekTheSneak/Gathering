@@ -22,7 +22,7 @@ public final class SettingsUpgrade {
      * <p>Raise it, and add the list below, whenever a default changes. A file with no version in it was
      * written before there were any, which is version one.
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
 
     /** Where the version is written: its own section, because it is about the file and not about play. */
     public static final String VERSION_KEY = "settings.version";
@@ -40,6 +40,7 @@ public final class SettingsUpgrade {
      * that is not about shopping: a finished casual game is watched back by the people who played it
      * rather than by anybody, which changed before this class existed - so every file older than it was
      * still showing every hand and every library of every game to the whole server.
+     * <p>Version three, 2026-12-31: card shops turn up in most villages, which twenty was meant to do and did not.
      */
     private static final List<List<Change>> CHANGES = List.of(
             List.of(),
@@ -53,7 +54,8 @@ public final class SettingsUpgrade {
                     new Change("modes.replays", "\"public\"", "\"participants\""),
                     new Change("collection.pack_loot_sources",
                             "[\"fishing\", \"structures\", \"archaeology\"]",
-                            "[\"structures\", \"mobs\", \"fishing\", \"archaeology\"]")));
+                            "[\"structures\", \"mobs\", \"fishing\", \"archaeology\"]")),
+            List.of(new Change("collection.village_shop_weight", "20", "60")));
 
     private SettingsUpgrade() {
     }
@@ -62,7 +64,7 @@ public final class SettingsUpgrade {
     public static int versionOf(String text) {
         String said = valueOf(text == null ? "" : text, VERSION_KEY);
         try {
-            return said == null ? 1 : Integer.parseInt(said.trim());
+            return said == null ? 1 : Integer.parseInt(said);
         } catch (NumberFormatException notANumber) {
             return 1;
         }
@@ -107,6 +109,8 @@ public final class SettingsUpgrade {
 
     /**
      * What one key's line says, exactly as written, or null where the file does not have it.
+     * <p>Not the comment after it, if there is one. Read as part of the value, a note somebody had put beside
+     * an old default kept it: the file was stamped as brought up to date with the shop still asking for emeralds.
      * <p>Read off the text rather than out of a parsed file, because what matters is whether the line is
      * still the one an older version wrote - and a parser hands back a value, not the writing.
      */
@@ -114,8 +118,9 @@ public final class SettingsUpgrade {
         String inside = null;
         for (String line : text.split("\n", -1)) {
             String trimmed = line.trim();
-            if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-                inside = trimmed.substring(1, trimmed.length() - 1).trim();
+            String heading = ConfigEdit.headingOn(trimmed);
+            if (heading != null) {
+                inside = heading;
                 continue;
             }
             int equals = trimmed.indexOf('=');
@@ -129,7 +134,8 @@ public final class SettingsUpgrade {
             String named = trimmed.substring(0, equals).trim();
             String here = inside == null || inside.isEmpty() ? named : inside + "." + named;
             if (here.equalsIgnoreCase(path)) {
-                return trimmed.substring(equals + 1).trim();
+                int comment = ConfigEdit.commentAfter(trimmed, equals);
+                return trimmed.substring(equals + 1, comment < 0 ? trimmed.length() : comment).trim();
             }
         }
         return null;

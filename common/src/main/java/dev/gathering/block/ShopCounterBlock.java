@@ -1,6 +1,5 @@
 package dev.gathering.block;
 
-import com.mojang.serialization.MapCodec;
 import net.minecraft.core.Direction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
@@ -24,8 +23,6 @@ import net.minecraft.world.level.block.state.StateDefinition;
  */
 public class ShopCounterBlock extends HorizontalDirectionalBlock {
 
-    public static final MapCodec<ShopCounterBlock> CODEC = simpleCodec(ShopCounterBlock::new);
-
     public ShopCounterBlock(Properties properties) {
         super(properties);
         registerDefaultState(stateDefinition.any().setValue(FurnitureDye.FELT, net.minecraft.world.item.DyeColor.WHITE).setValue(FACING, Direction.NORTH));
@@ -45,11 +42,6 @@ public class ShopCounterBlock extends HorizontalDirectionalBlock {
             case SOUTH -> SOUTH;
             default -> WEST;
         };
-    }
-
-    @Override
-    protected MapCodec<? extends HorizontalDirectionalBlock> codec() {
-        return CODEC;
     }
 
     @Override
@@ -73,7 +65,7 @@ public class ShopCounterBlock extends HorizontalDirectionalBlock {
         return state.rotate(mirror.getRotation(state.getValue(FACING)));
     }
     @Override
-    protected net.minecraft.world.ItemInteractionResult useItemOn(net.minecraft.world.item.ItemStack stack,
+    protected net.minecraft.world.InteractionResult useItemOn(net.minecraft.world.item.ItemStack stack,
             BlockState state, net.minecraft.world.level.Level level, BlockPos pos,
             net.minecraft.world.entity.player.Player player, net.minecraft.world.InteractionHand hand,
             net.minecraft.world.phys.BlockHitResult hit) {

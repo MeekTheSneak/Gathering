@@ -572,6 +572,46 @@ public final class PackOpening {
         return best;
     }
 
+    /** How many cards a quick opening names. A collector booster has five rares, and that is a paragraph. */
+    private static final int MOST_NAMED = 3;
+
+    /**
+     * The cards in a pack somebody would want to be told about: what they are chasing first, then the
+     * rares and better, best first. Nothing at all where the pack held neither.
+     * <p>Public so the in-world tests can ask it directly.
+     */
+    public static List<Component> worthNaming(
+            List<CardIdentity> giving, List<CardMetadata> about, dev.gathering.core.collection.WantsList wants) {
+        record Found(CardIdentity card, CardMetadata detail, boolean wanted) {
+        }
+        List<Found> found = new ArrayList<>();
+        for (CardIdentity card : giving) {
+            for (CardMetadata detail : about) {
+                if (!card.printing().filter(detail.scryfallId()::equals).isPresent()) {
+                    continue;
+                }
+                boolean wanted = wants.wants(detail.scryfallId());
+                if (wanted || dev.gathering.core.ui.PackGlow.rankOf(detail.rarity())
+                        >= dev.gathering.core.ui.PackGlow.rankOf(dev.gathering.core.card.Rarity.RARE)) {
+                    found.add(new Found(card, detail, wanted));
+                }
+                break;
+            }
+        }
+        found.sort(java.util.Comparator.comparing(Found::wanted)
+                .thenComparingInt(each -> dev.gathering.core.ui.PackGlow.rankOf(each.detail().rarity()))
+                .reversed());
+        List<Component> said = new ArrayList<>();
+        for (Found each : found.subList(0, Math.min(MOST_NAMED, found.size()))) {
+            net.minecraft.ChatFormatting color = each.wanted() ? net.minecraft.ChatFormatting.GREEN
+                    : each.detail().rarity() == dev.gathering.core.card.Rarity.MYTHIC
+                            ? net.minecraft.ChatFormatting.GOLD : net.minecraft.ChatFormatting.YELLOW;
+            said.add(Component.literal(each.detail().name() + (each.card().foil() ? " \u2726" : ""))
+                    .withStyle(color));
+        }
+        return said;
+    }
+
     /**
      * Whether any card actually handed over is a mythic.
      * <p>What was given rather than what the pack held: a booster whose mythic slot rolled a
@@ -671,7 +711,11 @@ public final class PackOpening {
                 for (CardIdentity card : giving) {
                     shown.add(dev.gathering.item.CardComponent.of(card));
                 }
-                Sending.to(player, new dev.gathering.network.PackOpenedPayload(set, kind, shown, token));
+                if (!Sending.to(player, new dev.gathering.network.PackOpenedPayload(set, kind, shown, token))) {
+                    // Nobody is going to tear this one: a machine's stand-in player, or a client
+                    // without the mod. Torn for them now rather than after a minute and a half.
+                    PackWrappers.torn(player, token);
+                }
                 return;
             }
             if (receipt != null && !Owed.settled(player.getUUID(), receipt, List.of())) {
@@ -701,10 +745,14 @@ public final class PackOpening {
             Sending.to(player,
                     new dev.gathering.network.PackOpenedPayload(set, kind, shown, ""));
         } else {
-            // Quick opened, so there is no screen to say it on.
-            player.sendSystemMessage(Component.translatable(
-                    "message.gathering.pack_opened", SetNames.of(set), kind,
-                    giving.size()));
+            // Quick opened, so there is no screen to say it on - and the cards went into the inventory
+            // among thirty others, so the good ones are said by name.
+            List<Component> worthSaying = worthNaming(giving, named, Wants.of(player.getUUID()));
+            player.sendSystemMessage(worthSaying.isEmpty()
+                    ? Component.translatable("message.gathering.pack_opened", SetNames.of(set), kind, giving.size())
+                    : Component.translatable("message.gathering.pack_opened_with", SetNames.of(set), kind,
+                            giving.size(), net.minecraft.network.chat.ComponentUtils.formatList(
+                                    worthSaying, Component.literal(", "))));
         }
     }
 

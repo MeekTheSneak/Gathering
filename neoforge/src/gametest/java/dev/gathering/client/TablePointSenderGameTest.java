@@ -1,11 +1,8 @@
 package dev.gathering.client;
 
-import dev.gathering.Gathering;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A pointer is about a table in the world, and only that.
@@ -17,8 +14,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>In this package because what is checked is the sender's own idea of where the cursor is,
  * which the tick reads; the tick itself needs a client, which a game-test server does not have.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class TablePointSenderGameTest {
 
     /** A table somewhere in an ordinary world. */

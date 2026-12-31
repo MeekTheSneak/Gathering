@@ -4,8 +4,8 @@ import dev.gathering.core.card.Sleeve;
 import dev.gathering.core.game.SeatId;
 import dev.gathering.core.game.visibility.GameView;
 import dev.gathering.core.game.visibility.SeatView;
-import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
 
 /**
  * Drawing the back of a card, in whatever the deck it came from is sleeved in.
@@ -22,7 +22,7 @@ import net.minecraft.resources.ResourceLocation;
 public final class CardSleeves {
 
     /** The gray sleeve every colored one is a tint of. */
-    private static final ResourceLocation PLAIN = ResourceLocation.fromNamespaceAndPath(
+    private static final Identifier PLAIN = Identifier.fromNamespaceAndPath(
             dev.gathering.Gathering.MOD_ID, "textures/card/sleeve.png");
 
     /**
@@ -46,27 +46,22 @@ public final class CardSleeves {
     }
 
     /** Draws the back of a card, filling that rectangle. */
-    public static void draw(GuiGraphics graphics, Sleeve sleeve, int x, int y, int width, int height) {
+    public static void draw(GuiGraphicsExtractor graphics, Sleeve sleeve, int x, int y, int width, int height) {
         Sleeve drawn = sleeve == null ? Sleeve.DEFAULT : sleeve;
         if (drawn.isPrinted()) {
-            rounded(graphics, CardFaceRenderer.CARD_BACK, x, y, width, height);
+            rounded(graphics, CardFaceRenderer.CARD_BACK, x, y, width, height, 0xFFFFFFFF);
             return;
         }
 
-        int tint = drawn.tint();
-        graphics.setColor(
-                ((tint >> 16) & 0xFF) / 255f, ((tint >> 8) & 0xFF) / 255f, (tint & 0xFF) / 255f, 1f);
-        rounded(graphics, PLAIN, x, y, width, height);
-        // Put back before the picture, which is drawn in its own colors: leaving the tint on
-        // would print a red sword on a red sleeve.
-        graphics.setColor(1f, 1f, 1f, 1f);
+        rounded(graphics, PLAIN, x, y, width, height, 0xFF000000 | drawn.tint());
 
         if (!drawn.hasEmblem()) {
             return;
         }
         int span = Math.max(1, Math.round(width * EMBLEM_SPAN));
-        graphics.blit(emblem(drawn), x + (width - span) / 2, y + (height - span) / 2,
-                0f, 0f, span, span, span, span);
+        int left = x + (width - span) / 2;
+        int top = y + (height - span) / 2;
+        graphics.blit(emblem(drawn), left, top, left + span, top + span, 0f, 1f, 0f, 1f);
     }
 
     /**
@@ -83,31 +78,41 @@ public final class CardSleeves {
      * has come rounded all along - the art arrives with its corners already transparent - so a
      * face-down card beside a face-up one was the only square thing on the table.
      * <p>Drawn as a stack of rows: the middle in one piece, and each row of a corner as its own
-     * slice inset by how far the curve has come in. That is a handful of extra draws on a card
-     * rather than a mesh, which matters because a board can hold sixty face-down cards and this
-     * runs on every one of them every frame.
+     * slice inset by how far the curve has come in. One element of the screen for all of them,
+     * which matters because a board can hold sixty face-down cards and this runs on every one of
+     * them every frame.
      */
-    private static void rounded(GuiGraphics graphics, ResourceLocation texture,
-            int x, int y, int width, int height) {
+    private static void rounded(GuiGraphicsExtractor graphics, Identifier texture,
+            int x, int y, int width, int height, int color) {
+        GuiMesh back = GuiMesh.pictured(graphics, texture);
+        // Nought where the card is too small for a corner to be anything but a missing pixel, and
+        // then this is the whole of it. Otherwise everything between the curves, which on any card
+        // worth drawing is nearly all of it.
         int radius = radiusFor(width, height);
-        if (radius == 0) {
-            // Too small for a corner to be anything but a missing pixel.
-            graphics.blit(texture, x, y, 0f, 0f, width, height, width, height);
-            return;
-        }
-        // Everything between the curves, which on any card worth drawing is nearly all of it.
-        graphics.blit(texture, x, y + radius, 0f, radius, width, height - radius * 2, width, height);
+        slice(back, x, y, width, height, 0, radius, width, height - radius * 2, color);
         for (int row = 0; row < radius; row++) {
             int inset = insetAt(radius, row);
             int across = width - inset * 2;
             if (across <= 0) {
                 continue;
             }
-            graphics.blit(texture, x + inset, y + row, inset, row, across, 1, width, height);
-            int fromBottom = height - 1 - row;
-            graphics.blit(texture, x + inset, y + fromBottom, inset, fromBottom, across, 1,
-                    width, height);
+            slice(back, x, y, width, height, inset, row, across, 1, color);
+            slice(back, x, y, width, height, inset, height - 1 - row, across, 1, color);
         }
+        back.draw();
+    }
+
+    /** One piece of the back, cut out of the picture where it lies on the card. */
+    private static void slice(GuiMesh back, int x, int y, int width, int height,
+            int left, int top, int across, int down, int color) {
+        float u1 = left / (float) width;
+        float u2 = (left + across) / (float) width;
+        float v1 = top / (float) height;
+        float v2 = (top + down) / (float) height;
+        back.point(x + left, y + top, u1, v1, color)
+                .point(x + left, y + top + down, u1, v2, color)
+                .point(x + left + across, y + top + down, u2, v2, color)
+                .point(x + left + across, y + top, u2, v1, color);
     }
 
     /**
@@ -139,12 +144,12 @@ public final class CardSleeves {
      * frame, and parsing splits the string and validates every character of it - sixty cards
      * face down was sixty of those a frame for an answer that never changes.
      */
-    public static ResourceLocation emblem(Sleeve sleeve) {
-        return EMBLEMS.computeIfAbsent(sleeve, each -> ResourceLocation.parse(each.emblem()));
+    public static Identifier emblem(Sleeve sleeve) {
+        return EMBLEMS.computeIfAbsent(sleeve, each -> Identifier.parse(each.emblem()));
     }
 
     /** Each sleeve's emblem, parsed the first time it is drawn. */
     // statecheck: parsed resource names, the same on every server
-    private static final java.util.Map<Sleeve, ResourceLocation> EMBLEMS =
+    private static final java.util.Map<Sleeve, Identifier> EMBLEMS =
             java.util.Collections.synchronizedMap(new java.util.EnumMap<>(Sleeve.class));
 }

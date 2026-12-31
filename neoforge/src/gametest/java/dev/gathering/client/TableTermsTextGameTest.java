@@ -2,11 +2,9 @@ package dev.gathering.client;
 
 import dev.gathering.core.match.TableTerms;
 import java.util.List;
-import net.minecraft.gametest.framework.GameTest;
+import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * What the board says about a table when the row is too narrow to say all of it.
@@ -18,8 +16,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>The name should go first. It is already up in the seat columns, with a face and a color beside
  * it; "for keeps" and "free play" are said nowhere else on the board.
  */
-@GameTestHolder("gathering")
-@PrefixGameTestTemplate(false)
 public final class TableTermsTextGameTest {
 
     private static void require(boolean condition, String message) {

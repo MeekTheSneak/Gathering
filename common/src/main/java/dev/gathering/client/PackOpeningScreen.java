@@ -1,5 +1,6 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.client.GatheringSprites.Element;
 import dev.gathering.core.card.Rarity;
 import dev.gathering.core.ui.PackGlow;
@@ -8,10 +9,11 @@ import dev.gathering.core.ui.Rect;
 import dev.gathering.core.ui.PackWrapper;
 import dev.gathering.item.CardComponent;
 import dev.gathering.network.CardSummary;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
-import org.joml.Matrix4f;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -71,6 +73,9 @@ public final class PackOpeningScreen extends Screen {
      * arithmetic and none of the pixels.
      */
     private dev.gathering.core.ui.PackCloth cloth = new dev.gathering.core.ui.PackCloth(0L);
+
+    /** The keyboard's hand on it. See {@link #keyPressed}. */
+    private final dev.gathering.core.ui.PackPull pull = new dev.gathering.core.ui.PackPull();
 
     /** When the last frame was, so the sheet is run forward by however long actually passed. */
     private long lastFrame;
@@ -195,19 +200,17 @@ public final class PackOpeningScreen extends Screen {
 
     /** The dark room the pack is opened in, under the widgets rather than over them. */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.draw(graphics, Element.PACK_BACKDROP, 0, 0, width(), height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        // The background first, and only once. Drawing the pack and then calling up to the
-        // superclass paints the menu background straight over it - which came out as a pack
-        // behind frosted glass, and was only ever going to be found by looking at a picture.
-        // The backing lives in renderBackground now; the buttons go down last, over the cards, so
-        // Done is never behind the pack or anything that came out of it.
-        renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        // The game has put the background down already, and may only do it once: it blurs what is
+        // behind a screen one time a frame. The buttons go down last, over the cards, so Done is never
+        // behind the pack or anything that came out of it.
+        GameUi.backdrop(this, graphics, mouseX, mouseY, partialTick);
         runTheWrapper();
         if (cloth.isOpen() && turning != null) {
             // Torn: the cards come out now, into the inventory, as the wrapper comes off.
@@ -226,7 +229,7 @@ public final class PackOpeningScreen extends Screen {
         }
         for (net.minecraft.client.gui.components.events.GuiEventListener child : children()) {
             if (child instanceof net.minecraft.client.gui.components.Renderable renderable) {
-                renderable.render(graphics, mouseX, mouseY, partialTick);
+                renderable.extractRenderState(graphics, mouseX, mouseY, partialTick);
             }
         }
     }
@@ -237,7 +240,10 @@ public final class PackOpeningScreen extends Screen {
     /** How long the torn pack is left standing there before the first card turns. */
     private static final long BEFORE_THE_CARDS = 900L;
 
-    /** How far in front of the glow behind it a revealed card is drawn: more than a turned card leans back. */
+    /**
+     * How far in front of the glow behind it a revealed card is drawn: more than a card turned toward the cursor
+     * leans its far edges back. See {@link GameUi#lift}.
+     */
     private static final float IN_FRONT_OF_ITS_GLOW = 60f;
 
     /**
@@ -263,9 +269,10 @@ public final class PackOpeningScreen extends Screen {
         if (turning != null) {
             return;
         }
-        long now = net.minecraft.Util.getMillis();
+        long now = net.minecraft.util.Util.getMillis();
         float since = lastFrame == 0 ? 0f : (now - lastFrame) / 1000f;
         lastFrame = now;
+        pull.advance(cloth, since);
         cloth.advance(since);
         soundedAt = PackSounds.tearing(soundedAt, cloth.torn());
         // Whether it is open, not whether it became open on this frame. The sheet can be run from
@@ -290,15 +297,14 @@ public final class PackOpeningScreen extends Screen {
     }
 
     /** The sealed pack, torn as far as it has been - which is wherever the hand has pulled it. */
-    private void drawThePack(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void drawThePack(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         // Asked again at most a few times a second: a card whose details never arrive left this
         // building a list and an Optional per card on every frame for as long as the pack was up.
-        long now = net.minecraft.Util.getMillis();
+        long now = net.minecraft.util.Util.getMillis();
         if (!glowSettled && now - glowAskedAt >= GLOW_ASKED_EVERY) {
             glowAskedAt = now;
             settleGlow();
         }
-        Matrix4f matrix = graphics.pose().last().pose();
         Rect where = new Rect(packX, packY, packWidth, packHeight);
 
         // The light out of the tear, under the foil, so what is coming through the hole is behind the
@@ -317,13 +323,13 @@ public final class PackOpeningScreen extends Screen {
                     Math.max(4, packHeight / 12), (alpha << 24) | (glow & 0x00FFFFFF));
         }
 
-        PackClothRenderer.draw(matrix, cloth, PackFaceRenderer.WRAPPER, where);
-        drawSymbol(matrix, where);
+        PackClothRenderer.draw(graphics, cloth, PackFaceRenderer.WRAPPER, where);
+        drawSymbol(graphics, where);
 
         // Only before it has been touched. Once somebody is pulling at it, the wrapper is the feedback;
         // a line of text cheering them on is the screen talking for the sake of it.
         if (cloth.isUntouched()) {
-            graphics.drawCenteredString(this.font,
+            graphics.centeredText(this.font,
                     Component.translatable("screen.gathering.pack_take_hold"),
                     width() / 2, packY + packHeight + 8, 0xFFBFC7D2);
         }
@@ -335,7 +341,7 @@ public final class PackOpeningScreen extends Screen {
      * opening a booster is about arriving at that card rather than starting from it, and a
      * grid in collation order would hand it over in the middle of the second row.
      */
-    private void drawWhatWasInIt(GuiGraphics graphics, int mouseX, int mouseY) {
+    private void drawWhatWasInIt(GuiGraphicsExtractor graphics, int mouseX, int mouseY) {
         // Inset from the window rather than running to its edges: a row of cards touching
         // both sides reads as a screen that ran out of room, not as a pack laid out.
         int room = Math.min(width() - 2 * MARGIN_PIXELS, packWidth * 5);
@@ -350,7 +356,7 @@ public final class PackOpeningScreen extends Screen {
         int gridHeight = laid.height(GAP);
         int gridLeft = (width() - gridWidth) / 2;
         int gridTop = above + (height() - above - BELOW_THE_CARDS - gridHeight) / 2;
-        long now = net.minecraft.Util.getMillis();
+        long now = net.minecraft.util.Util.getMillis();
         this.grid = laid;
         this.gridLeft = gridLeft;
         this.gridTop = gridTop;
@@ -389,10 +395,7 @@ public final class PackOpeningScreen extends Screen {
                         Math.max(4, laid.cardWidth() / 5),
                         (Math.round(0xD0 * strength) << 24) | (lit & 0x00FFFFFF));
             }
-            // In front of its glow in depth, not only drawn after it: a card turned toward the cursor
-            // leans its far edges back, and the glow, flat at the card's own depth, was drawn over them.
-            graphics.pose().pushPose();
-            graphics.pose().translate(0f, 0f, IN_FRONT_OF_ITS_GLOW);
+            GameUi.lift(graphics, IN_FRONT_OF_ITS_GLOW);
             ClientCardCache.get().summary(card).ifPresentOrElse(
                     summary -> CardInspectPanel.renderArtTurned(
                             graphics, summary, card.flipped(),
@@ -400,7 +403,7 @@ public final class PackOpeningScreen extends Screen {
                             cardYaw, cardPitch, card.foil()),
                     () -> GatheringSprites.inset(
                             graphics, x, y, laid.cardWidth(), laid.cardHeight()));
-            graphics.pose().popPose();
+            GameUi.lower(graphics);
             // Held over a card, the read-a-card key shows it here exactly as it does over a
             // hand, a pile or a draft pack. A grid of cards you have just been given and
             // cannot look at properly is the one place in the mod that would not answer it.
@@ -411,10 +414,7 @@ public final class PackOpeningScreen extends Screen {
             // And one somebody has been chasing, marked in the corner. This is the moment a
             // wants list is for: a pack is a handful of names, and the one you have been
             // after for a month looks like all the others until something says so.
-            if (card.scryfallId().filter(ClientWants::wants).isPresent()) {
-                GatheringSprites.draw(graphics, Element.WANTED_MARK,
-                        x + 2, y + 2, MARK_SIDE, MARK_SIDE);
-            }
+            CardNameColors.mark(graphics, card, x, y);
         }
         // The same stack while the cursor stays on the same card, rather than a new one every frame.
         if (over == null) {
@@ -426,14 +426,14 @@ public final class PackOpeningScreen extends Screen {
         }
         ClientHoverState.setHovered(hoveredStack);
 
-        graphics.drawCenteredString(this.font, this.title, width() / 2, gridTop - 14, 0xFFBFC7D2);
+        graphics.centeredText(this.font, this.title, width() / 2, gridTop - 14, 0xFFBFC7D2);
         int chased = howManyWereWanted();
-        graphics.drawCenteredString(this.font,
+        graphics.centeredText(this.font,
                 chased > 0
                         ? Component.translatable(
                                 "screen.gathering.pack_kept_wanted", revealed.size(), chased)
                         : Component.translatable("screen.gathering.pack_kept", revealed.size()),
-                width() / 2, gridTop + gridHeight + 6, chased > 0 ? WANTED : 0xFFBFC7D2);
+                width() / 2, gridTop + gridHeight + 6, chased > 0 ? CardNameColors.WANTED : 0xFFBFC7D2);
     }
 
     /** How much of its turn each card took last frame. For the harness; see {@link #leanOf}. */
@@ -451,17 +451,11 @@ public final class PackOpeningScreen extends Screen {
         return index >= 0 && index < leans.length ? leans[index] : 0f;
     }
 
-    /** How big the mark on a card somebody was chasing is, in the corner of it. */
-    private static final int MARK_SIDE = 5;
-
-    /** The color of the wants list, so the line under the pack matches the marks above it. */
-    private static final int WANTED = 0xFFFFD479;
-
     /** How many of these were on the wants list. */
     private int howManyWereWanted() {
         int chased = 0;
         for (CardComponent card : revealed) {
-            if (card.scryfallId().filter(ClientWants::wants).isPresent()) {
+            if (CardNameColors.isWanted(card)) {
                 chased++;
             }
         }
@@ -505,7 +499,7 @@ public final class PackOpeningScreen extends Screen {
      * comments went on describing a symbol nobody was drawing. On the cloth now, which is better
      * than where it was: it moves with the paper.
      */
-    private void drawSymbol(Matrix4f matrix, Rect where) {
+    private void drawSymbol(GuiGraphicsExtractor graphics, Rect where) {
         // An archive pack prints the symbol of the set it is for, which it carries where a booster
         // carries its kind. One for no set in particular is plain paper: "archive" is not a set, and
         // asking for its symbol would spend a request on a URL that cannot exist.
@@ -516,31 +510,36 @@ public final class PackOpeningScreen extends Screen {
         }
         int color = PackWrapper.symbolColor(archive ? "" : kind);
         ClientSetSymbols.get().symbol(printed, color, 128).ifPresent(symbol ->
-                PackClothRenderer.drawSymbol(matrix, cloth, symbol, where, SYMBOL_ACROSS, color));
+                PackClothRenderer.drawSymbol(graphics, cloth, symbol, where, SYMBOL_ACROSS, color));
     }
 
     /** How wide the symbol is printed, as a fraction of the wrapper. */
     private static final float SYMBOL_ACROSS = 0.42f;
 
     @Override
-    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubled) {
+        double mouseX = event.x();
+        double mouseY = event.y();
+        int button = event.button();
         // The left button. Any button took hold, so a right-click tore a pack open.
-        if (button != 0) {
-            return super.mouseClicked(mouseX, mouseY, button);
+        if (button != InputConstants.MOUSE_BUTTON_LEFT) {
+            return super.mouseClicked(event, doubled);
         }
         if (turning != null && !turning.finished() && turning.grabbed(mouseX, mouseY, cardInHand())) {
             return true;
         }
-        if (!cloth.isOpen() && cloth.grab(acrossSheet(mouseX), downSheet(mouseY),
-                packHeight / (float) Math.max(1, packWidth))) {
+        if (!cloth.isOpen() && cloth.grab(acrossSheet(mouseX), downSheet(mouseY), tallness())) {
+            pull.stop();
             PackSounds.gripped();
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return super.mouseClicked(event, doubled);
     }
 
     @Override
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
+    public boolean mouseDragged(MouseButtonEvent event, double dragX, double dragY) {
+        double mouseX = event.x();
+        double mouseY = event.y();
         // Only while a card is actually held. This answered every drag while the stack was up, held or
         // not, so nothing underneath ever heard one.
         if (turning != null && !turning.finished() && turning.isDragging()) {
@@ -551,11 +550,11 @@ public final class PackOpeningScreen extends Screen {
             cloth.dragTo(acrossSheet(mouseX), downSheet(mouseY));
             return true;
         }
-        return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        return super.mouseDragged(event, dragX, dragY);
     }
 
     @Override
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(MouseButtonEvent event) {
         if (turning != null && !turning.finished() && turning.isDragging()) {
             turning.letGo(cardInHand());
             return true;
@@ -565,27 +564,54 @@ public final class PackOpeningScreen extends Screen {
             cloth.letGo();
             return true;
         }
-        return super.mouseReleased(mouseX, mouseY, button);
+        return super.mouseReleased(event);
+    }
+
+    /** The pack's height over its width, which is what makes a reach on the sheet a circle on the screen. */
+    private float tallness() {
+        return packHeight / (float) Math.max(1, packWidth);
     }
 
     /**
-     * The keyboard's way through the stack, for anybody not dragging with a mouse.
-     * <p>A ceremony only a mouse can perform is a ceremony some players cannot have.
+     * The keyboard's way into the pack and through the stack, for anybody not dragging with a mouse.
+     * <p>A ceremony only a mouse can perform is a ceremony some players cannot have. Space or Enter tears
+     * the wrapper, by pulling it the way a hand does - unless Done is what the keyboard is on, which is
+     * somebody asking to leave.
      */
     @Override
-    public boolean keyPressed(int key, int scan, int modifiers) {
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
         if (turning != null && !turning.finished() && isTurnKey(key)) {
             turning.turn();
             return true;
         }
-        return super.keyPressed(key, scan, modifiers);
+        if (!cloth.isOpen() && isTearKey(key) && getFocused() != doneButton) {
+            if (!pull.isPulling() && pull.begin(cloth, tallness())) {
+                PackSounds.gripped();
+            }
+            return true;
+        }
+        return super.keyPressed(event);
+    }
+
+    private static boolean isTearKey(int key) {
+        return key == InputConstants.KEY_SPACE || key == InputConstants.KEY_RETURN;
+    }
+
+    /**
+     * Nothing, rather than Done.
+     * <p>Done is the only widget here, so a player on the keyboard arrived with it chosen, and the first
+     * press closed the pack without opening it on screen. Tab still reaches it.
+     */
+    @Override
+    protected void setInitialFocus() {
     }
 
     private static boolean isTurnKey(int key) {
-        return key == org.lwjgl.glfw.GLFW.GLFW_KEY_SPACE
-                || key == org.lwjgl.glfw.GLFW.GLFW_KEY_ENTER
-                || key == org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT
-                || key == org.lwjgl.glfw.GLFW.GLFW_KEY_LEFT;
+        return key == InputConstants.KEY_SPACE
+                || key == InputConstants.KEY_RETURN
+                || key == InputConstants.KEY_RIGHT
+                || key == InputConstants.KEY_LEFT;
     }
 
     /** How far along the tear was when it last made a noise. */
@@ -740,9 +766,9 @@ public final class PackOpeningScreen extends Screen {
         ClientHoverState.clear();
         if (next != null) {
             handingOn = true;
-            this.minecraft.setScreen(next);
+            this.minecraft.gui.setScreen(next);
         } else {
-            this.minecraft.setScreen(back);
+            this.minecraft.gui.setScreen(back);
         }
     }
 

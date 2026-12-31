@@ -2,7 +2,7 @@ package dev.gathering.client;
 
 import dev.gathering.network.EventPointerPayload;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -43,7 +43,7 @@ public final class EventHud {
         return seat != null;
     }
 
-    public static void render(GuiGraphics graphics, int width, int height) {
+    public static void render(GuiGraphicsExtractor graphics, int width, int height) {
         Minecraft client = Minecraft.getInstance();
         if (seat == null || client.player == null) {
             return;
@@ -63,6 +63,6 @@ public final class EventHud {
         String[] arrows = {"↑", "↗", "→", "↘", "↓", "↙", "←", "↖"};
         String arrow = arrows[(int) Math.floorMod(Math.round(turn / 45.0), 8L)];
         Component line = Component.translatable("hud.gathering.event.seat", table, (int) Math.round(distance), arrow);
-        graphics.drawCenteredString(client.font, line, width / 2, 8, TEXT);
+        graphics.centeredText(client.font, line, width / 2, 8, TEXT);
     }
 }

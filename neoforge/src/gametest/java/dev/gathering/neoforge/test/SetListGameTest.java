@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.net.HttpTransport;
 import dev.gathering.core.net.RateLimiter;
 import dev.gathering.core.scryfall.ScryfallClient;
@@ -15,10 +14,7 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The list of every set is asked for once, and never by naming a pack.
@@ -31,8 +27,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * so what was asked for can be counted without reaching Scryfall. The running server's service is the
  * one {@code SetNames} reads, so it is this one for exactly as long as the eleven names take.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class SetListGameTest {
 
     private SetListGameTest() {

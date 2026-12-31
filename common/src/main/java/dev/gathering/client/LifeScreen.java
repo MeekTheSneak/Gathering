@@ -1,16 +1,19 @@
 package dev.gathering.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.core.game.CardInstanceId;
 import dev.gathering.core.game.SeatId;
 import dev.gathering.core.game.event.GameEvent;
 import dev.gathering.core.game.visibility.GameView;
 import dev.gathering.core.game.visibility.SeatView;
 import dev.gathering.core.ui.LifeLayout;
+import dev.gathering.core.ui.ListScroll;
 import dev.gathering.core.ui.Rect;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
@@ -65,6 +68,11 @@ public final class LifeScreen extends ChildScreen {
      */
     private List<CardInstanceId> builtOpponents = List.of();
 
+    /** The first commander row showing, where there are more of them than the window has room for. */
+    private int scroll;
+
+    private final FocusKeeper focus = new FocusKeeper();
+
     public LifeScreen(BlockPos table, SeatId seat, Screen back) {
         super(Component.translatable("screen.gathering.life"), back);
         this.table = table;
@@ -77,29 +85,72 @@ public final class LifeScreen extends ChildScreen {
         builtOpponents = opponents;
         this.layout = LifeLayout.of(this.width, this.height, opponents.size());
         panel = layout.panel();
+        // Kept to the rows there are, because a player leaving takes their commanders off the list.
+        scroll = ListScroll.within(scroll, opponents.size(), layout.damageRows());
 
-        steppers(layout.life(), () -> changeLife(-1), () -> changeLife(1));
+        steppers("life", layout.life(), () -> changeLife(-1), () -> changeLife(1));
 
         for (int index = 0; index < layout.damageRows(); index++) {
-            CardInstanceId from = opponents.get(index);
-            steppers(layout.damageRow(index), () -> hitBy(from, -1), () -> hitBy(from, 1));
+            CardInstanceId from = opponents.get(scroll + index);
+            steppers("damage:" + from, layout.damageRow(index), () -> hitBy(from, -1), () -> hitBy(from, 1));
         }
 
         // Every change here has already been sent by the time it is drawn, so this closes
         // rather than confirms - but a panel whose only exit is a key nobody was told about is
         // a dead end, and the sibling screens all offer the same button.
-        addRenderableWidget(GatheringButtons.of(layout.done(),
-                Component.translatable("gui.done"), this::onClose));
+        addRenderableWidget(focus.named("done", GatheringButtons.of(layout.done(),
+                Component.translatable("gui.done"), this::onClose)));
+    }
+
+    /** Built again with the keyboard left on the control it was on, while that one is still on screen. */
+    private void refresh() {
+        focus.rebuild(this, this::rebuildWidgets, () -> "done");
+    }
+
+    private boolean scrollTo(int wanted) {
+        int now = ListScroll.within(wanted, builtOpponents.size(), layout.damageRows());
+        if (now == scroll) {
+            return false;
+        }
+        scroll = now;
+        refresh();
+        return true;
+    }
+
+    /**
+     * The wheel moves the commander rows, when there are more of them than fit.
+     * <p>Anywhere on the screen, because this panel scrolls one thing - the counters panel says why. A
+     * big table with partners fields more commanders than a small window has rows: the rest were counted
+     * in the heading and could not be reached, so their damage could not be written down at all.
+     */
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+        if (layout == null || !ListScroll.scrolls(builtOpponents.size(), layout.damageRows())) {
+            return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY);
+        }
+        scrollTo(ListScroll.after(scroll, builtOpponents.size(), layout.damageRows(), scrollY));
+        return true;
+    }
+
+    /** And the page keys, for a hand that is on the keyboard rather than the mouse. */
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        int key = event.key();
+        int way = key == InputConstants.KEY_PAGEDOWN ? 1 : key == InputConstants.KEY_PAGEUP ? -1 : 0;
+        if (way != 0 && layout != null && scrollTo(scroll + way * layout.damageRows())) {
+            return true;
+        }
+        return super.keyPressed(event);
     }
 
     /** The minus and plus at the right-hand end of a row, which every grid here has. */
-    private void steppers(Rect row, Runnable down, Runnable up) {
-        addRenderableWidget(GatheringButtons.of(
+    private void steppers(String what, Rect row, Runnable down, Runnable up) {
+        addRenderableWidget(focus.named(what + ":down", GatheringButtons.of(
                 row.right() - STEP_WIDTH * 2 - GAP, row.y(), STEP_WIDTH, row.height(),
-                Component.literal("-"), down));
-        addRenderableWidget(GatheringButtons.of(
+                Component.literal("-"), down)));
+        addRenderableWidget(focus.named(what + ":up", GatheringButtons.of(
                 row.right() - STEP_WIDTH, row.y(), STEP_WIDTH, row.height(),
-                Component.literal("+"), up));
+                Component.literal("+"), up)));
     }
 
     /**
@@ -190,20 +241,20 @@ public final class LifeScreen extends ChildScreen {
             return;
         }
         if (!commanderDamageFrom().equals(builtOpponents)) {
-            rebuildWidgets();
+            refresh();
         }
     }
 
-    /** Behind the widgets. Drawn in render(), the panel covers every button on the screen. */
+    /** Behind the widgets. Drawn after them, the panel covers every button on the screen. */
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(graphics, mouseX, mouseY, partialTick);
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractBackground(graphics, mouseX, mouseY, partialTick);
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
     }
 
     @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
         SeatView view = mine();
         if (layout == null || view == null) {
             return;
@@ -226,7 +277,7 @@ public final class LifeScreen extends ChildScreen {
                 heading(builtOpponents.size() - layout.damageRows()),
                 layout.damage().x(), layout.damage().y() + 5, layout.damage().width(), DIM);
         for (int row = 0; row < layout.damageRows(); row++) {
-            CardInstanceId from = builtOpponents.get(row);
+            CardInstanceId from = builtOpponents.get(scroll + row);
             int taken = damageFrom(from);
             Rect at = layout.damageRow(row);
             GuiText.draw(graphics, this.font, names.of(board, from),
@@ -241,16 +292,15 @@ public final class LifeScreen extends ChildScreen {
 
     /**
      * The damage grid's heading, which says so when the grid could not show every row.
-     * <p>The grid has no wheel of its own and nowhere to put a line under it, so what is missing
-     * is said in the heading rather than not said. It takes a window at the smallest size
-     * Minecraft allows and a table fielding several enemy commanders before this ever reads
-     * anything but the plain heading.
+     * <p>There is nowhere to put a line under the grid, so what is out of sight is said in the
+     * heading, along with how to get to it. It takes a small window and a table fielding several
+     * enemy commanders before this ever reads anything but the plain heading.
      */
     private static Component heading(int hidden) {
         Component plain = Component.translatable("screen.gathering.life.commander_damage");
         return hidden <= 0
                 ? plain
-                : Component.translatable("screen.gathering.counters.grid_more", plain, hidden);
+                : Component.translatable("screen.gathering.life.commander_damage_more", plain, hidden);
     }
 
     /** How many commander rows the panel made room for. For the scripted run. */

@@ -151,6 +151,23 @@ class ConfigEditTest {
         assertThat(edited.text()).contains("collection_enabled = false  # we run the collecting game");
     }
 
+    /** A second [modes] is a file the reader refuses, which is a server running on defaults. */
+    @Test
+    void aCommentAfterAHeadingDoesNotHideTheSection() throws Exception {
+        String file = "[modes] # how we play\ncollection_enabled = true\n\n[table]   # [house] rules\n";
+
+        String changed = ConfigEdit.set(file, "modes.collection_enabled", "false").text();
+        assertThat(changed).isEqualTo(file.replace("= true", "= false"));
+
+        String added = ConfigEdit.set(changed, "modes.import_enabled", "false").text();
+        added = ConfigEdit.set(added, "table.max_tables_loaded", "4").text();
+        assertThat(added.split("\\[modes\\]", -1)).hasSize(2);
+        assertThat(added.split("\\[table\\]", -1)).hasSize(2);
+        Toml read = Toml.read(added);
+        assertThat(read.flag("modes.import_enabled", true)).isFalse();
+        assertThat(read.number("table.max_tables_loaded", 16)).isEqualTo(4);
+    }
+
     @Test
     void ahashInQuotesIsNotAComment() {
         String file = "[collection]\nsealed_price_item = \"minecraft:emerald\"\n";

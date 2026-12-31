@@ -17,10 +17,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Containers;
+import net.minecraft.server.permissions.Permissions;
 import net.minecraft.world.item.ItemStack;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * Signing up for a draft or sealed event at a table: creating one, putting packs in, taking
@@ -32,7 +30,6 @@ import org.slf4j.LoggerFactory;
  */
 public final class PodSignups {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger("Gathering");
 
     private PodSignups() {
     }
@@ -88,7 +85,7 @@ public final class PodSignups {
      */
     public static int putIn(ServerPlayer player, BlockPos tableOrigin, ItemStack stack) {
         int in = putIn(player, tableOrigin, stack, false);
-        PodLobbies.changed(player.serverLevel(), tableOrigin, null);
+        PodLobbies.changed(player.level(), tableOrigin, null);
         return in;
     }
 
@@ -97,7 +94,7 @@ public final class PodSignups {
      * which says what happened once, at the end.
      */
     static int putIn(ServerPlayer player, BlockPos tableOrigin, ItemStack stack, boolean quietly) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         TableBlockEntity table = anchorTable(level, tableOrigin).orElse(null);
         PodSignup signup = table == null ? null : table.signup().orElse(null);
         if (signup == null) {
@@ -132,6 +129,7 @@ public final class PodSignups {
         }
         if (putIn > 0) {
             table.setSignup(signup);
+            WorldSaves.soon(player);
         }
         if (quietly) {
             return putIn;
@@ -183,7 +181,7 @@ public final class PodSignups {
             asking.sendSystemMessage(Component.translatable("message.gathering.pod.opening"));
             return false;
         }
-        boolean operator = asking.hasPermissions(2);
+        boolean operator = asking.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
         if (!signup.host().equals(asking.getUUID()) && !operator) {
             asking.sendSystemMessage(Component.translatable("message.gathering.pod.only_the_host"));
             return false;
@@ -252,24 +250,12 @@ public final class PodSignups {
     /**
      * One pack, back to whoever put it in.
      * <p>In their hands if they are here. Owed to them on their next join if they are not - the
-     * same record an interrupted booster uses. On the table only if even that could not be
-     * written down, because a pack lying where the event was is still a pack somebody can find.
+     * same record an interrupted booster uses, and the very same pack, so one a command made still
+     * says so. On the table only if even that could not be written down, because a pack lying where
+     * the event was is still a pack somebody can find.
      */
     static void handBack(ServerLevel level, BlockPos tableOrigin, PodSignup.Held pack) {
-        ItemStack stack = pack.pack().copy();
-        ServerPlayer owner = level.getServer().getPlayerList().getPlayer(pack.contributor());
-        if (owner != null) {
-            Handing.give(owner, stack);
-            return;
-        }
-        PodLobby.PackRef ref = pack.ref();
-        if (!ref.setCode().isBlank() && Owed.aPack(pack.contributor(), ref.setCode(), ref.kind(), ref.color())) {
-            return;
-        }
-        LOGGER.warn("Could not record a pack owed to {}; leaving it on the table at {}",
-                pack.contributor(), tableOrigin);
-        Containers.dropItemStack(level,
-                tableOrigin.getX() + 0.5, tableOrigin.getY() + 1.0, tableOrigin.getZ() + 0.5, stack);
+        Handing.giveOrOwe(level, tableOrigin, pack.contributor(), pack.pack().copy());
     }
 
     /** Everybody sitting at this cluster, in seat order - which is who an event is for. */

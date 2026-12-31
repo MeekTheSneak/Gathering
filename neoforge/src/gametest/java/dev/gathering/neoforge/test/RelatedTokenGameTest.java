@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.core.card.CardFace;
 import dev.gathering.core.card.CardMetadata;
 import dev.gathering.core.card.ImageUris;
@@ -12,10 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The tokens a card makes, on their way to the client that draws the menu row.
@@ -24,8 +20,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * past the point where {@code StreamCodec.composite} can be used, which means the two halves
  * are written by hand and can disagree - so the round trip is checked byte for byte.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class RelatedTokenGameTest {
 
     @GameTest(template = "empty")

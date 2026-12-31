@@ -24,8 +24,8 @@ public abstract class WorldBehindTheBoardMixin {
 
     // Optional (require = 0): if another mod has changed this vanilla method so the hook cannot find its place,
     // the game still starts and the world is drawn behind the board as it always was.
-    @ModifyVariable(method = "render", at = @At("HEAD"), argsOnly = true, require = 0)
-    private boolean gathering$notBehindTheBoard(boolean renderLevel) {
-        return renderLevel && !TableScreen.leavesTheWorldUndrawn();
+    @ModifyVariable(method = "extract", at = @At("HEAD"), argsOnly = true, require = 0)
+    private boolean gathering$notBehindTheBoard(boolean advanceGameTime) {
+        return advanceGameTime && !TableScreen.leavesTheWorldUndrawn();
     }
 }

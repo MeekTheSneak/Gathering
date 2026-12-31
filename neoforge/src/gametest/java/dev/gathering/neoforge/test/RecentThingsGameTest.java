@@ -1,6 +1,5 @@
 package dev.gathering.neoforge.test;
 
-import dev.gathering.Gathering;
 import dev.gathering.client.RecentThings;
 import dev.gathering.core.ui.Recents;
 import java.io.IOException;
@@ -8,10 +7,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.neoforged.neoforge.gametest.GameTestHolder;
-import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * The names somebody keeps typing, on the right server, still there next launch.
@@ -24,8 +20,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * <p>The working record claimed a test like this already existed. It did not; only the pure
  * one did.
  */
-@GameTestHolder(Gathering.MOD_ID)
-@PrefixGameTestTemplate(false)
 public final class RecentThingsGameTest {
 
     /** A file of this test's own. Game tests run at the same time and would share one. */

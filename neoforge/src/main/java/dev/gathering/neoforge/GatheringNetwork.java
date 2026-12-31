@@ -16,11 +16,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
  * payload context into a server player. The client handlers live in the client package, wired in
  * from there, so nothing on a dedicated server ever names a client class.
  */
-// The mod bus said out loud. NeoForge from about 21.1.100 works the bus out from the event, and this mod was
-// built on one of those; on the earlier 21.1 releases its range admits, a mod-bus event on the game bus stopped
-// the mod loading at all ("IModBusEvent events are not allowed on the common NeoForge bus").
-@SuppressWarnings("removal")
-@EventBusSubscriber(modid = Gathering.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = Gathering.MOD_ID)
 public final class GatheringNetwork {
 
     /** The shared protocol number, which NeoForge compares itself: see GatheringProtocol.VERSION. */
@@ -31,7 +27,7 @@ public final class GatheringNetwork {
 
     @SubscribeEvent
     public static void register(RegisterPayloadHandlersEvent event) {
-        // Said out loud rather than inherited. NeoForge 21.1.248's PayloadRegistrar starts at
+        // Said out loud rather than inherited. NeoForge's PayloadRegistrar starts at
         // HandlerThread.MAIN and wraps every handler in MainThreadPayloadHandler, so a handler
         // is already on the server thread - or the render thread, going the other way - before
         // its first line runs. Half of these used to hop again with enqueueWork and half did

@@ -80,7 +80,7 @@ public final class TradeSessions {
         // Anybody who logged out mid-trade, forgotten here rather than through a disconnect
         // hook in each loader. Without it their own table outlives them and they come back to
         // a server that says they are already trading, for ever.
-        TABLES.keySet().removeIf(who -> asking.server.getPlayerList().getPlayer(who) == null);
+        TABLES.keySet().removeIf(who -> asking.level().getServer().getPlayerList().getPlayer(who) == null);
         if (TABLES.containsKey(asking.getUUID()) || TABLES.containsKey(other.getUUID())) {
             say(asking, "message.gathering.trade_busy");
             return false;
@@ -89,7 +89,7 @@ public final class TradeSessions {
         TABLES.put(asking.getUUID(), table);
         TABLES.put(other.getUUID(), table);
         other.sendSystemMessage(Component.translatable(
-                "message.gathering.trade_opened", asking.getGameProfile().getName()));
+                "message.gathering.trade_opened", asking.getGameProfile().name()));
         show(asking, table);
         show(other, table);
         return true;
@@ -160,7 +160,7 @@ public final class TradeSessions {
         ServerPlayer other = across(player, table);
         if (other != null) {
             say(other, "message.gathering.trade_gone");
-            Sending.to(other, TradeViewPayload.over(player.getGameProfile().getName()));
+            Sending.to(other, TradeViewPayload.over(player.getGameProfile().name()));
         }
     }
 
@@ -214,8 +214,8 @@ public final class TradeSessions {
         say(right, "message.gathering.trade_done");
         Achievements.award(left, Achievements.FIRST_TRADE);
         Achievements.award(right, Achievements.FIRST_TRADE);
-        Sending.to(left, TradeViewPayload.over(right.getGameProfile().getName()));
-        Sending.to(right, TradeViewPayload.over(left.getGameProfile().getName()));
+        Sending.to(left, TradeViewPayload.over(right.getGameProfile().name()));
+        Sending.to(right, TradeViewPayload.over(left.getGameProfile().name()));
     }
 
     /** Every card item this person is carrying, counted by what it is. */
@@ -246,6 +246,8 @@ public final class TradeSessions {
             int take = Math.min(still, stack.getCount());
             ItemStack moved = stack.copyWithCount(take);
             stack.shrink(take);
+            // Theirs as well as the other's: somebody who gives and gets nothing back is handed nothing.
+            WorldSaves.soon(player);
             left.put(card, still - take);
             taken.add(moved);
         }
@@ -259,8 +261,8 @@ public final class TradeSessions {
      * is the one card you cannot put up.
      */
     private static List<ItemStack> carrying(ServerPlayer player) {
-        List<ItemStack> stacks = new ArrayList<>(player.getInventory().items);
-        stacks.addAll(player.getInventory().offhand);
+        List<ItemStack> stacks = new ArrayList<>(player.getInventory().getNonEquipmentItems());
+        stacks.add(player.getOffhandItem());
         return stacks;
     }
 
@@ -285,12 +287,12 @@ public final class TradeSessions {
         if (player != null) {
             say(player, why);
             Sending.to(player, TradeViewPayload.over(
-                    other == null ? "" : other.getGameProfile().getName()));
+                    other == null ? "" : other.getGameProfile().name()));
         }
         if (other != null) {
             say(other, why);
             Sending.to(other, TradeViewPayload.over(
-                    player == null ? "" : player.getGameProfile().getName()));
+                    player == null ? "" : player.getGameProfile().name()));
         }
     }
 
@@ -302,7 +304,7 @@ public final class TradeSessions {
     /** The other person, if they are still online and in this world. */
     private static ServerPlayer across(ServerPlayer player, TradeTable table) {
         UUID other = table.across(player.getUUID()).orElse(null);
-        return other == null ? null : player.server.getPlayerList().getPlayer(other);
+        return other == null ? null : player.level().getServer().getPlayerList().getPlayer(other);
     }
 
     private static boolean near(ServerPlayer one, ServerPlayer two) {
@@ -312,7 +314,7 @@ public final class TradeSessions {
     /** The table as one person sees it, with the pictures for what they are being offered. */
     private static void show(ServerPlayer player, TradeTable table) {
         ServerPlayer other = across(player, table);
-        String name = other == null ? "" : other.getGameProfile().getName();
+        String name = other == null ? "" : other.getGameProfile().name();
         UUID them = table.across(player.getUUID()).orElse(null);
 
         // What is being offered to somebody is a card they are being shown on purpose, so its
