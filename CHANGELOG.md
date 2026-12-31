@@ -44,6 +44,7 @@ its players all need this version. Everything under 1.1.0 is in it.
   traded with are saved together.
 - A modified game can no longer pull a chosen card out of the middle of its own library.
 - With no internet connection, the mod gives up sooner and fills less of the log.
+- On Fabric for 1.21.1, the shop window says Card Shop, and not `entity.minecraft.villager.shopkeeper`.
 
 **Moving a world from 1.21.1 to 26.3**
 

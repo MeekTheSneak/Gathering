@@ -1,5 +1,6 @@
 {
   "entity.minecraft.villager.gathering.shopkeeper": "Card Shop",
+  "entity.minecraft.villager.shopkeeper": "Card Shop",
   "key.categories.gathering": "Gathering",
   "gathering.display_source.tournament": "Tournament",
   "gathering.ponder.table.header": "Playing at a Table",

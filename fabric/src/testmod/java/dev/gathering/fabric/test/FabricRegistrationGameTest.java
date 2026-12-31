@@ -68,6 +68,35 @@ public class FabricRegistrationGameTest {
         helper.succeed();
     }
 
+    /**
+     * A shopkeeper is called something, and not the key the name is kept under.
+     * <p>The two loaders ask for a profession's name under different keys on 1.21.1, and the window over the
+     * counter said "entity.minecraft.villager.shopkeeper" on this one. Read out of what a world would hold, so
+     * that it asks the game for the villager the way the game makes one.
+     */
+    @GameTest(maxTicks = 100)
+    public void theShopkeeperHasAName(GameTestHelper helper) {
+        var server = helper.getLevel().getServer();
+        var at = helper.absoluteVec(new net.minecraft.world.phys.Vec3(1.5, 1, 1.5));
+        server.getCommands().performPrefixedCommand(
+                server.createCommandSourceStack().withLevel(helper.getLevel()).withPosition(at).withSuppressedOutput(),
+                "summon minecraft:villager ~ ~ ~ {NoAI:1b,VillagerData:{profession:\"gathering:shopkeeper\",level:2,"
+                        + "type:\"minecraft:plains\"}}");
+        var found = helper.getLevel().getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class,
+                new net.minecraft.world.phys.AABB(at, at).inflate(1));
+        if (found.isEmpty()) {
+            helper.fail("fixture: no shopkeeper was made");
+            return;
+        }
+        String called = found.get(0).getDisplayName().getString();
+        found.forEach(net.minecraft.world.entity.Entity::discard);
+        if (!called.equals("Card Shop")) {
+            helper.fail("A shopkeeper is called " + called);
+            return;
+        }
+        helper.succeed();
+    }
+
     /** The desk's block entity attaches to the desk, which is how it keeps its tournament and its label. */
     @GameTest(maxTicks = 100)
     public void theDeskBlockEntityAcceptsTheDesk(GameTestHelper helper) {
