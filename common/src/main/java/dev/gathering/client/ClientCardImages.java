@@ -475,7 +475,7 @@ public final class ClientCardImages {
             try (java.io.InputStream in = dev.gathering.core.net.ReadDeadline.wrap(response.body(), TIMEOUT)) {
                 int status = response.statusCode();
                 if (status != 200) {
-                    LOGGER.warn("Card art fetch returned HTTP {} for {}", status, url);
+                    couldNotFetch(url, "HTTP " + status);
                     // Only "it is not there" is final. Everything else - a rate limit, a bad
                     // gateway, a proxy having a moment - is worth asking again about.
                     return status == 404 || status == 410 ? Fetched.GONE : Fetched.LATER;
@@ -495,12 +495,37 @@ public final class ClientCardImages {
             // permanently broken: dozens of images are asked for at once when a collection
             // opens, and whichever of them lost that race used to be given up on for the
             // rest of the session while everything else about the card loaded fine.
-            LOGGER.warn("Card art fetch failed for {}: {}", url, e.toString());
+            couldNotFetch(url, e.toString());
             return Fetched.LATER;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Fetched.LATER;
         }
+    }
+
+    /** The longest the log goes between two lines about pictures that would not come. */
+    private static final long SAID_EVERY_MILLIS = 60_000L;
+
+    private long saidAt;
+    private int unsaid;
+
+    /**
+     * Says a picture would not come, once a minute with a count and not once a picture.
+     * <p>With no network a collection of a thousand cards is a thousand pictures tried three times each,
+     * and it was a line of the log for every one - which is where somebody sent to look for the reason
+     * their game was slow went looking for it.
+     */
+    private synchronized void couldNotFetch(String url, String why) {
+        long now = System.currentTimeMillis();
+        if (saidAt != 0 && now - saidAt < SAID_EVERY_MILLIS) {
+            unsaid++;
+            LOGGER.debug("Card art fetch failed for {}: {}", url, why);
+            return;
+        }
+        LOGGER.warn("Card art fetch failed for {}: {}{}", url, why,
+                unsaid == 0 ? "" : " (and " + unsaid + " more since the last time this was said)");
+        saidAt = now;
+        unsaid = 0;
     }
 
     private void writeCache(String url, byte[] bytes) {
@@ -541,7 +566,7 @@ public final class ClientCardImages {
      */
     private void waitBeforeRetrying(String url) {
         if (!waiting.failed(url, System.currentTimeMillis())) {
-            LOGGER.warn("Giving up on card art at {} after {} tries", url, MOST_ATTEMPTS);
+            LOGGER.debug("Giving up on card art at {} after {} tries", url, MOST_ATTEMPTS);
             markFailed(url);
         }
     }

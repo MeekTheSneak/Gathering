@@ -311,7 +311,9 @@ public class TableMiniatureRenderer extends TableBlockRenderer {
         TableSurface surface = TableSurface.forSeatCount(board.seats().size());
         SurfaceBoard placement = placementFor(board.seats().size());
         float span = (float) TableTop.SPAN_BLOCKS;
-        step = (float) FlatLayers.step(distanceToTheFarSide(pos, span));
+        double away = distanceToTheFarSide(pos, span);
+        step = (float) FlatLayers.step(away);
+        tooFarToRead = away > READ_WITHIN && !drawingAtTheCamera && !throughASpyglass();
 
         // A turned table - a line running north to south, or a lone table seating east and west - has
         // its board laid out the usual way and turned a quarter clockwise onto its blocks: the same
@@ -818,6 +820,23 @@ public class TableMiniatureRenderer extends TableBlockRenderer {
         return toTheMiddle + span * Math.sqrt(0.5);
     }
 
+    /**
+     * How near a table has to be for what is written on it to be drawn, in blocks.
+     * <p>A line of writing is a thirtieth of a block tall, which at this distance is a pixel. Every letter
+     * of it is still a quad, and a table in the middle of a game has several hundred of them, so a hall of
+     * tables spent most of its drawing on writing nobody could have read.
+     */
+    private static final double READ_WITHIN = 24.0;
+
+    /** Whether the table being drawn is past that. */
+    private boolean tooFarToRead;
+
+    /** Through one of these a table forty blocks off can be read, and somebody doing that is trying to. */
+    private static boolean throughASpyglass() {
+        var player = net.minecraft.client.Minecraft.getInstance().player;
+        return player != null && player.isScoping();
+    }
+
     /** The tallest pile on the table being drawn, so a card in the air clears it. */
     private float tallestPile;
 
@@ -1149,10 +1168,12 @@ public class TableMiniatureRenderer extends TableBlockRenderer {
                     backing, 0f);
             poseStack.translate(0f, layer(1), 0f);
         }
-        poseStack.rotateDegrees(Axis.XP, 90f);
-        poseStack.scale(scale, scale, scale);
-        onto.write(poseStack.last().pose(), text.getVisualOrderText(), -drawn / 2f, -font.lineHeight / 2f,
-                color, packedLight);
+        if (!tooFarToRead) {
+            poseStack.rotateDegrees(Axis.XP, 90f);
+            poseStack.scale(scale, scale, scale);
+            onto.write(poseStack.last().pose(), text.getVisualOrderText(), -drawn / 2f, -font.lineHeight / 2f,
+                    color, packedLight);
+        }
         poseStack.popPose();
     }
 

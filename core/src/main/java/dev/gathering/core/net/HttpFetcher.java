@@ -25,6 +25,15 @@ public final class HttpFetcher {
     public static final int DEFAULT_MAX_ATTEMPTS = 4;
     public static final long DEFAULT_BACKOFF_MILLIS = 500L;
 
+    /**
+     * How many tries a place gets that could not even be connected to.
+     * <p>Two, not four. The waits between tries are for a far end having a moment, and there is no far end
+     * here: a server with no network spent the better part of a minute on each thing it asked for, one after
+     * another, before anybody holding a pack was told anything. One more try is for a connection that
+     * dropped just then.
+     */
+    static final int MOST_UNREACHED = 2;
+
     /** "You are asking too often." Not a failure of this request, but of the rate. */
     private static final int TOO_MANY = 429;
 
@@ -143,6 +152,7 @@ public final class HttpFetcher {
     private HttpTransport.HttpReply send(
             Request request, String description, long intervalMillis, boolean followsMoves) throws IOException {
         IOException lastFailure = null;
+        int unreached = 0;
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             long stillHeldOff;
             try {
@@ -166,6 +176,9 @@ public final class HttpFetcher {
                 reply = request.send();
             } catch (IOException e) {
                 lastFailure = new FetchException(description + " failed", e);
+                if (neverGotThere(e) && ++unreached >= MOST_UNREACHED) {
+                    throw lastFailure;
+                }
                 backoff(attempt, description);
                 continue;
             }
@@ -198,6 +211,14 @@ public final class HttpFetcher {
         throw lastFailure != null
                 ? lastFailure
                 : new FetchException(description + " failed after " + maxAttempts + " attempts", -1);
+    }
+
+    /** Whether a request failed because the place could not be found or connected to at all. */
+    private static boolean neverGotThere(IOException failure) {
+        return failure instanceof java.net.ConnectException
+                || failure instanceof java.net.UnknownHostException
+                || failure instanceof java.net.NoRouteToHostException
+                || failure instanceof java.net.http.HttpConnectTimeoutException;
     }
 
     /**

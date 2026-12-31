@@ -10,7 +10,7 @@ class KeptAnswersTest {
 
     private long now = 1_000;
 
-    private final KeptAnswers<String> answers = new KeptAnswers<>(() -> now);
+    private final KeptAnswers<String> answers = new KeptAnswers<>(() -> now, 3);
 
     @Test
     @DisplayName("a whole answer is kept for as long as the server is up")
@@ -20,6 +20,21 @@ class KeptAnswersTest {
         now += 365L * 24 * 60 * 60 * 1000;
         assertThat(answers.get("blb")).contains("every pack");
         assertThat(answers.get("dsk")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("past as many as it holds, the one asked for longest ago goes")
+    void theLongestUnaskedGoes() {
+        answers.keep("lea", "alpha", false);
+        answers.keep("blb", "bloomburrow", false);
+        answers.keep("dsk", "duskmourn", false);
+        assertThat(answers.get("lea")).contains("alpha");
+
+        answers.keep("fdn", "foundations", false);
+        assertThat(answers.get("blb")).as("the one nobody had asked for since").isEmpty();
+        assertThat(answers.get("lea")).contains("alpha");
+        assertThat(answers.get("dsk")).contains("duskmourn");
+        assertThat(answers.get("fdn")).contains("foundations");
     }
 
     @Test

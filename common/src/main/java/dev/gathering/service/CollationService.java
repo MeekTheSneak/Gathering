@@ -30,7 +30,7 @@ import org.slf4j.LoggerFactory;
  * <p>Its own single thread rather than the card pipeline's, because these are two different
  * hosts with two different sets of manners, and a set file being fetched should not hold up
  * somebody importing a decklist.
- * <p>A set read once is kept for the life of the server. Collation for a released set does
+ * <p>A set read once is kept, up to {@link #SETS_KEPT} of them. Collation for a released set does
  * not change, the file behind it is megabytes, and the alternative is re-reading it every
  * time somebody opens a booster. Except one that came out short because a file it reaches into
  * would not come: that is kept for a few minutes and then read again - see {@link KeptAnswers}.
@@ -41,14 +41,22 @@ public final class CollationService implements AutoCloseable {
 
     private static final String CACHE_DIRECTORY = "collation-cache";
 
+    /**
+     * How many sets are held in memory at once. More than the shelves and the packs in anybody's pockets
+     * come from in an evening; the rest are read off the disk again when somebody opens one.
+     */
+    private static final int SETS_KEPT = 32;
+
     private static volatile CollationService active;
 
     private final ExecutorService executor;
     private final MtgjsonFeed feed;
-    private final KeptAnswers<MtgjsonCollation.Reading> alreadyRead = new KeptAnswers<>(CollationService::uptimeMillis);
+    private final KeptAnswers<MtgjsonCollation.Reading> alreadyRead =
+            new KeptAnswers<>(CollationService::uptimeMillis, SETS_KEPT);
 
     /** The same, for what the set sold rather than what its packs hold. */
-    private final KeptAnswers<SetCatalog> catalogsRead = new KeptAnswers<>(CollationService::uptimeMillis);
+    private final KeptAnswers<SetCatalog> catalogsRead =
+            new KeptAnswers<>(CollationService::uptimeMillis, SETS_KEPT);
 
     /**
      * What every set that ever sold sealed product sold, read once.

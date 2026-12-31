@@ -41,6 +41,34 @@ class HttpFetcherTest {
     }
 
     @Test
+    @DisplayName("a place that cannot be connected to is tried twice and not four times")
+    void aPlaceThatIsNotThereIsNotWaitedFor() {
+        FakeHttpTransport transport = new FakeHttpTransport()
+                .failWith(new java.net.ConnectException("no network"))
+                .failWith(new java.net.UnknownHostException("api.example"));
+        List<Long> slept = new ArrayList<>();
+
+        HttpFetcher fetcher = new HttpFetcher(transport, new Held().limiter, 4, 500L, slept::add);
+        assertThatThrownBy(() -> fetcher.get("http://x/y", NO_HEADERS, "a card"))
+                .isInstanceOf(FetchException.class);
+        assertThat(transport.requestCount()).isEqualTo(2);
+        assertThat(slept).containsExactly(500L);
+    }
+
+    @Test
+    @DisplayName("a connection that drops part way is still tried as often as ever")
+    void aDroppedConnectionIsTriedAgain() throws Exception {
+        FakeHttpTransport transport = new FakeHttpTransport()
+                .failWith(new java.net.SocketException("reset"))
+                .failWith(new java.net.SocketException("reset"))
+                .failWith(new java.net.SocketException("reset"))
+                .reply(200, "at last");
+
+        HttpFetcher fetcher = new HttpFetcher(transport, new Held().limiter, 4, 500L, millis -> { });
+        assertThat(fetcher.get("http://x/y", NO_HEADERS, "a card").body()).isEqualTo("at last");
+    }
+
+    @Test
     @DisplayName("the wait doubles rather than adding, so a slow far end gets real room")
     void theWaitDoubles() throws Exception {
         FakeHttpTransport transport = new FakeHttpTransport()
