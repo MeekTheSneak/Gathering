@@ -26,7 +26,7 @@ public final class PackItemRenderer implements SpecialModelRenderer<PackFaceRend
     @Override
     public void submit(PackFaceRenderer.Look look, PoseStack poseStack, SubmitNodeCollector nodes,
             int packedLight, int packedOverlay, boolean glint, int outline) {
-        PackFaceRenderer.submit(look, poseStack, nodes, packedLight);
+        PackFaceRenderer.submit(look, poseStack, nodes, packedLight, outline);
     }
 
     @Override

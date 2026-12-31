@@ -26,7 +26,7 @@ public final class CardItemRenderer implements SpecialModelRenderer<CardFaceRend
     @Override
     public void submit(CardFaceRenderer.Look look, PoseStack poseStack, SubmitNodeCollector nodes,
             int packedLight, int packedOverlay, boolean glint, int outline) {
-        CardFaceRenderer.submit(look, poseStack, nodes, packedLight);
+        CardFaceRenderer.submit(look, poseStack, nodes, packedLight, outline);
     }
 
     @Override

@@ -9,6 +9,7 @@ import dev.gathering.item.PackItem;
 import java.util.Optional;
 import java.util.function.Consumer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
@@ -80,19 +81,22 @@ public final class PackFaceRenderer {
         return new Look(symbol, symbol.isPresent() ? PackWrapper.symbolColor(pack.kind()) : 0);
     }
 
-    /** Draws a pack that looks like this, in the one-by-one space an item is drawn in. */
-    public static void submit(Look look, PoseStack poseStack, SubmitNodeCollector nodes, int packedLight) {
+    /**
+     * Draws a pack that looks like this, in the one-by-one space an item is drawn in.
+     *
+     * @param outline the color of the line around it when it glows - a dropped pack somebody has marked - or 0
+     */
+    public static void submit(
+            Look look, PoseStack poseStack, SubmitNodeCollector nodes, int packedLight, int outline) {
         poseStack.pushPose();
         // Item models are drawn in a 1x1 space with the origin at a corner; center the pack.
         poseStack.translate(0.5f, 0.5f, 0.5f);
 
-        nodes.submitCustomGeometry(poseStack, RenderTypes.entityCutoutCull(WRAPPER), (pose, consumer) -> {
-            quad(consumer, pose, packedLight, HALF_THICKNESS, SIDE, 0f, 0xFFFFFFFF);
-            // Both sides are the wrapper. A booster has no back worth telling from its front, and
-            // an unopened one has nothing behind it to hide.
-            quad(consumer, pose, packedLight, -HALF_THICKNESS, SIDE, 0f, 0xFFFFFFFF);
-            edges(consumer, pose, packedLight);
-        });
+        submitBag(poseStack, nodes, RenderTypes.entityCutoutCull(WRAPPER), packedLight, 0xFFFFFFFF);
+        if (outline != 0) {
+            RenderTypes.entityCutoutCull(WRAPPER).outline().ifPresent(
+                    around -> submitBag(poseStack, nodes, around, packedLight, outline));
+        }
         look.symbol().ifPresent(symbol ->
                 nodes.submitCustomGeometry(poseStack, RenderTypes.entityCutoutCull(symbol), (pose, consumer) -> {
                     quad(consumer, pose, packedLight, HALF_THICKNESS * 1.02f,
@@ -102,6 +106,17 @@ public final class PackFaceRenderer {
                 }));
 
         poseStack.popPose();
+    }
+
+    private static void submitBag(
+            PoseStack poseStack, SubmitNodeCollector nodes, RenderType drawnAs, int packedLight, int color) {
+        nodes.submitCustomGeometry(poseStack, drawnAs, (pose, consumer) -> {
+            quad(consumer, pose, packedLight, HALF_THICKNESS, SIDE, 0f, color);
+            // Both sides are the wrapper. A booster has no back worth telling from its front, and
+            // an unopened one has nothing behind it to hide.
+            quad(consumer, pose, packedLight, -HALF_THICKNESS, SIDE, 0f, color);
+            edges(consumer, pose, packedLight, color);
+        });
     }
 
     /** Where a pack reaches in the space it is drawn in: the corners of the bag. */
@@ -120,29 +135,29 @@ public final class PackFaceRenderer {
      * <p>Wound so that each face is front-facing from outside: the render type culls back faces, and a side
      * wound the wrong way round is a hole you can see the inside of the pack through.
      */
-    private static void edges(VertexConsumer consumer, PoseStack.Pose pose, int packedLight) {
+    private static void edges(VertexConsumer consumer, PoseStack.Pose pose, int packedLight, int color) {
         float w = HALF_WIDTH;
         float h = HALF_HEIGHT;
         float d = HALF_THICKNESS;
 
         // Left, then right: a column of the wrapper a pixel wide, running the height of the bag.
-        side(consumer, pose, packedLight, -1f, 0f,
+        side(consumer, pose, packedLight, color, -1f, 0f,
                 -w, -h, -d, PRINTED_U0, 1f,
                 -w, -h, d, PRINTED_U0 + PIXEL, 1f,
                 -w, h, d, PRINTED_U0 + PIXEL, 0f,
                 -w, h, -d, PRINTED_U0, 0f);
-        side(consumer, pose, packedLight, 1f, 0f,
+        side(consumer, pose, packedLight, color, 1f, 0f,
                 w, -h, d, PRINTED_U1 - PIXEL, 1f,
                 w, -h, -d, PRINTED_U1, 1f,
                 w, h, -d, PRINTED_U1, 0f,
                 w, h, d, PRINTED_U1 - PIXEL, 0f);
         // Then the crimped top and the bottom fold, a row of it a pixel deep.
-        side(consumer, pose, packedLight, 0f, 1f,
+        side(consumer, pose, packedLight, color, 0f, 1f,
                 -w, h, d, PRINTED_U0, 0f,
                 w, h, d, PRINTED_U1, 0f,
                 w, h, -d, PRINTED_U1, PIXEL,
                 -w, h, -d, PRINTED_U0, PIXEL);
-        side(consumer, pose, packedLight, 0f, -1f,
+        side(consumer, pose, packedLight, color, 0f, -1f,
                 -w, -h, -d, PRINTED_U0, 1f - PIXEL,
                 w, -h, -d, PRINTED_U1, 1f - PIXEL,
                 w, -h, d, PRINTED_U1, 1f,
@@ -152,22 +167,22 @@ public final class PackFaceRenderer {
     /** One side of the bag: four corners in order, each with the piece of wrapper printed on it. */
     @SuppressWarnings("checkstyle:ParameterNumber")
     private static void side(
-            VertexConsumer consumer, PoseStack.Pose pose, int packedLight, float normalX, float normalY,
+            VertexConsumer consumer, PoseStack.Pose pose, int packedLight, int color, float normalX, float normalY,
             float x0, float y0, float z0, float u0, float v0,
             float x1, float y1, float z1, float u1, float v1,
             float x2, float y2, float z2, float u2, float v2,
             float x3, float y3, float z3, float u3, float v3) {
-        corner(consumer, pose, packedLight, normalX, normalY, x0, y0, z0, u0, v0);
-        corner(consumer, pose, packedLight, normalX, normalY, x1, y1, z1, u1, v1);
-        corner(consumer, pose, packedLight, normalX, normalY, x2, y2, z2, u2, v2);
-        corner(consumer, pose, packedLight, normalX, normalY, x3, y3, z3, u3, v3);
+        corner(consumer, pose, packedLight, color, normalX, normalY, x0, y0, z0, u0, v0);
+        corner(consumer, pose, packedLight, color, normalX, normalY, x1, y1, z1, u1, v1);
+        corner(consumer, pose, packedLight, color, normalX, normalY, x2, y2, z2, u2, v2);
+        corner(consumer, pose, packedLight, color, normalX, normalY, x3, y3, z3, u3, v3);
     }
 
     private static void corner(
-            VertexConsumer consumer, PoseStack.Pose pose, int packedLight, float normalX, float normalY,
+            VertexConsumer consumer, PoseStack.Pose pose, int packedLight, int color, float normalX, float normalY,
             float x, float y, float z, float u, float v) {
         consumer.addVertex(pose, x, y, z)
-                .setColor(0xFFFFFFFF)
+                .setColor(color)
                 .setUv(u, v)
                 .setOverlay(OverlayTexture.NO_OVERLAY)
                 .setLight(packedLight)

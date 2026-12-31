@@ -10,6 +10,7 @@ import dev.gathering.network.CardSummary;
 import java.util.Optional;
 import java.util.function.Consumer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.Identifier;
@@ -85,6 +86,11 @@ public final class CardFaceRenderer {
 
     /** Draws a card that looks like this, in the one-by-one space an item is drawn in. */
     public static void submit(Look look, PoseStack poseStack, SubmitNodeCollector nodes, int packedLight) {
+        submit(look, poseStack, nodes, packedLight, 0);
+    }
+
+    /** The same, with a line around it in this color when it glows - a dropped card somebody has marked - or 0. */
+    static void submit(Look look, PoseStack poseStack, SubmitNodeCollector nodes, int packedLight, int outline) {
         poseStack.pushPose();
         // Item models are drawn in a 1x1 space with the origin at a corner; center the card.
         poseStack.translate(0.5f, 0.5f, 0.5f);
@@ -102,6 +108,13 @@ public final class CardFaceRenderer {
         // face on the back of a face-down card, which is a hole in the one security property
         // this mod has.
         submitFace(nodes, poseStack, CARD_BACK, packedLight, -HALF_THICKNESS);
+        if (outline != 0) {
+            // One shape seen from either side, so the back's does for both.
+            RenderTypes.entityCutoutCull(CARD_BACK).outline().ifPresent(around -> {
+                submitFace(nodes, poseStack, around, packedLight, HALF_THICKNESS, outline);
+                submitFace(nodes, poseStack, around, packedLight, -HALF_THICKNESS, outline);
+            });
+        }
 
         poseStack.popPose();
     }
@@ -228,11 +241,15 @@ public final class CardFaceRenderer {
      */
     private static void submitFace(
             SubmitNodeCollector nodes, PoseStack poseStack, Identifier texture, int packedLight, float z) {
-        nodes.submitCustomGeometry(poseStack, RenderTypes.entityCutoutCull(texture),
-                (posed, consumer) -> face(consumer, posed, packedLight, z));
+        submitFace(nodes, poseStack, RenderTypes.entityCutoutCull(texture), packedLight, z, 0xFFFFFFFF);
     }
 
-    private static void face(VertexConsumer consumer, PoseStack.Pose pose, int packedLight, float z) {
+    private static void submitFace(
+            SubmitNodeCollector nodes, PoseStack poseStack, RenderType drawnAs, int packedLight, float z, int color) {
+        nodes.submitCustomGeometry(poseStack, drawnAs, (posed, consumer) -> face(consumer, posed, packedLight, z, color));
+    }
+
+    private static void face(VertexConsumer consumer, PoseStack.Pose pose, int packedLight, float z, int color) {
         float left = -WIDTH / 2f;
         float right = WIDTH / 2f;
         float bottom = -HEIGHT / 2f;
@@ -240,25 +257,25 @@ public final class CardFaceRenderer {
         float normal = z >= 0 ? 1f : -1f;
 
         if (z >= 0) {
-            vertex(consumer, pose, left, bottom, z, 0f, 1f, packedLight, normal);
-            vertex(consumer, pose, right, bottom, z, 1f, 1f, packedLight, normal);
-            vertex(consumer, pose, right, top, z, 1f, 0f, packedLight, normal);
-            vertex(consumer, pose, left, top, z, 0f, 0f, packedLight, normal);
+            vertex(consumer, pose, left, bottom, z, 0f, 1f, packedLight, normal, color);
+            vertex(consumer, pose, right, bottom, z, 1f, 1f, packedLight, normal, color);
+            vertex(consumer, pose, right, top, z, 1f, 0f, packedLight, normal, color);
+            vertex(consumer, pose, left, top, z, 0f, 0f, packedLight, normal, color);
         } else {
             // Wound the other way so the back face is not culled, and mirrored so the back
             // reads the right way round rather than as a mirror image.
-            vertex(consumer, pose, right, bottom, z, 0f, 1f, packedLight, normal);
-            vertex(consumer, pose, left, bottom, z, 1f, 1f, packedLight, normal);
-            vertex(consumer, pose, left, top, z, 1f, 0f, packedLight, normal);
-            vertex(consumer, pose, right, top, z, 0f, 0f, packedLight, normal);
+            vertex(consumer, pose, right, bottom, z, 0f, 1f, packedLight, normal, color);
+            vertex(consumer, pose, left, bottom, z, 1f, 1f, packedLight, normal, color);
+            vertex(consumer, pose, left, top, z, 1f, 0f, packedLight, normal, color);
+            vertex(consumer, pose, right, top, z, 0f, 0f, packedLight, normal, color);
         }
     }
 
     private static void vertex(
             VertexConsumer consumer, PoseStack.Pose pose,
-            float x, float y, float z, float u, float v, int packedLight, float normal) {
+            float x, float y, float z, float u, float v, int packedLight, float normal, int color) {
         consumer.addVertex(pose, x, y, z)
-                .setColor(0xFFFFFFFF)
+                .setColor(color)
                 .setUv(u, v)
                 .setOverlay(FULL_BRIGHT_UNUSED)
                 .setLight(packedLight)
