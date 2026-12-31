@@ -108,6 +108,14 @@ public class TableBlockEntity extends BlockEntity {
      * would get wrong - the commonest way to walk up to a table is to walk up to a quiet one.
      */
     private java.util.Set<UUID> lastAmbientAudience = java.util.Set.of();
+
+    /**
+     * Who holds a seat here and was here at the last beat, so one who has just come back is shown the game.
+     * <p>A seat outlives its player's being there: it is kept while the server is down, and while they are
+     * somewhere else. Their board goes out with the next move, so until somebody made one they stood at a
+     * bare table with their game on it.
+     */
+    private java.util.Set<UUID> seatedAndHere = java.util.Set.of();
     private static final String SIDE_KEY = "side";
     private static final String PLAYER_KEY = "player";
 
@@ -839,6 +847,7 @@ public class TableBlockEntity extends BlockEntity {
     private void forgetWhatTheRoomWasTold() {
         this.lastAmbientRevision = -1;
         this.lastAmbientAudience = java.util.Set.of();
+        this.seatedAndHere = java.util.Set.of();
     }
 
     /**
@@ -1011,20 +1020,28 @@ public class TableBlockEntity extends BlockEntity {
             return;
         }
         table.session().ifPresent(session -> {
-            java.util.Set<UUID> seated =
-                    dev.gathering.server.TableBroadcast.seatedAt(server, pos).stream()
-                            .map(occupant -> occupant.player().getUUID())
-                            .collect(java.util.stream.Collectors.toSet());
+            java.util.List<dev.gathering.server.TableBroadcast.Seated> seats =
+                    dev.gathering.server.TableBroadcast.seatedAt(server, pos);
+            java.util.Set<UUID> seated = seats.stream()
+                    .map(occupant -> occupant.player().getUUID())
+                    .collect(java.util.stream.Collectors.toSet());
             // Who this push would reach: everyone in range who is not sitting at it. Scanning
             // for them is a distance check per player; building them a board is not, which is
             // why the cheap question is asked first.
             java.util.Set<UUID> audience = new java.util.LinkedHashSet<>();
+            java.util.Set<UUID> holders = new java.util.LinkedHashSet<>();
             for (net.minecraft.server.level.ServerPlayer nearby
                     : dev.gathering.server.TableBroadcast.watchingNearby(server, pos)) {
-                if (!seated.contains(nearby.getUUID())) {
-                    audience.add(nearby.getUUID());
+                (seated.contains(nearby.getUUID()) ? holders : audience).add(nearby.getUUID());
+            }
+            for (dev.gathering.server.TableBroadcast.Seated occupant : seats) {
+                UUID who = occupant.player().getUUID();
+                if (holders.contains(who) && !table.seatedAndHere.contains(who)) {
+                    dev.gathering.server.TableBroadcast.send(
+                            occupant.player(), pos, session, Optional.of(occupant.seat()), false);
                 }
             }
+            table.seatedAndHere = java.util.Set.copyOf(holders);
             long revision = session.revision();
             if (revision == table.lastAmbientRevision && audience.equals(table.lastAmbientAudience)) {
                 // Same board, same room. Sending it again would tell nobody anything.

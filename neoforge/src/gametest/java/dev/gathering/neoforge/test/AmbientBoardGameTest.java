@@ -111,6 +111,43 @@ public final class AmbientBoardGameTest {
     }
 
     /**
+     * Somebody whose seat was kept for them is shown the game when they come back to it.
+     * <p>The room's board goes to people without a seat, and a seat's own goes out with the next move. A
+     * player who had one, and whose world had just been started again, was neither: the table stood bare
+     * in front of them, with their game on it, until they sat back down.
+     */
+    @GameTest(template = "empty")
+    public static void aseatkeptforsomebodyshowsthemthegame(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        BlockPos origin = table(helper);
+        aGame(helper, player, origin);
+        tickTheTable(helper, origin, TICKS);
+
+        java.util.concurrent.atomic.AtomicInteger shown = new java.util.concurrent.atomic.AtomicInteger();
+        TableBroadcast.watchForTesting((who, view) -> {
+            if (who.equals(player.getUUID())) {
+                shown.incrementAndGet();
+            }
+        });
+        tickTheTable(helper, origin, TICKS);
+        if (shown.get() != 0) {
+            helper.fail("a player who had not moved was sent their board again, " + shown.get() + " time(s)");
+            return;
+        }
+
+        player.setPos(origin.getX() + 200.5, origin.getY(), origin.getZ() + 0.5);
+        tickTheTable(helper, origin, TICKS);
+        player.setPos(origin.getX() + 0.5, origin.getY(), origin.getZ() + 0.5);
+        tickTheTable(helper, origin, TICKS);
+        if (shown.get() != 1) {
+            helper.fail("a player back at the table their seat was kept at was sent their board "
+                    + shown.get() + " time(s), where once is right");
+            return;
+        }
+        helper.succeed();
+    }
+
+    /**
      * A board that changes is sent again.
      * <p>The half that makes the other half safe. Suppressing an unchanged board is only
      * correct if a changed one still goes out, and a test that only proved silence would pass
