@@ -128,11 +128,9 @@ public final class DecklistImportScreen extends Screen {
         // broken rather than as the box being full - and the placeholder in it is seven lines
         // of instructions, so it is the first thing anybody sees.
         int listHeight = wholeLines(Math.max(MIN_LIST_HEIGHT, listBottom - top));
-        this.decklistField = MultiLineEditBox.builder()
-                .setX(left)
-                .setY(top)
-                .setPlaceholder(Component.translatable("screen.gathering.import.placeholder"))
-                .build(this.font, inner, listHeight, Component.translatable("screen.gathering.import"));
+        this.decklistField = GameUi.writingBox(this.font, left, top, inner, listHeight,
+                Component.translatable("screen.gathering.import.placeholder"),
+                Component.translatable("screen.gathering.import"));
         this.decklistField.setValue(previousList);
         this.addRenderableWidget(this.decklistField);
 

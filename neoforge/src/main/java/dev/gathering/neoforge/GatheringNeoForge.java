@@ -36,6 +36,7 @@ public final class GatheringNeoForge {
         if (net.neoforged.fml.loading.FMLEnvironment.getDist().isClient()) {
             dev.gathering.neoforge.client.GatheringNeoForgeClient.registerConfigScreen(container);
         }
+        VersionExtras.install(modBus);
         // Game bus: these are things happening in the game, not mod setup.
         NeoForge.EVENT_BUS.addListener(this::onServerStarting);
         NeoForge.EVENT_BUS.addListener(this::onServerStopped);

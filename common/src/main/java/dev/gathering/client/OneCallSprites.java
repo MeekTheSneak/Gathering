@@ -32,7 +32,7 @@ final class OneCallSprites {
         if (width == 0 || height == 0) {
             return;
         }
-        GuiSpriteScaling scaling = GatheringSprites.scalingOf(sprite);
+        GuiSpriteScaling scaling = GuiAtlas.scalingOf(sprite);
         if (scaling instanceof GuiSpriteScaling.NineSlice nine && nine.stretchInner()) {
             // None of ours are, but a resource pack may ask for its middle stretched rather than tiled,
             // and there is then nothing to save: the game draws it as nine quads.

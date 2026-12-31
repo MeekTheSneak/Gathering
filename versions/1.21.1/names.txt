@@ -1,0 +1,273 @@
+# What Minecraft 1.21.1 calls the things the source calls by their newer names.
+#
+# The source is written for the newest Minecraft Gathering is made for. This is read from the top, each line in
+# turn, over every shared Java file before it is compiled for 1.21.1: the left side as the source has it, the
+# right side as 1.21.1 has it. A side that begins or ends with a letter matches whole words only, {this} is any
+# argument in one piece, and {this...} any argument at all, as far as what comes after it. Order matters where one line is part of another, so the longer one comes first.
+#
+# Lines under a heading in [brackets] are only for files with one of the names in it somewhere in their path, and
+# [everywhere] ends that.
+#
+# Only names belong here: the same thing under another name, taking and giving the same. Where 1.21.1 does
+# something in another way, the file goes in this folder instead, under the path it has in the source, or the
+# difference goes in a small class of its own that this folder has its own copy of.
+
+# --- where things are
+net.minecraft.util.Util -> net.minecraft.Util
+net.minecraft.client.model.player.PlayerModel -> net.minecraft.client.model.PlayerModel
+net.minecraft.client.renderer.block.BlockAndTintGetter -> net.minecraft.world.level.BlockAndTintGetter
+net.minecraft.client.renderer.rendertype.RenderType -> net.minecraft.client.renderer.RenderType
+net.minecraft.world.entity.npc.villager. -> net.minecraft.world.entity.npc.
+net.minecraft.world.entity.player.PlayerSkin -> net.minecraft.client.resources.PlayerSkin
+net.fabricmc.fabric.api.gametest.v1.GameTest -> net.minecraft.gametest.framework.GameTest
+
+# --- things renamed
+extractBlurredBackground(GuiGraphicsExtractor graphics) -> renderBlurredBackground(float partialTick)
+Identifier -> ResourceLocation
+GuiGraphicsExtractor -> GuiGraphics
+.dimension().identifier() -> .dimension().location()
+
+# --- players and who may do what
+.getGameProfile().name() -> .getGameProfile().getName()
+.isSingleplayerOwner(player.nameAndId()) -> .isSingleplayerOwner(player.getGameProfile())
+import net.minecraft.server.permissions.Permissions; ->
+player.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) -> player.hasPermissions(2)
+host.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) -> host.hasPermissions(2)
+asking.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) -> asking.hasPermissions(2)
+.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER) -> .hasPermission(2)
+.getInventory().getNonEquipmentItems() -> .getInventory().items
+.getInventory().getSelectedItem() -> .getInventory().getSelected()
+.getInventory().getSelectedSlot() -> .getInventory().selected
+.sendOverlayMessage(line) -> .displayClientMessage(line, true)
+.startRiding(seat, true, true) -> .startRiding(seat, true)
+net.minecraft.server.players.NameAndId::id -> com.mojang.authlib.GameProfile::getId
+net.minecraft.server.players.NameAndId::name -> com.mojang.authlib.GameProfile::getName
+net.minecraft.server.players.NameAndId -> com.mojang.authlib.GameProfile
+net.minecraft.server.players.UserNameToIdResolver -> net.minecraft.server.players.GameProfileCache
+.services().nameToIdCache() -> .getProfileCache()
+import net.minecraft.world.entity.player.Prediction; ->
+import net.minecraft.world.entity.Prediction; ->
+import net.minecraft.util.Prediction; ->
+, Prediction.SERVER_ONLY) -> )
+[server/events/Events.java]
+LOOKING_AT_THE_TABLE, true) -> LOOKING_AT_THE_TABLE)
+
+# A player on the server is in a server's level, which the newer game knows without being told.
+[/server/ /command/ /block/]
+ServerLevel level = player.level(); -> ServerLevel level = player.serverLevel();
+ServerLevel level = host.level(); -> ServerLevel level = host.serverLevel();
+ServerLevel level = voter.level(); -> ServerLevel level = voter.serverLevel();
+(player.level(), -> (player.serverLevel(),
+player.level(), at.origin() -> player.serverLevel(), at.origin()
+player.level().dimension() -> player.serverLevel().dimension()
+online.level() == level -> online.serverLevel() == level
+[everywhere]
+
+# --- blocks and items
+extends HorizontalDirectionalBlock -> extends dev.gathering.block.OlderHorizontalBlock
+extends BaseEntityBlock -> extends dev.gathering.block.OlderEntityBlock
+extends Item { -> extends OlderItem {
+extends BlockItem { -> extends dev.gathering.item.OlderBlockItem {
+PushReaction.IMMOVEABLE -> PushReaction.BLOCK
+.setId(ResourceKey.create(Registries.ITEM, Gathering.id(id))) ->
+.setId(ResourceKey.create(Registries.BLOCK, Gathering.id(id))) ->
+.useBlockDescriptionPrefix() ->
+.build(ResourceKey.create(Registries.ENTITY_TYPE, Gathering.id(dev.gathering.block.ChairSeat.ID))) -> .noSave().build(Gathering.MOD_ID + ":" + dev.gathering.block.ChairSeat.ID)
+protected InteractionResult useItemOn( -> public InteractionResult usedWith(
+protected net.minecraft.world.InteractionResult useItemOn( -> public net.minecraft.world.InteractionResult usedWith(
+InteractionResult.TRY_WITH_EMPTY_HAND -> InteractionResult.PASS
+InteractionResult.SUCCESS.heldItemTransformedTo(player.getItemInHand(hand)) -> InteractionResult.SUCCESS
+public InteractionResult use(Level level, Player player, InteractionHand hand) -> public InteractionResult used(Level level, Player player, InteractionHand hand)
+protected void affectNeighborsAfterRemoval( -> public void affectNeighborsAfterRemoval(
+protected BlockState updateShape( -> public BlockState updateShape(
+net.minecraft.world.level.ScheduledTickAccess -> net.minecraft.world.level.LevelAccessor
+net.minecraft.world.level.block.state.properties.EnumProperty<net.minecraft.core.Direction> FACING -> net.minecraft.world.level.block.state.properties.DirectionProperty FACING
+import net.minecraft.world.item.component.TooltipDisplay; ->
+TooltipContext context, TooltipDisplay display, -> TooltipContext context,
+appendHoverText(stack, context, display, -> appendHoverText(stack, context,
+stack.get(net.minecraft.core.component.DataComponents.DYE) -> (stack.getItem() instanceof net.minecraft.world.item.DyeItem dye ? dye.getDyeColor() : null)
+
+# --- a chair's seat, which is an entity
+[block/ChairSeat]
+import net.minecraft.world.level.storage.ValueInput; -> import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.storage.ValueOutput; ->
+ValueInput input -> CompoundTag tag
+ValueOutput output -> CompoundTag tag
+public boolean hurtServer(net.minecraft.server.level.ServerLevel level, -> public boolean hurt(
+[everywhere]
+
+# --- the village's card shop
+[village/]
+Component.translatable("entity." + Gathering.MOD_ID + ".villager." + SHOPKEEPER_ID), -> SHOPKEEPER_ID,
+SoundEvents.VILLAGER_WORK_LIBRARIAN, -> SoundEvents.VILLAGER_WORK_LIBRARIAN);
+Int2ObjectMaps.emptyMap()); ->
+import it.unimi.dsi.fastutil.ints.Int2ObjectMaps; ->
+.getVillagerData().profession().value() -> .getVillagerData().getProfession()
+.getVillagerData().level() -> .getVillagerData().getLevel()
+.lookup(Registries.TEMPLATE_POOL) -> .registry(Registries.TEMPLATE_POOL)
+pools.getValue( -> pools.get(
+[everywhere]
+
+# --- what is saved
+.getIntOr({key}, 0) -> .getInt({key})
+.getLongOr({key}, 0L) -> .getLong({key})
+.getStringOr({key}, "") -> .getString({key})
+.getBooleanOr({key}, false) -> .getBoolean({key})
+.getByteArray({key}).orElse(new byte[0]) -> .getByteArray({key})
+.getCompoundOrEmpty({key}) -> .getCompound({key})
+{tag}.getListOrEmpty({key}) -> dev.gathering.server.SavedTags.list({tag}, {key})
+.getDoubleOr({key}, 0.0) -> .getDouble({key})
+.getLongArray({key}).orElse(new long[0]) -> .getLongArray({key})
+pairs.keySet() -> pairs.getAllKeys()
+changes.keySet() -> changes.getAllKeys()
+hosts.keySet() -> hosts.getAllKeys()
+
+# --- what is found
+context.hasParameter({which}) -> context.hasParam({which})
+context.getOptional({which}) -> context.getParamOrNull({which})
+
+# --- keys and the mouse
+net.minecraft.client.input.KeyEvent -> dev.gathering.client.input.KeyEvent
+net.minecraft.client.input.CharacterEvent -> dev.gathering.client.input.CharacterEvent
+net.minecraft.client.input.MouseButtonEvent -> dev.gathering.client.input.MouseButtonEvent
+net.minecraft.client.input.InputWithModifiers -> dev.gathering.client.input.InputWithModifiers
+widget.mouseClicked(event, doubled) -> widget.mouseClicked(event.x(), event.y(), event.button())
+guideButton.mouseClicked(event, doubled) -> guideButton.mouseClicked(event.x(), event.y(), event.button())
+.onPress(new KeyEvent(InputConstants.KEY_RETURN, 0, 0)) -> .onPress()
+keyChat.matches(event) -> keyChat.matches(event.key(), event.scancode())
+mapping.matches(pressed) -> mapping.matches(pressed.key(), pressed.scancode())
+InputConstants.Type.KEYBOARD -> InputConstants.Type.KEYSYM
+Minecraft.getInstance().hasShiftDown() -> net.minecraft.client.gui.screens.Screen.hasShiftDown()
+Minecraft.getInstance().hasControlDown() -> net.minecraft.client.gui.screens.Screen.hasControlDown()
+Minecraft.getInstance().hasAltDown() -> net.minecraft.client.gui.screens.Screen.hasAltDown()
+
+# --- screens
+extends Screen -> extends dev.gathering.client.input.OlderScreen
+extends Button { -> extends dev.gathering.client.input.OlderButton {
+extends Button.Plain { -> extends dev.gathering.client.input.OlderButton {
+.gui.screen() -> .screen
+.gui.setScreen( -> .setScreen(
+.gui.overlay() -> .getOverlay()
+import net.minecraft.client.renderer.RenderPipelines; ->
+extractRenderState( -> render(
+extractBackground( -> renderBackground(
+extractWidgetRenderState( -> renderWidget(
+extractContents( -> renderWidget(
+graphics.text( -> graphics.drawString(
+graphics.centeredText( -> graphics.drawCenteredString(
+graphics.item( -> graphics.renderItem(
+graphics.itemDecorations( -> graphics.renderItemDecorations(
+graphics.setComponentTooltipForNextFrame( -> graphics.renderComponentTooltip(
+graphics.blitSprite(RenderPipelines.GUI_TEXTURED, -> graphics.blitSprite(
+graphics.blit(RenderPipelines.GUI_TEXTURED, -> graphics.blit(
+graphics.pose().pushMatrix() -> graphics.pose().pushPose()
+graphics.pose().popMatrix() -> graphics.pose().popPose()
+graphics.pose().scale({x}, {y}); -> graphics.pose().scale({x}, {y}, 1f);
+graphics.pose().translate({x...}, {y...}); -> graphics.pose().translate({x}, {y}, 0f);
+graphics.pose().rotateAbout((float) Math.toRadians({angle}), {x...}, {y...}); -> graphics.pose().rotateAround(com.mojang.math.Axis.ZP.rotationDegrees({angle}), {x}, {y}, 0f);
+graphics.setTooltipForNextFrame( -> graphics.renderTooltip(
+client.gui.hud.getChat().addClientSystemMessage( -> client.gui.getChat().addMessage(
+.isKeyDown(key.getValue()) -> .isKeyDown(minecraft.getWindow().getWindow(), key.getValue())
+import net.minecraft.network.chat.FontDescription; ->
+new FontDescription.Resource(FONT) -> FONT
+builder(GuiTheme::name, GuiThemes.active()) -> builder(GuiTheme::name).withInitialValue(GuiThemes.active())
+net.minecraft.util.ARGB -> net.minecraft.util.FastColor
+ARGB.white({alpha}) -> FastColor.ARGB32.colorFromFloat({alpha}, 1f, 1f, 1f)
+ARGB.colorFromFloat( -> FastColor.ARGB32.colorFromFloat(
+
+# --- pictures
+new DynamicTexture(id::toString, image) -> new DynamicTexture(image)
+.setPixelABGR( -> .setPixelRGBA(
+.setPixel(x, y, (alpha << 24) | (red << 16) | (green << 8) | blue) -> .setPixelRGBA(x, y, (alpha << 24) | (blue << 16) | (green << 8) | red)
+.getPixel(x, y) >>> 24 -> .getPixelRGBA(x, y) >>> 24
+
+# --- things in the world
+.rotateDegrees({axis}, {angle}) -> .mulPose({axis}.rotationDegrees({angle}))
+gameRenderer.mainCamera() -> gameRenderer.getMainCamera()
+[GatheringButtons]
+void renderString( -> public void renderString(
+[everywhere]
+[client/TableShortcuts]
+KeyMapping.Category CATEGORY = -> String CATEGORY =
+KeyMapping.Category.register(dev.gathering.Gathering.id("keys")) -> "key.categories.gathering"
+[everywhere]
+[everywhere]
+
+# --- chests
+import net.minecraft.world.level.storage.loot.providers.number.ints.ContextIntProviders; -> import net.minecraft.world.level.storage.loot.providers.number.ConstantValue;
+ContextIntProviders.exactly(1) -> ConstantValue.exactly(1.0f)
+
+# --- what an item or a block is registered as
+new BlockEntityType<>( -> dev.gathering.neoforge.OlderTypes.entityType(
+
+# --- NeoForge
+[neoforge/GatheringNetwork neoforge/client/GatheringNeoForgeClient]
+@EventBusSubscriber(modid = Gathering.MOD_ID) -> @SuppressWarnings("removal") @EventBusSubscriber(modid = Gathering.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(value = Dist.CLIENT, modid = Gathering.MOD_ID) -> @SuppressWarnings("removal") @EventBusSubscriber(value = Dist.CLIENT, modid = Gathering.MOD_ID, bus = EventBusSubscriber.Bus.MOD)
+[everywhere]
+net.neoforged.fml.loading.FMLEnvironment.getDist() -> net.neoforged.fml.loading.FMLEnvironment.dist
+net.neoforged.neoforge.event.level.block.BreakBlockEvent -> net.neoforged.neoforge.event.level.BlockEvent
+BreakBlockEvent event -> BlockEvent.BreakEvent event
+[neoforge/GatheringRegistration]
+net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer -> net.minecraft.world.level.storage.loot.entries.LootPoolEntryType
+MapCodec<? extends LootPoolEntryContainer> -> LootPoolEntryType
+MapCodec<PackLootEntry> -> LootPoolEntryType
+[everywhere]
+
+# --- Fabric
+net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper -> net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper
+KeyMappingHelper.registerKeyMapping( -> KeyBindingHelper.registerKeyBinding(
+KeyMappingHelper -> KeyBindingHelper
+net.fabricmc.fabric.api.creativetab.v1.FabricCreativeModeTab -> net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup
+FabricCreativeModeTab -> FabricItemGroup
+poi.PoiHelper -> poi.PointOfInterestHelper
+ScreenEvents.beforeExtract( -> ScreenEvents.beforeRender(
+ScreenEvents.afterExtract( -> ScreenEvents.afterRender(
+net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry -> net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback
+HudElementRegistry.addLast(Gathering.id("overlay"), -> HudRenderCallback.EVENT.register(
+PayloadTypeRegistry.serverboundPlay() -> PayloadTypeRegistry.playC2S()
+PayloadTypeRegistry.clientboundPlay() -> PayloadTypeRegistry.playS2C()
+PayloadTypeRegistry.clientboundConfiguration() -> PayloadTypeRegistry.configurationS2C()
+PayloadTypeRegistry.serverboundConfiguration() -> PayloadTypeRegistry.configurationC2S()
+context.packetListener() -> context.networkHandler()
+ServerConfigurationNetworking.createClientboundPacket( -> ServerConfigurationNetworking.createS2CPacket(
+[fabric/GatheringFabric.java]
+key.identifier() -> key.location()
+[everywhere]
+
+# --- the in-world tests
+.snapTo( -> .moveTo(
+@GameTest(maxTicks = {ticks}) -> @GameTest(template = net.fabricmc.fabric.api.gametest.v1.FabricGameTest.EMPTY_STRUCTURE, timeoutTicks = {ticks})
+[test/ server/TablePointingGameTest]
+.inventoryTick(helper.getLevel(), player, null) -> .inventoryTick(helper.getLevel(), player, 5, false)
+.inventoryTick(helper.getLevel(), player, net.minecraft.world.entity.EquipmentSlot.MAINHAND) -> .inventoryTick(helper.getLevel(), player, 0, true)
+.inventoryTick(stack, helper.getLevel(), player, null) -> .inventoryTick(stack, helper.getLevel(), player, 9, false)
+.inventoryTick(stack, helper.getLevel(), player, net.minecraft.world.entity.EquipmentSlot.MAINHAND) -> .inventoryTick(stack, helper.getLevel(), player, 40, true)
+.inventoryTick(arrived, helper.getLevel(), maker, null) -> .inventoryTick(arrived, helper.getLevel(), maker, 0, false)
+.startRiding(chair, true, true) -> .startRiding(chair, true)
+Items.DYE.pick(net.minecraft.world.item.DyeColor.CYAN) -> Items.CYAN_DYE
+Items.DYE.pick(net.minecraft.world.item.DyeColor.BLUE) -> Items.BLUE_DYE
+Items.DYE.pick(net.minecraft.world.item.DyeColor.RED) -> Items.RED_DYE
+.recipeAccess().byKey(recipe) -> .getRecipeManager().byKey(recipe.location())
+net.minecraft.world.item.component.TooltipDisplay.DEFAULT, lines::add, -> lines,
+.getInventory().setSelectedSlot({slot...}); -> .getInventory().selected = {slot};
+Items.WOOL.pick(net.minecraft.world.item.DyeColor.WHITE) -> Items.WHITE_WOOL
+found.value().assemble(input) -> found.value().assemble(input, helper.getLevel().registryAccess())
+Capabilities.Item.BLOCK -> Capabilities.ItemHandler.BLOCK
+.copyTagWithoutId() -> .copyTag()
+.identifier() -> .location()
+BuiltInRegistries.ITEM.getValue( -> BuiltInRegistries.ITEM.get(
+learner.level(); -> learner.serverLevel();
+100.0, 0.5, java.util.Set.of(), 0.0F, 0.0F, true) -> 100.0, 0.5, 0.0F, 0.0F)
+[test/CollectionBlockGameTest]
+net.minecraft.world.InteractionResult.PASS -> net.minecraft.world.ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION
+[test/CardShopBuildingGameTest]
+properties.keySet() -> properties.getAllKeys()
+.lookup(net.minecraft.core.registries.Registries.TEMPLATE_POOL) -> .registry(net.minecraft.core.registries.Registries.TEMPLATE_POOL)
+pools.getValue( -> pools.get(
+"id" -> "Name"
+"properties" -> "Properties"
+[events/ScorekeepersDeskGameTest]
+.getAnalogOutputSignal(helper.getLevel(), desk, net.minecraft.core.Direction.NORTH) -> .getAnalogOutputSignal(helper.getLevel(), desk)
+.getOcclusionShape() -> .getOcclusionShape(helper.getLevel(), desk)
+[everywhere]

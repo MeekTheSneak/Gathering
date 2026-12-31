@@ -29,6 +29,12 @@ public final class ScreenNotice {
     /** The writing, in the color the mod's own headings are in. */
     private static final int TEXT = 0x00E0B15A;
 
+    /**
+     * In front of a slot's item and of the inspect panel, which sits with the tooltips: a notice behind either
+     * would be the one thing on the screen that has to be read, unreadable. See {@link GameUi#lift}.
+     */
+    private static final float OVER_EVERYTHING = 500f;
+
     private static Component line;
     private static long shownAt;
 
@@ -82,6 +88,7 @@ public final class ScreenNotice {
         if (box.isEmpty()) {
             return;
         }
+        GameUi.lift(graphics, OVER_EVERYTHING);
         GatheringSprites.draw(graphics, Element.PANEL,
                 box.x(), box.y(), box.width(), box.height(), (alpha << 24) | 0xFFFFFF);
         // Down the middle of the box rather than a fixed distance from its top: the box is now as
@@ -91,6 +98,7 @@ public final class ScreenNotice {
                 (int) Math.round(box.centerX()),
                 box.y() + Math.max(inset, (box.height() - font.lineHeight) / 2),
                 box.width() - inset * 2, (alpha << 24) | TEXT);
+        GameUi.lower(graphics);
     }
 
     /**

@@ -81,17 +81,7 @@ public abstract class ChildScreen extends Screen {
         }
         // A window resized while this was open resized this screen and not the one behind it,
         // which only finds out when it is put back. It is being drawn now, so it finds out now.
-        if (back.width != this.width || back.height != this.height) {
-            back.resize(this.width, this.height);
-        }
-        // As the game draws a screen of its own: what is behind it, then the screen, a layer each.
-        back.extractBackground(graphics, OFF_THE_SCREEN, OFF_THE_SCREEN, partialTick);
-        graphics.nextStratum();
-        back.extractRenderState(graphics, OFF_THE_SCREEN, OFF_THE_SCREEN, partialTick);
-        // And a layer of its own for this one. What is written and what is painted go to the window
-        // separately within a layer, and a screen drawn underneath has to be finished being drawn:
-        // the deck screen's mana glyphs once sat on top of the sleeve picker that had covered them.
-        graphics.nextStratum();
+        GameUi.underneath(back, graphics, this.width, this.height, OFF_THE_SCREEN, partialTick);
         GatheringSprites.draw(graphics, GatheringSprites.Element.SCREEN_SCRIM,
                 0, 0, this.width, this.height);
     }

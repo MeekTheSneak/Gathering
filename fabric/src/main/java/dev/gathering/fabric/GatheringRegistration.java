@@ -254,6 +254,7 @@ final class GatheringRegistration {
                 BuiltInRegistries.VILLAGER_PROFESSION,
                 Gathering.id(dev.gathering.village.GatheringVillagers.SHOPKEEPER_ID),
                 dev.gathering.village.GatheringVillagers.createShopkeeper()));
+        VersionExtras.install();
 
         dev.gathering.registry.GatheringLoot.SEALED_PRODUCT.bindValue(Registry.register(
                 BuiltInRegistries.LOOT_POOL_ENTRY_TYPE,

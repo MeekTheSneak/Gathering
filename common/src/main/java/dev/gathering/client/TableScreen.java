@@ -169,6 +169,9 @@ public final class TableScreen extends Screen {
 
     private static final int SMALLEST_LIFE_BOX = 4;
 
+    /** How far in front of the board a card in the air is drawn. See {@link GameUi#lift}. */
+    private static final float LIFT = 300f;
+
     /**
      * The key list, in the order it reads best rather than the order the switch handles them.
      * <p>Translation keys only - the strings themselves live in the language file, because a
@@ -362,7 +365,7 @@ public final class TableScreen extends Screen {
     public static boolean takesAVerbsKeyFirst(int action, KeyEvent event) {
         if (action == InputConstants.RELEASE
                 || !(Minecraft.getInstance().gui.screen() instanceof TableScreen board)
-                || !board.isAVerbsKeyHere(event.key())) {
+                || !board.isAVerbsKeyHere(event)) {
             return false;
         }
         board.afterKeyboardAction();
@@ -382,13 +385,13 @@ public final class TableScreen extends Screen {
      * while the verb search or a line to the table is being typed, and in a replay only the log's, the one verb a
      * replay has. Asked the way {@link #keyPressed} and {@link #watcherPressed} answer, so the two cannot disagree.
      */
-    private boolean isAVerbsKeyHere(int key) {
-        if (key == InputConstants.KEY_ESCAPE || palette != null || saying != null) {
+    private boolean isAVerbsKeyHere(KeyEvent event) {
+        if (event.key() == InputConstants.KEY_ESCAPE || palette != null || saying != null) {
             return false;
         }
         return mode.isWatching()
-                ? TableShortcuts.matches("show_log", key)
-                : TableShortcuts.actionFor(key) != null;
+                ? TableShortcuts.matches("show_log", event)
+                : TableShortcuts.actionFor(event) != null;
     }
 
     /**
@@ -407,6 +410,7 @@ public final class TableScreen extends Screen {
         }
         RenderProbe.count("world.skipped", 1);
         TablePointer.forget();
+        GameUi.keepTheWorldGoing();
         return true;
     }
 
@@ -1436,8 +1440,7 @@ public final class TableScreen extends Screen {
         if (coversTheWorld()) {
             // The game draws the sign that it is saving after the screen, with the world; this frame drew no world,
             // so the sign is drawn here, over the board, where it always was.
-            Minecraft client = Minecraft.getInstance();
-            client.gui.hud.extractSavingIndicator(graphics, client.getDeltaTracker());
+            GameUi.savingIndicator(graphics);
         }
         RenderProbe.lap("screen", started);
         RenderProbe.screenDrawn();
@@ -3309,8 +3312,7 @@ public final class TableScreen extends Screen {
         net.minecraft.world.entity.player.PlayerSkin skin = info != null
                 ? info.getSkin()
                 : net.minecraft.client.resources.DefaultPlayerSkin.get(player.id());
-        net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(
-                graphics, skin, x, y, size, away ? 0x73FFFFFF : 0xFFFFFFFF);
+        GameUi.face(graphics, skin, x, y, size, away ? 0x73FFFFFF : 0xFFFFFFFF);
         if (theirTurn) {
             // A glow outside the face rather than a ring over it: the ring covered most of a face
             // this small, which is the one thing the face is there to show.
@@ -3392,9 +3394,9 @@ public final class TableScreen extends Screen {
             // Everything about the seat on a rest, whatever the column had room for: with eight at
             // a table a column holds a face and a life total, and the rest is one move away.
             if (index == hovered) {
-                graphics.setTooltipForNextFrame(this.font,
+                GameUi.tooltip(this, graphics, this.font,
                         seatDetails(seat).stream().map(Component::getVisualOrderText).toList(),
-                        underTheStrip(cell.x(), area, cell.width()), mouseX, mouseY, true);
+                        underTheStrip(cell.x(), area, cell.width()), mouseX, mouseY);
             }
         }
 
@@ -3440,9 +3442,9 @@ public final class TableScreen extends Screen {
         GuiText.drawOverTheBoard(graphics, this.font, said, turnAt.x(), turnLine, turnWidth, mine ? ACCENT : QUIET);
         if (terms != null && mouseX >= turnAt.x() && mouseX < turnAt.right()
                 && mouseY >= area.y() && mouseY < area.bottom()) {
-            graphics.setTooltipForNextFrame(this.font,
+            GameUi.tooltip(this, graphics, this.font,
                     TableTermsText.tooltip(terms).stream().map(Component::getVisualOrderText).toList(),
-                    underTheStrip(turnAt.x(), area, turnAt.width()), mouseX, mouseY, true);
+                    underTheStrip(turnAt.x(), area, turnAt.width()), mouseX, mouseY);
         }
     }
 
@@ -4260,12 +4262,14 @@ public final class TableScreen extends Screen {
 
         Rect airborne = new Rect(comingDownOn.x() - lift, comingDownOn.y() - lift,
                 comingDownOn.width(), comingDownOn.height());
+        GameUi.lift(graphics, LIFT);
         if (held.whole() && held.fromPile() != null) {
             drawHeldPile(graphics, board, card, airborne);
         } else if (card != null) {
             drawCard(graphics, card, CardSleeves.of(board, held.from()), airborne,
                     tappedInAir ? TablePosition.QUARTER_TURN : 0, false, false);
         }
+        GameUi.lower(graphics);
     }
 
     /**
@@ -6499,7 +6503,7 @@ public final class TableScreen extends Screen {
         // keys that do not collide there are the player's to choose. The game's own keys that
         // are read before a screen sees the press, and other mods' screen keys, are kept off a
         // verb's key by each loader's BoardKeysFirstMixin, which hands such a press here first.
-        String bound = TableShortcuts.actionFor(key);
+        String bound = TableShortcuts.actionFor(event);
         if (bound != null) {
             // A key the player gave to a verb means that verb, whether or not it found anything to
             // act on. A miss used to fall through to the fixed keys below: with untap moved to U, U
@@ -7467,7 +7471,7 @@ public final class TableScreen extends Screen {
         // player who moved the log key could open the log of a game they were playing
         // and not of one they were watching - with this panel telling them L either
         // way.
-        if (TableShortcuts.matches("show_log", key)) {
+        if (TableShortcuts.matches("show_log", event)) {
             showingLog = !showingLog;
             return true;
         }

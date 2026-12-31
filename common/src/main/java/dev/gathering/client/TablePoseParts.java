@@ -31,7 +31,7 @@ public final class TablePoseParts {
      * <p>Runs for every drawn player in every frame, so the cheap refusal comes first.
      */
     public static void pose(PlayerModel model, AvatarRenderState drawn) {
-        Player player = TableBodyPose.playerOf(drawn);
+        Player player = playerOf(drawn);
         PoseProbe.sawHook(player);
         if (model == null || player == null || !TableBodyPose.poses(player)) {
             return;
@@ -91,5 +91,16 @@ public final class TablePoseParts {
      */
     private static float partialTick() {
         return Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
+    }
+
+    /**
+     * Whose body is being drawn, or null when it is nobody who could be sitting at a table.
+     * <p>The game takes down what a player looks like and draws from that afterwards, and what it takes
+     * down says nothing about where they are sitting - only which entity it was. Everything here is asked
+     * about the player, so this finds them again; a mannequin drawn by the same model is not one.
+     */
+    public static Player playerOf(net.minecraft.client.renderer.entity.state.AvatarRenderState drawn) {
+        net.minecraft.client.multiplayer.ClientLevel level = net.minecraft.client.Minecraft.getInstance().level;
+        return level != null && drawn != null && level.getEntity(drawn.id) instanceof Player player ? player : null;
     }
 }

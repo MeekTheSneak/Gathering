@@ -2,6 +2,11 @@
 plugins {
     id 'java'
     id 'idea'
+    // Named here and applied by the modules, so every version of Minecraft is built with one copy of each.
+    id 'net.neoforged.moddev' apply false
+    id 'net.fabricmc.fabric-loom' apply false
+    id 'net.fabricmc.fabric-loom-remap' apply false
+    id 'net.fabricmc.fabric-loom-companion' apply false
 }
 
 /**
@@ -15,21 +20,42 @@ plugins {
  * <p>Stated once here so the two cannot drift apart again. Adding a shared module means
  * adding it here and nowhere else.
  */
-ext.sharedModules = [':common', ':core']
+def sharedModulesOf = { Project project ->
+    project.path.startsWith(':1.21.1:') ? [':1.21.1:common', ':core'] : [':common', ':core']
+}
 
-subprojects {
+/** The modules that are code. {@code :1.21.1} is only the folder the three for that Minecraft are in. */
+def modules = subprojects.findAll { it.path != ':1.21.1' }
+
+configure(modules) {
     apply plugin: 'java'
     apply plugin: 'idea'
+
+    ext.sharedModules = sharedModulesOf(project)
+
+    // What an older Minecraft is built with instead of what gradle.properties says. The command line has the last
+    // word, as it does for the newest: -Pneo_version=21.1.1 tries the oldest NeoForge it runs on.
+    def own = project.file('../version.properties')
+    if (own.exists()) {
+        def said = new Properties()
+        own.withReader('UTF-8') { said.load(it) }
+        said.each { name, value ->
+            if (!gradle.startParameter.projectProperties.containsKey(name)) {
+                ext.set(name as String, value)
+            }
+        }
+    }
 
     group = project.mod_group_id
     version = project.mod_version
 
-    // gathering-neoforge-<version>.jar rather than neoforge-<version>.jar. The module's own name is
+    // gathering-neoforge-<minecraft>-<version>.jar rather than neoforge-<version>.jar. The module's own name is
     // the loader, which is the right name inside this build and exactly the wrong one in
     // somebody's mods folder: two mods built this way would both ship a "neoforge-1.0.0.jar"
     // and one of them would quietly overwrite the other.
     base {
-        archivesName = project.mod_id + '-' + project.name
+        archivesName = project.mod_id + '-' + project.name +
+                 (project.name == 'core' ? '' : '-' + project.minecraft_version)
     }
 
     java {
@@ -68,6 +94,9 @@ subprojects {
  * own - the loot hook, the registration bootstrap, the break rules - which is the code that had
  * no coverage at all while a boot check proved it booted, and the code that had already been wrong
  * on one loader and right on the other for months at a time.
+ *
+ * All of it is done once for each Minecraft the mod is made for, or only for the one named with -Pfor. The
+ * source is shared and the games under it are not, so what holds on one says nothing about the other.
  */
 tasks.register('verify') {
     group = 'verification'
@@ -78,20 +107,62 @@ tasks.register('verify') {
     // in-world tests and skipped :core:test, both architecture fences and both jars, and
     // reported green. An audit read the task graph and found the hole; the doLast below is
     // what stops it reopening.
-    dependsOn ':core:build', ':common:build', ':neoforge:build', ':fabric:build',
-            ':neoforge:runData', ':neoforge:runGameTestServer', ':fabric:runGametest'
+    def games = [':', ':1.21.1:'].findAll { findProject("${it}common") != null }
+    dependsOn ':core:build'
+    games.each {
+        dependsOn "${it}common:build", "${it}neoforge:build", "${it}fabric:build",
+                "${it}neoforge:runData", "${it}neoforge:runGameTestServer", "${it}fabric:runGametest"
+    }
 
     // The gate checks its own coverage. A dependency dropped, renamed or wired to the wrong
     // project fails here rather than passing quietly for months.
-    def wanted = [':core:test', ':core:checkCorePure', ':common:checkNoLoaderImports',
-                  ':core:jar', ':neoforge:jar', ':fabric:jar',
-                  ':neoforge:runData', ':neoforge:runGameTestServer', ':fabric:runGametest']
+    def wanted = [':core:test', ':core:checkCorePure', ':core:jar'] + games.collectMany {
+        ["${it}common:checkNoLoaderImports", "${it}common:test", "${it}neoforge:jar", "${it}fabric:jar",
+         "${it}neoforge:runData", "${it}neoforge:runGameTestServer", "${it}fabric:runGametest"]*.toString()
+    }
     def ran = project.provider { gradle.taskGraph.allTasks*.path as Set }
     doLast {
         def missing = wanted.findAll { !ran.get().contains(it) }
         if (!missing.isEmpty()) {
             throw new GradleException(
                     "verify no longer covers " + missing + "; the gate has quietly shrunk")
+        }
+    }
+}
+
+/**
+ * The jars to play with, and nothing else, in one folder: what choose-jar runs.
+ *
+ * -Pfor says which Minecraft and -Ploader which loader; leaving either out means both. Each loader module's own
+ * libs folder keeps a sources jar beside the one that is played, and somebody who has never built a mod has no
+ * way to tell which of the two goes in the mods folder.
+ */
+tasks.register('jars') {
+    group = 'build'
+    description = "Builds the jars to play with into the jars folder: -Pfor=26.3|1.21.1, -Ploader=neoforge|fabric."
+
+    def loaders = ['neoforge', 'fabric']
+    def loader = providers.gradleProperty('loader').getOrElse('both')
+    if (loader != 'both' && !(loader in loaders)) {
+        throw new GradleException("-Ploader=${loader}: Gathering is built for ${loaders.join(' or ')}, or both.")
+    }
+    def into = layout.projectDirectory.dir('jars')
+    def built = files()
+    modules.findAll { it.name == loader || loader == 'both' && it.name in loaders }.each { module ->
+        // Fabric for 1.21.1 is not finished until its names have been turned back into the ones players run.
+        built.from { module.tasks.named(module.tasks.names.contains('remapJar') ? 'remapJar' : 'jar').get() }
+    }
+    inputs.files(built)
+    doLast {
+        built.files.sort { it.name }.each { jar ->
+            // Another version of the same jar left beside this one is two copies of the mod in one mods folder.
+            def same = jar.name.substring(0, jar.name.length() - "-${mod_version}.jar".length())
+            into.asFile.listFiles({ it.name.startsWith("${same}-") && it.name.endsWith('.jar') } as FileFilter)
+                    ?.each { it.delete() }
+            into.asFile.mkdirs()
+            def copy = into.file(jar.name).asFile
+            java.nio.file.Files.copy(jar.toPath(), copy.toPath())
+            println "  ${copy}"
         }
     }
 }

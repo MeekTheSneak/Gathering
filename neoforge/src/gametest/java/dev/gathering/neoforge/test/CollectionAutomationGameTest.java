@@ -244,7 +244,8 @@ public final class CollectionAutomationGameTest {
                         + " inside it - every card in it is gone");
                 return;
             }
-            if (saved.copyTagWithoutId().getListOrEmpty("Cards").isEmpty()) {
+            net.minecraft.nbt.CompoundTag inside = saved.copyTagWithoutId();
+            if (inside.getListOrEmpty("Cards").isEmpty()) {
                 helper.fail("a collection broken by a machine dropped a block whose card list"
                         + " is empty");
                 return;

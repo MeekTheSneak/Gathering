@@ -2,42 +2,28 @@ package dev.gathering.fabric.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.Gathering;
-import dev.gathering.client.BlockTints;
-import dev.gathering.client.CardItemRenderer;
 import dev.gathering.client.CardZoomOverlay;
 import dev.gathering.client.ClientCardCache;
 import dev.gathering.client.ClientFetching;
 import dev.gathering.client.ClientHoverState;
 import dev.gathering.client.ClientNetworking;
 import dev.gathering.client.ClientPayloads;
-import dev.gathering.client.GuiMesh;
 import dev.gathering.client.GuiThemeOption;
-import dev.gathering.client.ItemTints;
-import dev.gathering.client.PackItemRenderer;
-import dev.gathering.client.TableMarkings;
 import dev.gathering.client.DeckContentsScreen;
 import dev.gathering.client.ZoomKeyState;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.service.CardNameLookup;
 import dev.gathering.service.DeckScreenHook;
-import java.util.List;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
-import net.fabricmc.fabric.api.client.rendering.v1.BlockColorRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.color.item.ItemTintSources;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.special.SpecialModelRenderers;
-import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 
 /**
  * Client setup for Fabric, mirroring the NeoForge one.
@@ -98,37 +84,9 @@ public final class GatheringFabricClient implements ClientModInitializer {
         ClientFetching.identifyAs(
                 Gathering.MOD_NAME + " client (+https://github.com/MeekTheSneak/Gathering)");
 
-        // Cards draw their own printed face rather than a generic icon, and a pack its set's symbol: what
-        // draws them, by the names their items' definitions give.
-        SpecialModelRenderers.ID_MAPPER.put(Gathering.id(GatheringContent.CARD_ID), CardItemRenderer.Unbaked.CODEC);
-        SpecialModelRenderers.ID_MAPPER.put(Gathering.id(GatheringContent.PACK_ID), PackItemRenderer.Unbaked.CODEC);
-        ItemTints.forEach(ItemTintSources.ID_MAPPER::put);
-        // What is dyed, felted or engraved. The list is BlockTints', which the other loader reads too.
-        BlockTints.forEach((tint, block) -> BlockColorRegistry.register(List.of(tint), block));
-        // The two things of the game's own drawing that vanilla keeps to itself and Fabric opens.
-        GuiMesh.bind(new GuiMesh.Surface() {
-            @Override
-            public ScreenRectangle scissorOf(GuiGraphicsExtractor graphics) {
-                return graphics.scissorStack.peek();
-            }
-
-            @Override
-            public void add(GuiGraphicsExtractor graphics, GuiElementRenderState element) {
-                graphics.guiRenderState.addGuiElement(element);
-            }
-        });
-        TableMarkings.bind(RenderType::create);
+        GatheringFabricDrawing.bind();
 
         // The miniature on the table top, which is what makes a table worth more than a menu.
-        // The hand of cards a seated player holds. Every player renderer the game has, because
-        // "default" and "slim" are two models and a layer added to one is a hand of cards half
-        // the table does not have.
-        net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback.EVENT
-                .register((entityType, renderer, helper, context) -> {
-                    if (renderer instanceof net.minecraft.client.renderer.entity.player.AvatarRenderer<?> player) {
-                        helper.register(new dev.gathering.client.HandOfCardsLayer(player));
-                    }
-                });
         net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
                 GatheringContent.TABLE_ENTITY.get(),
                 dev.gathering.client.TableMiniatureRenderer::new);

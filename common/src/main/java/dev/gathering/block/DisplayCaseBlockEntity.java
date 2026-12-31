@@ -13,10 +13,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.storage.ValueInput;
-import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * The cards a display case is showing, and whose case it is.
@@ -34,7 +31,7 @@ import net.minecraft.world.level.storage.ValueOutput;
  * ordinary copy of its printing. Histories are public - anybody holding the card can read one - so they
  * travel to clients with the card and give nothing away.
  */
-public class DisplayCaseBlockEntity extends BlockEntity {
+public class DisplayCaseBlockEntity extends SavedBlockEntity {
 
     /** The block entity's own id, which both loaders register it under. */
     public static final String ID = "display_case";
@@ -197,9 +194,7 @@ public class DisplayCaseBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void loadAdditional(ValueInput input) {
-        super.loadAdditional(input);
-        CompoundTag tag = SavedTags.read(input);
+    protected void read(CompoundTag tag, HolderLookup.Provider registries) {
         owner = SavedTags.hasUuid(tag, OWNER_KEY) ? SavedTags.uuid(tag, OWNER_KEY) : null;
         locked = tag.getBooleanOr(LOCKED_KEY, false);
         cards.clear();
@@ -238,9 +233,7 @@ public class DisplayCaseBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(ValueOutput output) {
-        super.saveAdditional(output);
-        CompoundTag tag = new CompoundTag();
+    protected void write(CompoundTag tag, HolderLookup.Provider registries) {
         if (owner != null) {
             SavedTags.putUuid(tag, OWNER_KEY, owner);
         }
@@ -265,7 +258,6 @@ public class DisplayCaseBlockEntity extends BlockEntity {
             }
             tag.put(CARDS_KEY, written);
         }
-        SavedTags.write(output, tag);
     }
 
     /**

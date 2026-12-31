@@ -27,10 +27,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.storage.ValueInput;
-import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * What a table remembers.
@@ -42,7 +39,7 @@ import net.minecraft.world.level.storage.ValueOutput;
  * <p>The session lives here too, for the reason a block entity exists: it is the one thing
  * Minecraft saves with the world at the position it belongs to.
  */
-public class TableBlockEntity extends BlockEntity {
+public class TableBlockEntity extends SavedBlockEntity {
 
     private static final org.slf4j.Logger LOGGER =
             org.slf4j.LoggerFactory.getLogger("Gathering");
@@ -1170,10 +1167,7 @@ public class TableBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void loadAdditional(ValueInput input) {
-        super.loadAdditional(input);
-        CompoundTag tag = SavedTags.read(input);
-        HolderLookup.Provider registries = input.lookup();
+    protected void read(CompoundTag tag, HolderLookup.Provider registries) {
         loadedFromSave = tag.contains(SAVE_KEY) ? tag.getLongOr(SAVE_KEY, 0L) : -1;
         loadedFromTick = tag.contains(SAVE_TICK_KEY) ? tag.getLongOr(SAVE_TICK_KEY, 0L) : -1;
         if (SavedTags.hasUuid(tag, CUSTODY_KEY)) {
@@ -1391,19 +1385,14 @@ public class TableBlockEntity extends BlockEntity {
 
     /** The table is going, and what is on it goes back to whose it is while there is still a table to ask. */
     @Override
-    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
-        super.preRemoveSideEffects(pos, state);
+    protected void goingAway(BlockPos pos, BlockState state) {
         if (level != null) {
             TableBlock.quarterGone(state, level, pos);
         }
     }
 
     @Override
-    protected void saveAdditional(ValueOutput output) {
-        super.saveAdditional(output);
-        CompoundTag tag = new CompoundTag();
-        HolderLookup.Provider registries = level == null
-                ? net.minecraft.core.RegistryAccess.EMPTY : level.registryAccess();
+    protected void write(CompoundTag tag, HolderLookup.Provider registries) {
         SavedTags.putUuid(tag, CUSTODY_KEY, custody());
         lastSave = SAVES.incrementAndGet();
         lastSaveTick = level == null ? -1 : level.getGameTime();
@@ -1457,7 +1446,6 @@ public class TableBlockEntity extends BlockEntity {
             seats.add(seat);
         });
         tag.put(SEATS_KEY, seats);
-        SavedTags.write(output, tag);
     }
 
     /**

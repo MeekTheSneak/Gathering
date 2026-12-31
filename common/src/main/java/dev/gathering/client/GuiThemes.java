@@ -139,7 +139,7 @@ public final class GuiThemes {
         if (client == null) {
             return;
         }
-        TextureAtlasSprite now = GatheringSprites.atlas(client).getSprite(WATCHED);
+        TextureAtlasSprite now = GuiAtlas.sprite(client, WATCHED);
         if (now == readFor && !known.isEmpty()) {
             return;
         }

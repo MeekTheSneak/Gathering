@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -148,13 +149,13 @@ public final class TableShortcuts {
      * <p>An unbound mapping matches nothing. Vanilla's {@code matches} already refuses
      * the unknown key, and this is the one place it would matter.
      */
-    public static String actionFor(int key) {
-        if (key == InputConstants.UNKNOWN.getValue()) {
+    public static String actionFor(KeyEvent pressed) {
+        if (pressed.key() == InputConstants.UNKNOWN.getValue()) {
             return null;
         }
         for (Map.Entry<String, KeyMapping> entry : MAPPINGS.entrySet()) {
             KeyMapping mapping = entry.getValue();
-            if (!mapping.isUnbound() && mapping.matches(InputConstants.Type.KEYBOARD.getOrCreate(key))) {
+            if (!mapping.isUnbound() && mapping.matches(pressed)) {
                 return entry.getKey();
             }
         }
@@ -162,10 +163,10 @@ public final class TableShortcuts {
     }
 
     /** Whether this press is the key currently bound to that verb. */
-    public static boolean matches(String actionId, int key) {
+    public static boolean matches(String actionId, KeyEvent pressed) {
         KeyMapping mapping = MAPPINGS.get(actionId);
         return mapping != null && !mapping.isUnbound()
-                && key != InputConstants.UNKNOWN.getValue() && mapping.matches(InputConstants.Type.KEYBOARD.getOrCreate(key));
+                && pressed.key() != InputConstants.UNKNOWN.getValue() && mapping.matches(pressed);
     }
 
     /**

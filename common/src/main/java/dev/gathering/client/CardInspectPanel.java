@@ -104,6 +104,9 @@ public final class CardInspectPanel {
      */
     private static final float MOST_OF_THE_WINDOW = 0.8f;
 
+    /** In front of items: a slot's comes out behind the card you are trying to read. See {@link GameUi#lift}. */
+    private static final float OVER_ITEMS = 400f;
+
     private CardInspectPanel() {
     }
 
@@ -132,10 +135,12 @@ public final class CardInspectPanel {
             int screenWidth, int screenHeight, boolean withArt) {
         told = story == null ? CardStory.NONE : story;
         overwritten = strength;
+        GameUi.lift(graphics, OVER_ITEMS);
         try {
             drawBeside(graphics, summary, foil, flipped, anchorX, anchorY, screenWidth, screenHeight,
                     withArt);
         } finally {
+            GameUi.lower(graphics);
             told = CardStory.NONE;
             overwritten = null;
         }
@@ -420,9 +425,11 @@ public final class CardInspectPanel {
             CardStory story, String strength, int screenWidth, int screenHeight) {
         told = story == null ? CardStory.NONE : story;
         overwritten = strength;
+        GameUi.lift(graphics, OVER_ITEMS);
         try {
             drawFullScreen(graphics, summary, foil, flipped, screenWidth, screenHeight);
         } finally {
+            GameUi.lower(graphics);
             told = CardStory.NONE;
             overwritten = null;
         }

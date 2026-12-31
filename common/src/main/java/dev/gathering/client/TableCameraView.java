@@ -263,8 +263,7 @@ public final class TableCameraView {
         double fov = Math.max(30, Math.min(110, client.options.fov().get()));
         if (client.getCameraEntity() instanceof net.minecraft.client.player.AbstractClientPlayer player) {
             // The bounds the game holds the multiplier to.
-            fov *= Math.max(0.1, Math.min(1.5, player.getFieldOfViewModifier(
-                    client.options.getCameraType().isFirstPerson(), client.options.fovEffectScale().get().floatValue())));
+            fov *= Math.max(0.1, Math.min(1.5, GameUi.fieldOfViewModifier(player)));
         }
         return 2 * Math.tan(Math.toRadians(fov) / 2);
     }
@@ -328,23 +327,15 @@ public final class TableCameraView {
 
     private static void hideTheHud() {
         if (hudWas == null) {
-            hudWas = Minecraft.getInstance().gui.hud.isHidden();
-            hideTheHud(true);
+            hudWas = GameUi.isHudHidden();
+            GameUi.hideTheHud(true);
         }
     }
 
     private static void showTheHud() {
         if (hudWas != null) {
-            hideTheHud(hudWas);
+            GameUi.hideTheHud(hudWas);
             hudWas = null;
-        }
-    }
-
-    /** The game has a switch for it and no way to say which side it should be on. */
-    private static void hideTheHud(boolean hidden) {
-        net.minecraft.client.gui.Hud hud = Minecraft.getInstance().gui.hud;
-        if (hud.isHidden() != hidden) {
-            hud.toggle();
         }
     }
 

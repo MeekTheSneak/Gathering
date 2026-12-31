@@ -1,19 +1,22 @@
 package dev.gathering.neoforge;
 
+import com.mojang.serialization.MapCodec;
 import dev.gathering.Gathering;
 import dev.gathering.item.CardComponent;
 import dev.gathering.item.DeckComponent;
 import dev.gathering.item.GatheringContent;
+import dev.gathering.loot.PackLootEntry;
 import dev.gathering.registry.GatheringComponents;
 import java.util.function.Supplier;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
@@ -51,14 +54,12 @@ final class GatheringRegistration {
     private static final DeferredRegister<net.minecraft.sounds.SoundEvent> SOUNDS =
             DeferredRegister.create(BuiltInRegistries.SOUND_EVENT, Gathering.MOD_ID);
 
-    private static final DeferredRegister<com.mojang.serialization.MapCodec<
-            ? extends net.minecraft.world.level.storage.loot.entries.LootPoolEntryContainer>>
-            LOOT_ENTRIES = DeferredRegister.create(
-                    BuiltInRegistries.LOOT_POOL_ENTRY_TYPE, Gathering.MOD_ID);
+    private static final DeferredRegister<MapCodec<? extends LootPoolEntryContainer>> LOOT_ENTRIES =
+            DeferredRegister.create(BuiltInRegistries.LOOT_POOL_ENTRY_TYPE, Gathering.MOD_ID);
 
     // The global loot modifier is what actually puts a pack in a chest on NeoForge; the
     // entry type beside it exists so a data pack can do the same by hand. See GatheringLoot.
-    private static final DeferredRegister<com.mojang.serialization.MapCodec<
+    private static final DeferredRegister<MapCodec<
             ? extends net.neoforged.neoforge.common.loot.IGlobalLootModifier>> LOOT_MODIFIERS =
             DeferredRegister.create(
                     net.neoforged.neoforge.registries.NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS,
@@ -200,12 +201,12 @@ final class GatheringRegistration {
                     GatheringComponents.DECK_HANDLE_ID,
                     GatheringComponents::createDeckHandleType);
 
-    private static final Supplier<com.mojang.serialization.MapCodec<dev.gathering.loot.PackLootEntry>>
-            SEALED_PRODUCT_ENTRY = LOOT_ENTRIES.register(
+    private static final Supplier<MapCodec<PackLootEntry>> SEALED_PRODUCT_ENTRY =
+            LOOT_ENTRIES.register(
                     dev.gathering.registry.GatheringLoot.SEALED_PRODUCT_ID,
                     dev.gathering.registry.GatheringLoot::createSealedProductType);
 
-    private static final Supplier<com.mojang.serialization.MapCodec<
+    private static final Supplier<MapCodec<
             ? extends net.neoforged.neoforge.common.loot.IGlobalLootModifier>> SEALED_PRODUCT_MODIFIER =
             LOOT_MODIFIERS.register(
                     dev.gathering.registry.GatheringLoot.SEALED_PRODUCT_ID,

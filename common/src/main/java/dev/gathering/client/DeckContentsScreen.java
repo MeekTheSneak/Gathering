@@ -27,7 +27,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import org.joml.Matrix3x2f;
 
 /**
  * What is actually in a deck, and the place you change it.
@@ -473,7 +472,7 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
         int maximum = maximumScroll();
 
         graphics.pose().pushMatrix();
-        graphics.pose().mul(taper());
+        GameUi.slant(graphics, layout().taperSlope());
         GatheringSprites.scrollTrack(graphics, track.x(), track.y(), track.width(), track.height());
 
         if (maximum > 0) {
@@ -484,15 +483,6 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
             GatheringSprites.scrollThumb(graphics, track.x(), top, track.width(), thumb);
         }
         graphics.pose().popMatrix();
-    }
-
-    /**
-     * The shear that lays a vertical bar along the panel's tapered edge.
-     * <p>The third number multiplies y into x, so a point slides left as it goes down by exactly
-     * the amount the edge does.
-     */
-    private Matrix3x2f taper() {
-        return new Matrix3x2f(1f, 0f, layout().taperSlope(), 1f, 0f, 0f);
     }
 
     /**

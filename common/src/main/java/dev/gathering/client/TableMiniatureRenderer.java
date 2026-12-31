@@ -33,20 +33,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.renderer.SubmitNodeCollector;
-import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
-import net.minecraft.client.renderer.blockentity.state.BlockEntityRenderState;
-import net.minecraft.client.renderer.feature.ModelFeatureRenderer;
-import net.minecraft.client.renderer.state.level.CameraRenderState;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
-import org.joml.Quaternionfc;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -61,8 +53,7 @@ import org.jspecify.annotations.Nullable;
  * playing on the block a change of camera rather than a third layout.
  * <p>Client-only.
  */
-public class TableMiniatureRenderer
-        implements BlockEntityRenderer<TableBlockEntity, TableMiniatureRenderer.Shown> {
+public class TableMiniatureRenderer extends TableBlockRenderer {
 
     /**
      * Piles, attachments and ids for the boards this draws, once per view rather than per
@@ -283,64 +274,6 @@ public class TableMiniatureRenderer
         return new net.minecraft.world.phys.AABB(table.getBlockPos()).inflate(reach, 1, reach);
     }
 
-    /** A table as it looks this frame: its board, if one is being played on it, and the label over it. */
-    public static final class Shown extends BlockEntityRenderState {
-
-        private @Nullable TableDrawing board;
-
-        private List<Component> label = List.of();
-
-        /** Whether the label is turned to whoever is looking, rather than facing north as a scene in a book is set. */
-        private boolean labelFacesTheCamera;
-    }
-
-    @Override
-    public Shown createRenderState() {
-        return new Shown();
-    }
-
-    /**
-     * Works out the whole table and writes it down, so that drawing it is handing over what was written.
-     * <p>Here rather than when it is drawn because everything the board is worked out from - the game this client
-     * was last sent, the card under the cursor, what is in the air - belongs to the game thread's half of the
-     * frame, and the drawing half may be handed the same table twice.
-     */
-    @Override
-    public void extractRenderState(TableBlockEntity table, Shown shown, float partialTick, Vec3 camera,
-            ModelFeatureRenderer.@Nullable CrumblingOverlay breaking) {
-        BlockEntityRenderer.super.extractRenderState(table, shown, partialTick, camera, breaking);
-        // Measured: how long, and how much garbage. See RenderProbe.
-        long since = RenderProbe.start();
-        long allocated = RenderProbe.allocated();
-        boolean inTheWorld = table.getLevel() == net.minecraft.client.Minecraft.getInstance().level;
-        shown.label = table.eventTable() > 0 ? eventLabel(table, inTheWorld) : List.of();
-        shown.labelFacesTheCamera = inTheWorld;
-        // A table drawn somewhere other than the world being played - a scene in a book, a preview of something
-        // being built. What is known about tables is known by position in that world, so there it would be some
-        // real table's game drawn on a stranger, and the camera kept for the picker would be one the world was
-        // never seen from.
-        shown.board = inTheWorld ? boardOf(table, shown.lightCoords) : null;
-        RenderProbe.lap("mini", since);
-        RenderProbe.allocatedSince("mini", allocated);
-    }
-
-    @Override
-    public void submit(Shown shown, PoseStack poseStack, SubmitNodeCollector nodes, CameraRenderState camera) {
-        if (shown.board != null) {
-            RenderProbe.count("mini.batches", shown.board.submit(poseStack, nodes));
-        }
-        if (shown.label.isEmpty()) {
-            return;
-        }
-        if (shown.labelFacesTheCamera) {
-            FloatingLabel.submit(poseStack, nodes, shown.label, shown.blockPos, 1.0, 2.4, 1.0, camera);
-        } else {
-            FloatingLabel.submit(poseStack, nodes, shown.label, 1.0, 2.4, 1.0, FACING_NORTH);
-        }
-    }
-
-    private static final Quaternionfc FACING_NORTH = new Quaternionf().rotationY((float) Math.PI);
-
     /**
      * What each table is written down in, by where it is, kept from one frame to the next for its memory. As many as
      * the boards a client keeps, which is as many as can be drawn: kept for fewer, a hall one table bigger than that
@@ -353,8 +286,8 @@ public class TableMiniatureRenderer
         }
     };
 
-    /** The table's board, written down; or null when no game this client knows of is being played on it. */
-    private @Nullable TableDrawing boardOf(TableBlockEntity table, int packedLight) {
+    @Override
+    protected @Nullable TableDrawing boardOf(TableBlockEntity table, int packedLight) {
         BlockPos pos = table.getBlockPos();
         GameView board = ClientTableState.viewOf(pos).orElse(null);
         if (board == null || board.seats().isEmpty()) {
@@ -877,8 +810,7 @@ public class TableMiniatureRenderer
      * it the depth buffer has least precision for.
      */
     private static double distanceToTheFarSide(BlockPos table, float span) {
-        net.minecraft.world.phys.Vec3 eye = net.minecraft.client.Minecraft.getInstance()
-                .gameRenderer.mainCamera().position();
+        net.minecraft.world.phys.Vec3 eye = GameUi.cameraPosition();
         double middleX = table.getX() + MARGIN + span / 2.0;
         double middleZ = table.getZ() + MARGIN + span / 2.0;
         double middleY = table.getY() + SURFACE_Y;
@@ -1712,8 +1644,8 @@ public class TableMiniatureRenderer
     /** Closer than this to a table's middle, in blocks, and its event label is not drawn. */
     private static final double NEAR_ENOUGH_TO_BE_SEATED = 3.0;
 
-    /** What floats over a tournament table: its number, who is playing and the time left; or nothing just now. */
-    private static List<Component> eventLabel(TableBlockEntity table, boolean inTheWorld) {
+    @Override
+    protected List<Component> eventLabel(TableBlockEntity table, boolean inTheWorld) {
         net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
         List<Component> lines = new ArrayList<>();
         lines.add(Component.translatable("label.gathering.event.table", table.eventTable()));
@@ -1736,7 +1668,7 @@ public class TableMiniatureRenderer
         // room read as near enough to be seated at, and their own read as far away.
         net.minecraft.world.phys.Vec3 eye = client.player != null
                 ? client.player.position()
-                : client.gameRenderer.mainCamera().position();
+                : GameUi.cameraPosition();
         BlockPos at = table.getBlockPos();
         double dx = eye.x - (at.getX() + 1.0);
         double dz = eye.z - (at.getZ() + 1.0);
@@ -1987,7 +1919,7 @@ public class TableMiniatureRenderer
             String text, float x, float z, float width, float depth, int angle, boolean tapped, float lift) {
         net.minecraft.client.Minecraft client = net.minecraft.client.Minecraft.getInstance();
         net.minecraft.client.renderer.texture.TextureAtlasSprite sprite =
-                GatheringSprites.atlas(client).getSprite(GatheringSprites.of(PaperFace.elementOf(stock)));
+                GuiAtlas.sprite(client, GatheringSprites.of(PaperFace.elementOf(stock)));
         draw(poseStack, onto, packedLight, sprite.atlasLocation(), x, z, width, depth, angle, tapped, lift,
                 0xFFFFFFFF, sprite.getU0(), sprite.getV0(), sprite.getU1(), sprite.getV1());
         // Rounded up: on a card this small, one pixel is a word cut to its first two letters or to its first.

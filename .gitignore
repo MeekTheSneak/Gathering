@@ -1,6 +1,8 @@
 # Gradle
 .gradle/
 build/
+# What choose-jar leaves to be picked up.
+/jars/
 !gradle/wrapper/gradle-wrapper.jar
 out/
 

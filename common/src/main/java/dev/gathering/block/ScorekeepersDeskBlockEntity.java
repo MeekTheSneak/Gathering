@@ -13,10 +13,7 @@ import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.storage.ValueInput;
-import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * Which tournament a Scorekeeper's Desk is the desk of, and the label floating over it.
@@ -25,7 +22,7 @@ import net.minecraft.world.level.storage.ValueOutput;
  * when it changes, so a desk whose tournament finished, was canceled or was deleted while its
  * chunk was unloaded says so the moment anybody is near it.
  */
-public class ScorekeepersDeskBlockEntity extends BlockEntity {
+public class ScorekeepersDeskBlockEntity extends SavedBlockEntity {
 
     public static final String ID = "scorekeepers_desk";
     private static final String EVENT_KEY = "event";
@@ -159,17 +156,14 @@ public class ScorekeepersDeskBlockEntity extends BlockEntity {
      * the middle of the floor players are told to walk to.
      */
     @Override
-    public void preRemoveSideEffects(BlockPos pos, BlockState state) {
-        super.preRemoveSideEffects(pos, state);
+    protected void goingAway(BlockPos pos, BlockState state) {
         if (level instanceof ServerLevel server) {
             dev.gathering.server.events.Events.deskRemoved(server, pos);
         }
     }
 
     @Override
-    protected void saveAdditional(ValueOutput output) {
-        super.saveAdditional(output);
-        CompoundTag tag = new CompoundTag();
+    protected void write(CompoundTag tag, HolderLookup.Provider registries) {
         if (event != null) {
             SavedTags.putUuid(tag, EVENT_KEY, event);
             // Where and when this was written down, so a copy loaded from it in the same tick - a desk
@@ -179,16 +173,13 @@ public class ScorekeepersDeskBlockEntity extends BlockEntity {
                 tag.putLong(SAVED_TICK_KEY, level.getGameTime());
             }
         }
-        SavedTags.write(output, tag);
     }
 
     private static final String SAVED_AT_KEY = "saved_at";
     private static final String SAVED_TICK_KEY = "saved_tick";
 
     @Override
-    protected void loadAdditional(ValueInput input) {
-        super.loadAdditional(input);
-        CompoundTag tag = SavedTags.read(input);
+    protected void read(CompoundTag tag, HolderLookup.Provider registries) {
         event = SavedTags.hasUuid(tag, EVENT_KEY) ? SavedTags.uuid(tag, EVENT_KEY) : null;
         // Loaded into a level already, from a save made this tick somewhere else: a mover put this
         // desk here (Sable puts a block entity in place before reading its data into it). Whether it

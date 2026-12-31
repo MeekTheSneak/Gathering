@@ -5,7 +5,6 @@ import dev.gathering.core.collection.CardTally;
 import dev.gathering.item.CardItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.ProblemReporter;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -15,7 +14,6 @@ import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.world.phys.BlockHitResult;
 
 /**
@@ -30,8 +28,6 @@ import net.minecraft.world.phys.BlockHitResult;
  * is not one you can walk off with either.
  */
 public class CollectionBlock extends BaseEntityBlock {
-
-    private static final org.slf4j.Logger LOGGER = org.slf4j.LoggerFactory.getLogger(CollectionBlock.class);
 
     /**
      * Which way its drawers face, set to face whoever puts it down.
@@ -264,17 +260,9 @@ public class CollectionBlock extends BaseEntityBlock {
             net.minecraft.core.HolderLookup.Provider fallback) {
         ItemStack stack = new ItemStack(state.getBlock().asItem());
         if (collection != null) {
-            // As the game writes a block entity into an item it hands over: everything it saves, with the
-            // kind of block entity it is.
-            try (ProblemReporter.ScopedCollector problems =
-                    new ProblemReporter.ScopedCollector(collection.problemPath(), LOGGER)) {
-                TagValueOutput saved = TagValueOutput.createWithContext(problems, collection.getLevel() == null
-                        ? fallback
-                        : collection.getLevel().registryAccess());
-                collection.saveCustomOnly(saved);
-                net.minecraft.world.item.BlockItem.setBlockEntityData(stack, collection.getType(), saved);
-                stack.applyComponents(collection.collectComponents());
-            }
+            collection.keepIn(stack, collection.getLevel() == null
+                    ? fallback
+                    : collection.getLevel().registryAccess());
         }
         return stack;
     }

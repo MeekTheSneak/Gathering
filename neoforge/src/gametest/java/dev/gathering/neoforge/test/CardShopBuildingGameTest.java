@@ -97,8 +97,8 @@ public final class CardShopBuildingGameTest {
             var palette = file.getListOrEmpty("palette");
             var placed = file.getListOrEmpty("blocks");
             for (int block = 0; block < placed.size(); block++) {
-                String name = palette.getCompoundOrEmpty(placed.getCompoundOrEmpty(block).getIntOr("state", 0))
-                        .getStringOr("id", "");
+                int which = placed.getCompoundOrEmpty(block).getIntOr("state", 0);
+                String name = palette.getCompoundOrEmpty(which).getStringOr("id", "");
                 if (name.equals("gathering:shop_counter")) {
                     counters++;
                 } else if (name.equals("minecraft:chest")) {

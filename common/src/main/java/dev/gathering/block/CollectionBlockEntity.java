@@ -12,12 +12,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.storage.ValueInput;
-import net.minecraft.world.level.storage.ValueOutput;
 
 /**
  * Where a collection lives.
@@ -32,7 +30,7 @@ import net.minecraft.world.level.storage.ValueOutput;
  * pushing every card in it to every player who walks past would be a lot of bytes for a
  * question nobody asked.
  */
-public class CollectionBlockEntity extends BlockEntity {
+public class CollectionBlockEntity extends SavedBlockEntity {
 
     public static final String ID = "collection";
 
@@ -352,9 +350,7 @@ public class CollectionBlockEntity extends BlockEntity {
     // ------------------------------------------------------------ on the disk
 
     @Override
-    protected void loadAdditional(ValueInput input) {
-        super.loadAdditional(input);
-        CompoundTag tag = SavedTags.read(input);
+    protected void read(CompoundTag tag, HolderLookup.Provider registries) {
         counts.clear();
         counts.putAll(readCards(tag).counts());
         cards = null;
@@ -373,9 +369,7 @@ public class CollectionBlockEntity extends BlockEntity {
     }
 
     @Override
-    protected void saveAdditional(ValueOutput output) {
-        super.saveAdditional(output);
-        CompoundTag tag = new CompoundTag();
+    protected void write(CompoundTag tag, HolderLookup.Provider registries) {
         writeCards(tag);
         writeStoried(tag);
         if (!label.isEmpty()) {
@@ -396,7 +390,6 @@ public class CollectionBlockEntity extends BlockEntity {
         writePlayers(tag, MAY_LOOK_KEY, rights.mayLook());
         writePlayers(tag, MAY_TAKE_KEY, rights.mayTake());
         writePlayers(tag, MAY_ADD_KEY, rights.mayAdd());
-        SavedTags.write(output, tag);
     }
 
     /**

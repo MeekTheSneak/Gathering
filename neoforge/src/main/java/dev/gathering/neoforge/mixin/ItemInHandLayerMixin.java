@@ -1,6 +1,7 @@
 package dev.gathering.neoforge.mixin;
 
 import dev.gathering.client.TableBodyPose;
+import dev.gathering.client.TablePoseParts;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
@@ -35,7 +36,7 @@ public abstract class ItemInHandLayerMixin {
             PoseStack poseStack, SubmitNodeCollector nodes, int packedLight, ArmedEntityRenderState drawn,
             float yRot, float xRot, CallbackInfo callback) {
         if (drawn instanceof AvatarRenderState avatar
-                && TableBodyPose.hidesHeldItems(TableBodyPose.playerOf(avatar))) {
+                && TableBodyPose.hidesHeldItems(TablePoseParts.playerOf(avatar))) {
             callback.cancel();
         }
     }

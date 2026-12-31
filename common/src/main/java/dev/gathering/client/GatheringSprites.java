@@ -2,13 +2,9 @@ package dev.gathering.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.MissingTextureAtlasSprite;
-import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.resources.metadata.gui.GuiMetadataSection;
 import net.minecraft.client.resources.metadata.gui.GuiSpriteScaling;
-import net.minecraft.data.AtlasIds;
 import net.minecraft.resources.Identifier;
 
 /**
@@ -363,7 +359,7 @@ public final class GatheringSprites {
         // Null rather than the missing sprite before the atlas has been stitched, which is
         // not a state a screen can draw in - but this is asked once per drawn rectangle and
         // an exception here would take the whole frame down rather than one panel with it.
-        TextureAtlasSprite drawn = atlas(client).getSprite(wanted);
+        TextureAtlasSprite drawn = GuiAtlas.sprite(client, wanted);
         if (drawn == null
                 || drawn.contents().name().equals(MissingTextureAtlasSprite.getLocation())) {
             // Straight to the default theme. By name, this built the default's id as a string and
@@ -399,7 +395,7 @@ public final class GatheringSprites {
         TextureAtlasSprite drawn = drawn(sprite);
         if (drawn == null) {
             // Before the atlas has one: the game's own path, which knows what to draw instead.
-            graphics.blitSprite(RenderPipelines.GUI_TEXTURED, sprite, x, y, width, height, color);
+            GuiAtlas.draw(graphics, sprite, x, y, width, height, color);
             return;
         }
         if (hasRoomForItsBorder(drawn, width, height)) {
@@ -413,7 +409,7 @@ public final class GatheringSprites {
             return;
         }
         noteCramped(element, width, height);
-        graphics.blitSprite(RenderPipelines.GUI_TEXTURED, drawn, x, y, width, height, color);
+        GuiAtlas.stretch(graphics, drawn, x, y, width, height, color);
     }
 
     /**
@@ -559,22 +555,13 @@ public final class GatheringSprites {
      * panel sliced the wrong way.
      */
     private static GuiSpriteScaling.NineSlice sliced(TextureAtlasSprite drawn) {
-        return drawn != null && scalingOf(drawn) instanceof GuiSpriteScaling.NineSlice nine ? nine : null;
-    }
-
-    /** How whoever painted this sprite said it stretches, which is "whole" when they did not say. */
-    static GuiSpriteScaling scalingOf(TextureAtlasSprite drawn) {
-        return drawn.contents().getAdditionalMetadata(GuiMetadataSection.TYPE).orElse(GuiMetadataSection.DEFAULT).scaling();
+        return drawn != null && GuiAtlas.scalingOf(drawn) instanceof GuiSpriteScaling.NineSlice nine ? nine : null;
     }
 
     /** The stitched sprite behind a name, or null before the atlas has one. */
     private static TextureAtlasSprite drawn(Identifier sprite) {
         Minecraft client = Minecraft.getInstance();
-        return client == null ? null : atlas(client).getSprite(sprite);
-    }
-
-    static TextureAtlas atlas(Minecraft client) {
-        return client.getAtlasManager().getAtlasOrThrow(AtlasIds.GUI);
+        return client == null ? null : GuiAtlas.sprite(client, sprite);
     }
 
     /**

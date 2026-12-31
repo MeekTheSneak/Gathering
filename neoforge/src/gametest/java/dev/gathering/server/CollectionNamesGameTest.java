@@ -1,8 +1,5 @@
 package dev.gathering.server;
 
-import com.mojang.authlib.GameProfileRepository;
-import com.mojang.authlib.ProfileLookupCallback;
-import com.mojang.authlib.services.response.NameAndId;
 import dev.gathering.block.CollectionBlockEntity;
 import dev.gathering.core.collection.CollectionRights;
 import dev.gathering.item.GatheringContent;
@@ -11,7 +8,6 @@ import dev.gathering.network.CollectionOwnerPayload;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
@@ -19,7 +15,6 @@ import dev.gathering.neoforge.test.Fixtures;
 import dev.gathering.neoforge.test.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.players.CachedUserNameToIdResolver;
 
 /**
  * A name typed into a collection's keys is looked up off the server thread, and not without end.
@@ -55,30 +50,17 @@ public final class CollectionNamesGameTest {
         Path file = Files.createTempFile("gathering-usercache-", ".json");
         file.toFile().deleteOnExit();
         var server = helper.getLevel().getServer();
-        CachedUserNameToIdResolver cache = new CachedUserNameToIdResolver(new GameProfileRepository() {
-            @Override
-            public void findProfilesByNames(String[] names, ProfileLookupCallback answer) {
-                for (String name : names) {
-                    findProfileByName(name).ifPresent(found ->
-                            answer.onProfileLookupSucceeded(found.name(), found.id()));
-                }
-            }
-
-            @Override
-            public Optional<NameAndId> findProfileByName(String name) {
-                asked.add(new Asked(name, server.isSameThread()));
-                UUID id = switch (name.toLowerCase(java.util.Locale.ROOT)) {
-                    case "friend" -> FRIEND;
-                    case "heir" -> HEIR;
-                    case "marker" -> MARKER;
-                    case "pal" -> PAL;
-                    case "last" -> LAST;
-                    default -> UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                };
-                return Optional.of(new NameAndId(id, name));
-            }
-        }, file.toFile());
-        CollectionKeys.profilesForTesting(cache);
+        CollectionKeys.profilesForTesting(Fixtures.names(name -> {
+            asked.add(new Asked(name, server.isSameThread()));
+            return switch (name.toLowerCase(java.util.Locale.ROOT)) {
+                case "friend" -> FRIEND;
+                case "heir" -> HEIR;
+                case "marker" -> MARKER;
+                case "pal" -> PAL;
+                case "last" -> LAST;
+                default -> UUID.nameUUIDFromBytes(name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            };
+        }, file.toFile()));
 
         // Letting somebody in by a name the server has to go and ask about.
         CollectionBlockEntity letting = place(helper, new BlockPos(1, 1, 1));

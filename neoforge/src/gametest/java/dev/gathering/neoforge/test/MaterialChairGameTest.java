@@ -53,8 +53,8 @@ public final class MaterialChairGameTest {
         BlockPos pos = helper.absolutePos(new BlockPos(1, 1, 1));
         for (Block block : chairs()) {
             var id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(block);
-            helper.assertTrue(helper.getLevel().recipeAccess().byKey(net.minecraft.resources.ResourceKey.create(
-                    net.minecraft.core.registries.Registries.RECIPE, id)).isPresent(), "chair has no crafting recipe: " + id);
+            var recipe = net.minecraft.resources.ResourceKey.create(net.minecraft.core.registries.Registries.RECIPE, id);
+            helper.assertTrue(helper.getLevel().recipeAccess().byKey(recipe).isPresent(), "chair has no crafting recipe: " + id);
             helper.assertTrue(block.defaultBlockState().is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE), "chair lacks pickaxe tag");
             var drops = Block.getDrops(block.defaultBlockState(), helper.getLevel(), pos, null, null, new ItemStack(Items.DIAMOND_PICKAXE));
             helper.assertTrue(drops.size() == 1 && drops.get(0).is(block.asItem()), "chair drops the wrong item: " + id);

@@ -210,6 +210,7 @@ public final class PackOpeningScreen extends Screen {
         // The game has put the background down already, and may only do it once: it blurs what is
         // behind a screen one time a frame. The buttons go down last, over the cards, so Done is never
         // behind the pack or anything that came out of it.
+        GameUi.backdrop(this, graphics, mouseX, mouseY, partialTick);
         runTheWrapper();
         if (cloth.isOpen() && turning != null) {
             // Torn: the cards come out now, into the inventory, as the wrapper comes off.
@@ -238,6 +239,12 @@ public final class PackOpeningScreen extends Screen {
 
     /** How long the torn pack is left standing there before the first card turns. */
     private static final long BEFORE_THE_CARDS = 900L;
+
+    /**
+     * How far in front of the glow behind it a revealed card is drawn: more than a card turned toward the cursor
+     * leans its far edges back. See {@link GameUi#lift}.
+     */
+    private static final float IN_FRONT_OF_ITS_GLOW = 60f;
 
     /**
      * Where the card being turned sits: where the wrapper was, at a card's shape rather than a pack's.
@@ -388,6 +395,7 @@ public final class PackOpeningScreen extends Screen {
                         Math.max(4, laid.cardWidth() / 5),
                         (Math.round(0xD0 * strength) << 24) | (lit & 0x00FFFFFF));
             }
+            GameUi.lift(graphics, IN_FRONT_OF_ITS_GLOW);
             ClientCardCache.get().summary(card).ifPresentOrElse(
                     summary -> CardInspectPanel.renderArtTurned(
                             graphics, summary, card.flipped(),
@@ -395,6 +403,7 @@ public final class PackOpeningScreen extends Screen {
                             cardYaw, cardPitch, card.foil()),
                     () -> GatheringSprites.inset(
                             graphics, x, y, laid.cardWidth(), laid.cardHeight()));
+            GameUi.lower(graphics);
             // Held over a card, the read-a-card key shows it here exactly as it does over a
             // hand, a pile or a draft pack. A grid of cards you have just been given and
             // cannot look at properly is the one place in the mod that would not answer it.

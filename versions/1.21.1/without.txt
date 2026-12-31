@@ -1,0 +1,7 @@
+# Shared files 1.21.1 does without: what they are for is not in that Minecraft. Paths as they are under the
+# source folder they belong to, one to a line.
+dev/gathering/client/GuiMesh.java
+dev/gathering/client/TableMarkings.java
+dev/gathering/fabric/mixin/ProjectionMixin.java
+dev/gathering/neoforge/mixin/ProjectionMixin.java
+dev/gathering/neoforge/test/OldSavesGameTest.java

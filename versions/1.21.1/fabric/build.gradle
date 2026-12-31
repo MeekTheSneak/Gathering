@@ -1,0 +1,29 @@
+// ---------------------------------------------------------------------------
+// :1.21.1:fabric - the Fabric jar for Minecraft 1.21.1.
+// ---------------------------------------------------------------------------
+plugins {
+    id 'java-library'
+    id 'net.fabricmc.fabric-loom-remap'
+}
+
+// Official Mojang mappings, matching the other two modules, so one source of names spans all three.
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+
+apply from: rootProject.file('gradle/modules/fabric.gradle')
+apply from: rootProject.file('gradle/modules/older.gradle')
+
+// Loom's remap writes into whatever jar is already at its output and keeps every entry it does not
+// overwrite, so a class deleted from the source stayed in each later jar built in the same tree:
+// FirstDraw.class, deleted in 46a7d8e, was still in the Fabric jar built from 1c39cc8. NeoForge's jar
+// is written new each time and had no such class. So each remap starts from no jar at all, and the
+// release jar check refuses a class that has no source.
+tasks.matching { it.name == 'remapJar' || it.name == 'remapSourcesJar' }.configureEach {
+    doFirst {
+        delete archiveFile.get().asFile
+    }
+}

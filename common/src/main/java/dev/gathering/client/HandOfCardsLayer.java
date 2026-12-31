@@ -51,7 +51,7 @@ public class HandOfCardsLayer extends RenderLayer<AvatarRenderState, PlayerModel
             AvatarRenderState drawn, float yRot, float xRot) {
         // Before the pose stack is touched at all: this runs for every player in every frame, and
         // almost every one of them is standing up somewhere else entirely.
-        SeatedPlayers.Seated seated = TableBodyPose.fanOf(TableBodyPose.playerOf(drawn)).orElse(null);
+        SeatedPlayers.Seated seated = TableBodyPose.fanOf(TablePoseParts.playerOf(drawn)).orElse(null);
         if (seated == null) {
             return;
         }

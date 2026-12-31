@@ -2,29 +2,18 @@ package dev.gathering.neoforge.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.gathering.Gathering;
-import dev.gathering.client.CardItemRenderer;
-import dev.gathering.client.PackItemRenderer;
 import dev.gathering.client.CardZoomOverlay;
 import dev.gathering.client.ClientCardCache;
 import dev.gathering.client.ClientFetching;
 import dev.gathering.client.ClientHoverState;
 import dev.gathering.client.ClientNetworking;
-import dev.gathering.client.BlockTints;
-import dev.gathering.client.GuiMesh;
-import dev.gathering.client.ItemTints;
-import dev.gathering.client.TableMarkings;
 import dev.gathering.client.DeckContentsScreen;
 import dev.gathering.client.ZoomKeyState;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.neoforge.GatheringClientPayloadHandlers;
 import dev.gathering.service.CardNameLookup;
 import dev.gathering.service.DeckScreenHook;
-import java.util.List;
 import net.minecraft.client.KeyMapping;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.renderer.rendertype.RenderType;
-import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -87,47 +76,6 @@ public final class GatheringNeoForgeClient {
         event.registerEntityRenderer(GatheringContent.CHAIR_SEAT.get(), net.minecraft.client.renderer.entity.NoopRenderer::new);
     }
 
-    /**
-     * The hand of cards a seated player holds, onto every skin the game draws players with.
-     * <p>Both skins, because "default" and "slim" are two models and a layer added to one of them
-     * is a hand of cards that half the players at the table do not have.
-     */
-    @SubscribeEvent
-    public static void onAddLayers(
-            net.neoforged.neoforge.client.event.EntityRenderersEvent.AddLayers event) {
-        for (net.minecraft.world.entity.player.PlayerModelType skin : event.getSkins()) {
-            net.minecraft.client.renderer.entity.player.AvatarRenderer<net.minecraft.client.player.AbstractClientPlayer>
-                    renderer = event.getPlayerRenderer(skin);
-            if (renderer != null) {
-                renderer.addLayer(new dev.gathering.client.HandOfCardsLayer(renderer));
-            }
-        }
-    }
-
-    /**
-     * What draws a card and a pack, by the names their items' definitions give: a card in a hand shows its
-     * printed face, and a pack its set's own symbol.
-     */
-    @SubscribeEvent
-    public static void onRegisterSpecialModels(
-            net.neoforged.neoforge.client.event.RegisterSpecialModelRendererEvent event) {
-        event.register(Gathering.id(GatheringContent.CARD_ID), CardItemRenderer.Unbaked.CODEC);
-        event.register(Gathering.id(GatheringContent.PACK_ID), PackItemRenderer.Unbaked.CODEC);
-    }
-
-    /** What is dyed, felted or engraved. The list is {@link BlockTints}', which the other loader reads too. */
-    @SubscribeEvent
-    public static void onRegisterBlockColors(
-            net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.BlockTintSources event) {
-        BlockTints.forEach((tint, block) -> event.register(List.of(tint), block));
-    }
-
-    @SubscribeEvent
-    public static void onRegisterItemColors(
-            net.neoforged.neoforge.client.event.RegisterColorHandlersEvent.ItemTintSources event) {
-        ItemTints.forEach(event::register);
-    }
-
     /** The mods list's Config button, opening the mod's own settings over the list it came from. */
     public static void registerConfigScreen(net.neoforged.fml.ModContainer container) {
         container.registerExtensionPoint(net.neoforged.neoforge.client.gui.IConfigScreenFactory.class,
@@ -138,19 +86,7 @@ public final class GatheringNeoForgeClient {
     public static void onClientSetup(FMLClientSetupEvent event) {
         // Not parallel-safe work: these bind shared state, so they go on the main thread.
         event.enqueueWork(() -> {
-            // The two things of the game's own drawing that vanilla keeps to itself and NeoForge opens.
-            GuiMesh.bind(new GuiMesh.Surface() {
-                @Override
-                public ScreenRectangle scissorOf(GuiGraphicsExtractor graphics) {
-                    return graphics.peekScissorStack();
-                }
-
-                @Override
-                public void add(GuiGraphicsExtractor graphics, GuiElementRenderState element) {
-                    graphics.submitGuiElementRenderState(element);
-                }
-            });
-            TableMarkings.bind(RenderType::create);
+            GatheringNeoForgeDrawing.bind();
             CardNameLookup.Binding.bind(ClientCardCache.get());
             DeckScreenHook.Binding.bind(hand -> Minecraft.getInstance().gui.setScreen(new DeckContentsScreen(hand)));
             dev.gathering.service.DeckMadeHook.Binding.bind((handle, deck) ->

@@ -219,7 +219,7 @@ public final class GuideScreen extends ChildScreen {
             return CardZoomOverlay.keyName();
         }
         Integer second = TableScreen.SECOND_KEYS.get(action);
-        if (second == null || TableShortcuts.actionFor(second) != null) {
+        if (second == null || TableShortcuts.actionFor(new KeyEvent(second, 0, 0)) != null) {
             return TableShortcuts.labelOrUnbound(action);
         }
         Component fixed = InputConstants.Type.KEYBOARD.getOrCreate(second).getDisplayName();
@@ -299,8 +299,17 @@ public final class GuideScreen extends ChildScreen {
         scroll = Math.max(0, Math.min(deepest(), scroll + by));
     }
 
+    /**
+     * How far in front of the board this is drawn.
+     * <p>The board under it draws its top row lifted toward the viewer, and the guide covers that row - the one
+     * child screen that does. See {@link GameUi#lift}.
+     */
+    private static final float IN_FRONT = 400f;
+
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        GameUi.backdrop(this, graphics, mouseX, mouseY, partialTick);
+        GameUi.lift(graphics, IN_FRONT);
         Rect panel = layout.panel();
         GatheringSprites.panel(graphics, panel.x(), panel.y(), panel.width(), panel.height());
         Rect inset = layout.page();
@@ -311,6 +320,7 @@ public final class GuideScreen extends ChildScreen {
             }
         }
         renderPage(graphics);
+        GameUi.lower(graphics);
     }
 
     private void renderPage(GuiGraphicsExtractor graphics) {
