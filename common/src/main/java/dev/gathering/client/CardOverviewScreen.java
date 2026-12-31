@@ -110,12 +110,12 @@ public final class CardOverviewScreen extends ChildScreen {
         }
         // Where somebody is already looking at the one card. The list could be added to from the missing
         // cards of a set and from nowhere else, so a card nobody was missing from a set could not go on it.
-        card.scryfallId().ifPresent(printing -> buttons.add(button(ClientWants.wants(printing)
+        saysWanted = CardNameColors.isWanted(card);
+        card.scryfallId().ifPresent(printing -> buttons.add(button(saysWanted
                 ? "screen.gathering.card_overview.not_wanted"
                 : "screen.gathering.card_overview.wanted", () -> {
                     ClientWants.toggle(printing);
                     GatheringButtons.clickSound();
-                    wantsChanged = true;
                 })));
         Button back = button("gui.back", this::onClose);
         // Left to right from the start of the bar, Back at the far end, each as wide as its word asks
@@ -138,15 +138,18 @@ public final class CardOverviewScreen extends ChildScreen {
         addRenderableWidget(back);
     }
 
-    /** Whether the button about the wants list has to say something else now. */
-    private boolean wantsChanged;
+    /** Whether the button about the wants list was written for a card on it. */
+    private boolean saysWanted;
 
-    /** Rebuilt a tick later rather than inside the press, which is still going through these buttons. */
+    /**
+     * Written again once the list is different, and not once the button is pressed.
+     * <p>The server keeps the list, so a press is a question, and the answer comes back a moment or a slow
+     * connection later. Rebuilt on the press, the button said the old thing for good.
+     */
     @Override
     public void tick() {
         super.tick();
-        if (wantsChanged) {
-            wantsChanged = false;
+        if (saysWanted != CardNameColors.isWanted(card)) {
             rebuildWidgets();
         }
     }

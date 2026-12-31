@@ -220,6 +220,14 @@ public record CardSummary(
         return front.name();
     }
 
+    /** Everything it is called, "Fire // Ice", for wherever half a name might not find it. */
+    public String wholeName() {
+        return back.map(CardFaceSummary::name)
+                .filter(other -> !other.isBlank() && !other.equals(front.name()))
+                .map(other -> front.name() + " // " + other)
+                .orElse(front.name());
+    }
+
     public boolean isDoubleFaced() {
         return back.isPresent();
     }

@@ -73,4 +73,14 @@ class ManaValueTest {
         assertThat(ManaValue.of("{2}{")).isEqualTo(2);
         assertThat(ManaValue.of("{99999999999999}")).isEqualTo(1);
     }
+
+    @Test
+    @DisplayName("a cost is written the way a player writes one, and a symbol in two parts stays in one piece")
+    void writtenByHand() {
+        assertThat(ManaValue.written("{3}{W}{W}")).isEqualTo("3WW");
+        assertThat(ManaValue.written("{10}{C}")).isEqualTo("10C");
+        assertThat(ManaValue.written("{2}{W/U}{B}{G/P}")).isEqualTo("2{W/U}B{G/P}");
+        assertThat(ManaValue.written("")).isEmpty();
+        assertThat(ManaValue.written(null)).isEmpty();
+    }
 }

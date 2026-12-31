@@ -96,4 +96,15 @@ public final class ManaValue {
             return null;
         }
     }
+
+    /** A symbol of one letter or one number, which nobody writes in braces by hand. */
+    private static final java.util.regex.Pattern PLAIN_SYMBOL = java.util.regex.Pattern.compile("\\{([A-Za-z]|\\d+)}");
+
+    /**
+     * A cost the way a player writes it where there are no symbols to draw: "3WW" for {3}{W}{W}.
+     * <p>One in two parts keeps its braces, or {W/U}{B} would read as something over UB.
+     */
+    public static String written(String cost) {
+        return cost == null ? "" : PLAIN_SYMBOL.matcher(cost).replaceAll("$1");
+    }
 }

@@ -191,7 +191,9 @@ public final class DeckContentsScreen extends Screen implements CardPreviewHost 
     private static Optional<List<String>> namesOf(List<CardComponent> cards) {
         List<String> names = new ArrayList<>();
         for (CardComponent card : cards) {
-            String name = ClientCardCache.get().summary(card).map(about -> about.front().name()).orElse("");
+            // Both halves of a card in two: "Dollmaker's Shop" is half of what it is called, and not
+            // every site looks a card up by half its name.
+            String name = ClientCardCache.get().summary(card).map(CardSummary::wholeName).orElse("");
             if (name.isBlank()) {
                 return Optional.empty();
             }

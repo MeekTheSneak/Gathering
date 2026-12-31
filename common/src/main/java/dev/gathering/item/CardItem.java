@@ -179,7 +179,8 @@ public class CardItem extends Item {
     private static void sayWhatIsPrinted(
             dev.gathering.network.CardSummary about, java.util.function.Consumer<Component> tooltip) {
         var face = about.front();
-        String kind = face.manaCost().isEmpty() ? face.typeLine() : face.manaCost() + "  " + face.typeLine();
+        String cost = dev.gathering.core.card.ManaValue.written(face.manaCost());
+        String kind = cost.isEmpty() ? face.typeLine() : cost + "  " + face.typeLine();
         if (!kind.isBlank()) {
             tooltip.accept(Component.literal(kind).withStyle(ChatFormatting.GRAY));
         }
