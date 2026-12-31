@@ -27,8 +27,8 @@ class LootYieldTest {
 
     /**
      * Ordinary loot chests opened in an hour of exploring.
-     * <p>A plains village is eight or nine chests on its own, a mineshaft is a few more, and a
-     * shipwreck is three. Ten is conservative for somebody who is out looking.
+     * <p>A plains village is two or three chests, a mineshaft is a few more, and a shipwreck is three.
+     * Ten is somebody who is out looking.
      */
     static final int PLAIN_CHESTS_AN_HOUR = 10;
 

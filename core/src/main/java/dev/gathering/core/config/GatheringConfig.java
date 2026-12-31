@@ -215,10 +215,12 @@ public record GatheringConfig(
 
     /**
      * How often a village builds a card shop, against a plains house pool weighing eighty-seven.
-     * <p>Twenty is about one house in five, so nine villages in ten have one. Eight was one in eleven,
-     * which the owner found meant going looking for a shop rather than coming across one.
+     * <p>Sixty gives between six and nine villages in ten one, depending on the biome, which is what the owner
+     * asked for after eight meant going looking for a shop rather than coming across one. Twenty was worked out
+     * to do that and did not: counted over generated villages it was three plains villages in ten and no desert
+     * one at all, because a house is only built where its whole length fits and the shop is one of the longest.
      */
-    public static final int DEFAULT_VILLAGE_SHOP_WEIGHT = 20;
+    public static final int DEFAULT_VILLAGE_SHOP_WEIGHT = 60;
 
     /**
      * Which sets a server's packs come from when it has not said.
@@ -323,8 +325,8 @@ public record GatheringConfig(
                         clamped(toml.number("collection.sealed_rotation_hours", 1), 1, 24 * 7,
                                 "collection.sealed_rotation_hours", notes), 1, notes),
                 noted("collection.village_shop_weight",
-                        clamped(toml.number("collection.village_shop_weight", 20), 0, 64,
-                                "collection.village_shop_weight", notes), 20, notes),
+                        clamped(toml.number("collection.village_shop_weight", DEFAULT_VILLAGE_SHOP_WEIGHT), 0, 64,
+                                "collection.village_shop_weight", notes), DEFAULT_VILLAGE_SHOP_WEIGHT, notes),
                 noted("collection.current_set",
                         toml.string("collection.current_set", "auto").trim().toLowerCase(Locale.ROOT),
                         "auto", notes),
@@ -575,11 +577,9 @@ public record GatheringConfig(
                 # nothing.
                 #
                 # Mana Coins are found here too, in chests and nowhere else: one ordinary chest
-                # in five holds one to three, and one chest worth an expedition in two holds
-                # two to five. So an ordinary chest is thinner in coins than in packs and an
-                # end city is not, which is what makes the trip worth taking - a raid on one is
-                # about twenty coins, and two of those is a display box. Mixed through an hour
-                # of exploring it comes to seven or eight, against a booster costing one below.
+                # in two holds one, and one chest worth an expedition in two holds one or two.
+                # Mixed through an hour of exploring it comes to six or seven, against a booster
+                # costing one below.
                 # Coins follow "structures": a server that turns that source off finds none.
                 pack_loot_sources = ["structures", "mobs", "fishing", "archaeology"]
                 # Which sets those packs are from. "all" is every set anything was ever sold
@@ -604,8 +604,8 @@ public record GatheringConfig(
                 # And what to take for the dear things. A trade holds two stacks of sixty-four,
                 # so a case is paid for in blocks and change rather than not at all. There is
                 # no block of Mana Coins, so naming the coin again with a worth of one means a
-                # dear thing is two piles of coins - and nothing over a hundred and twenty-eight
-                # coins is on the counter at all. A server selling cases names a real block
+                # dear thing is two piles of coins, and nothing costs more than the hundred and
+                # twenty-eight those hold. A server that wants cases at their full price names a real block
                 # here, say "minecraft:emerald_block" with a worth of 9.
                 sealed_price_block = "gathering:mana_coin"
                 sealed_price_block_worth = 1
@@ -620,11 +620,11 @@ public record GatheringConfig(
                 # whose stock never changed at all.
                 sealed_rotation_hours = 1
                 # How often a card shop turns up among a village's buildings, weighed against
-                # the eighty-seven the plains pool already holds. Twenty is about nine villages
-                # in ten, which is what "villages have a card shop" should mean; it was eight,
-                # and eight was a shop you went looking for. Zero builds none, for a server
-                # placing its own.
-                village_shop_weight = 20
+                # the eighty-seven the plains pool already holds. Sixty builds one in most
+                # villages of every biome, which is what "villages have a card shop" should
+                # mean; at eight, and at twenty, it was a shop you went looking for. 64 is the
+                # most, and zero builds none, for a server placing its own.
+                village_shop_weight = 60
                 # What "current" means in loot_sets above, and nothing else: it does not limit
                 # what is found or sold unless loot_sets names "current". "auto" asks Scryfall
                 # for the newest release, so a server left alone stays current; a set code

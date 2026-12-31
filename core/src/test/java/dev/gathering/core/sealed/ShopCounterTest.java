@@ -47,12 +47,15 @@ class ShopCounterTest {
     }
 
     @Test
-    @DisplayName("the ordinary booster is there before the collector one")
+    @DisplayName("ordinary boosters are the first shopkeeper's, and collector ones the next one's")
     void theOrdinaryPackComesFirst() {
         // By name alone the shelf leads with two collector packs, which would waste a counter.
         assertThat(ShopCounter.at(SHELF, CATALOG, 1))
                 .extracting(SealedShelf.Item::name)
-                .containsExactly("Play Booster Pack", "Collector Booster Pack");
+                .containsExactly("Play Booster Pack", "Value Booster");
+        assertThat(ShopCounter.at(SHELF, CATALOG, 2))
+                .extracting(SealedShelf.Item::name)
+                .containsExactly("Collector Booster Pack", "Collector Booster Sample Pack");
     }
 
     @Test

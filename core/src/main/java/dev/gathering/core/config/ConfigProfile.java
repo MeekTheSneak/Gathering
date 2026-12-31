@@ -75,9 +75,9 @@ public final class ConfigProfile {
             "modes.collection_enabled", "true",
             "modes.import_enabled", "true",
             "collection.sealed_store_enabled", "true",
-            "collection.sealed_price_booster", "4",
-            "collection.sealed_rotation_hours", "12",
-            "collection.village_shop_weight", "8",
+            "collection.sealed_price_booster", "1",
+            "collection.sealed_rotation_hours", "1",
+            "collection.village_shop_weight", "60",
             "collection.loot_sets", "[\"recent\"]",
             "collection.loot_recent_sets", "3"));
 
@@ -91,9 +91,9 @@ public final class ConfigProfile {
             "modes.collection_enabled", "true",
             "modes.import_enabled", "false",
             "collection.sealed_store_enabled", "true",
-            "collection.sealed_price_booster", "16",
+            "collection.sealed_price_booster", "3",
             "collection.sealed_rotation_hours", "72",
-            "collection.village_shop_weight", "2",
+            "collection.village_shop_weight", "20",
             "collection.loot_sets", "[\"all\"]",
             "collection.loot_recent_sets", "1"));
 

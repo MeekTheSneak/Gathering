@@ -36,6 +36,8 @@ public final class CardShopBuildingGameTest {
     private static final List<String> VILLAGES =
             List.of("plains", "desert", "savanna", "snowy", "taiga");
 
+    private static final int DEEPEST_THAT_FITS = 13;
+
     @GameTest(template = "empty")
     public static void everyBlockInEveryShopIsARealBlock(GameTestHelper helper) {
         HolderGetter<Block> blocks = helper.getLevel().holderLookup(Registries.BLOCK);
@@ -106,6 +108,13 @@ public final class CardShopBuildingGameTest {
                 } else if (name.equals("gathering:table")) {
                     tableCorners++;
                 }
+            }
+            // Vanilla only builds a house where the whole of it fits inside the piece of village it was drawn
+            // for, and at fourteen deep the shop hardly ever did: no desert village had one at any weight.
+            int deep = file.getListOrEmpty("size").getIntOr(0, 0);
+            if (deep > DEEPEST_THAT_FITS) {
+                helper.fail(village + "'s card shop is " + deep + " deep, which is too deep for most villages");
+                return;
             }
             if (counters < 3 || chests != 1 || tableCorners != 18) {
                 helper.fail(village + " is not a card shop: " + counters + " counter(s), "

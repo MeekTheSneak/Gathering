@@ -260,8 +260,11 @@ public final class CardSearch {
             case ORACLE -> everyFaceText(about).contains(term.value());
             case TYPE -> everyFaceTypeLine(about).contains(term.value());
             case MANA_COST -> manaAnswers(about.manaCost(), term);
+            // An equals sign means that set and no other. "s:con" is Conflux and every set with those three
+            // letters in its name, which is right for something typed and wrong for a set somebody picked.
             case SET -> lower(about.setCode()).equals(term.value())
-                    || lower(about.setName()).contains(term.value());
+                    || (term.op() == Op.EQUALS ? lower(about.setName()).equals(term.value())
+                            : lower(about.setName()).contains(term.value()));
             case COLOR -> colorsAnswer(about.colors(), term);
             case IDENTITY -> colorsAnswer(about.colorIdentity(), term);
             case MANA_VALUE -> numberAnswers(about.cmc(), term);

@@ -26,10 +26,42 @@ class SettingsUpgradeTest {
 
         assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.sealed_price_item"))
                 .isEqualTo("\"gathering:mana_coin\"");
-        assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.village_shop_weight")).isEqualTo("20");
-        assertThat(upgraded.changed()).hasSize(4);
+        assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.village_shop_weight")).isEqualTo("60");
+        // Four that were at their first default, and the shop's weight a second time: it has moved twice.
+        assertThat(upgraded.changed()).hasSize(5);
         assertThat(upgraded.changed()).anyMatch(said -> said.startsWith("collection.sealed_price_item"));
         assertThat(SettingsUpgrade.versionOf(upgraded.text())).isEqualTo(SettingsUpgrade.VERSION);
+    }
+
+    @Test
+    @DisplayName("a file from the version before has only what changed since")
+    void onlyWhatChangedSince() {
+        String versionTwo = """
+                [collection]
+                sealed_price_item = "minecraft:emerald"
+                village_shop_weight = 20
+
+                [settings]
+                version = 2
+                """;
+        SettingsUpgrade.Upgraded upgraded = SettingsUpgrade.upgrade(versionTwo, SettingsUpgrade.versionOf(versionTwo));
+
+        assertThat(upgraded.changed()).containsExactly("collection.village_shop_weight 20 -> 60");
+        // Emeralds in a file of this version are somebody's choice: it was coins by default already.
+        assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.sealed_price_item"))
+                .isEqualTo("\"minecraft:emerald\"");
+    }
+
+    @Test
+    @DisplayName("an old default with a comment after it is still an old default")
+    void aCommentDoesNotHideAnOldDefault() {
+        String noted = OLD_FILE.replace("sealed_price_item = \"minecraft:emerald\"",
+                "sealed_price_item = \"minecraft:emerald\" # what the shop takes");
+
+        SettingsUpgrade.Upgraded upgraded = SettingsUpgrade.upgrade(noted, 1);
+
+        assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.sealed_price_item"))
+                .startsWith("\"gathering:mana_coin\"");
     }
 
     @Test

@@ -49,7 +49,7 @@ class SettingsUpgradeReplaysTest {
         // The collection defaults beside it do move, which is what makes the omission an omission
         // rather than a decision not to upgrade this file at all.
         assertThat(SettingsUpgrade.valueOf(upgraded.text(), "collection.village_shop_weight"))
-                .isEqualTo("20");
+                .isEqualTo("60");
 
         assertThat(SettingsUpgrade.since(1))
                 .as("version two's change list should name every default that moved")

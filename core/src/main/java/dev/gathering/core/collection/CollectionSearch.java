@@ -52,7 +52,9 @@ public final class CollectionSearch {
         SET,
         RARITY,
         COLOR,
-        COUNT
+        COUNT,
+        // Last, because which one somebody wants is sent as a number.
+        MANA_VALUE
     }
 
     /**
@@ -214,6 +216,7 @@ public final class CollectionSearch {
             case RARITY -> Comparator.comparingInt(CollectionSearch::rarityRank).reversed();
             case COLOR -> Comparator.comparing(CollectionSearch::colorKey);
             case COUNT -> Comparator.comparingInt(Row::count).reversed();
+            case MANA_VALUE -> Comparator.comparingDouble(row -> row.isKnown() ? row.about().cmc() : 0);
         };
         if (query.descending()) {
             by = by.reversed();
