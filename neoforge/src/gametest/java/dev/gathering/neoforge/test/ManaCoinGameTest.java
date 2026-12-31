@@ -6,6 +6,7 @@ import dev.gathering.core.sealed.SealedProduct;
 import dev.gathering.core.sealed.SealedShelf;
 import dev.gathering.item.GatheringContent;
 import dev.gathering.village.ShopTrades;
+import dev.gathering.village.Shopkeepers;
 import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -15,6 +16,8 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.npc.villager.Villager;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.ItemCost;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.LootTable;
@@ -105,7 +108,7 @@ public final class ManaCoinGameTest {
             fewest = Math.min(fewest, coins);
             most = Math.max(most, coins);
         }
-        if (fewest < 3 || most > 6) {
+        if (fewest < 2 || most > 3) {
             helper.fail("A card shop's chest held between " + fewest + " and " + most
                     + " Mana Coins, which is not the few its loot table says");
             return;
@@ -158,6 +161,61 @@ public final class ManaCoinGameTest {
                 if (villager != null) {
                     villager.discard();
                 }
+                dev.gathering.server.CardShop.restockForTesting(was);
+            }
+        });
+    }
+
+    /**
+     * A shopkeeper hired while the shop took emeralds takes coins now, for everything they sell.
+     * <p>What is standing on a counter is kept as the shelf moves on, so that looking twice is not a restock -
+     * and it was kept price and all. A world older than the coin went on selling for emeralds: whatever had not
+     * left the shelf for good, and all of it to the first customer after every start.
+     */
+    @GameTest(template = "empty")
+    public static void aShopkeeperFromBeforeTheCoinTakesCoins(GameTestHelper helper) {
+        TestConfig.run(COLLECTING_ON, () -> {
+            SealedShelf shelf = SealedShelf.of(new MtgjsonProducts.Reading("tst", List.of(new SealedProduct(
+                    "pack-play", "Test play", "tst", "booster_pack", "play", 15,
+                    new SealedProduct.Contents(List.of(new SealedProduct.Booster("tst", "play")),
+                            List.of(), List.of(), List.of(), List.of()))), List.of()), 1);
+            Villager villager = Fixtures.shopkeeper(helper, 1);
+            villager.setPos(helper.absoluteVec(Vec3.atCenterOf(new BlockPos(1, 1, 1))));
+            helper.getLevel().addFreshEntity(villager);
+            Object was = dev.gathering.server.CardShop.stockForTesting(shelf);
+            try {
+                ItemStack pack = ShopTrades.at(1, 0).get(0).offer().getResult();
+                MerchantOffer old = new MerchantOffer(new ItemCost(Items.EMERALD, 2), pack, 12, 2, 0.05f);
+                old.increaseUses();
+                old.increaseUses();
+                villager.getOffers().clear();
+                villager.getOffers().add(old);
+
+                Shopkeepers.refresh(villager);
+                MerchantOffer now = villager.getOffers().getFirst();
+                if (villager.getOffers().size() != 1 || !now.getCostA().is(GatheringContent.MANA_COIN.get())
+                        || now.getCostA().getCount() != 1) {
+                    helper.fail("a pack that was on the counter for emeralds is still " + now.getCostA());
+                    return;
+                }
+                if (now.getUses() != 2) {
+                    helper.fail("bringing the price up to date restocked the shopkeeper");
+                    return;
+                }
+
+                // And before the shelf has been read, when there is nothing to put a price on.
+                dev.gathering.server.CardShop.stockForTesting(SealedShelf.EMPTY);
+                villager.getOffers().add(old);
+                Shopkeepers.refresh(villager);
+                if (villager.getOffers().size() != 1
+                        || !villager.getOffers().getFirst().getCostA().is(GatheringContent.MANA_COIN.get())) {
+                    helper.fail("with nothing read yet, a shopkeeper offered "
+                            + villager.getOffers().size() + " thing(s) and one was for emeralds");
+                    return;
+                }
+                helper.succeed();
+            } finally {
+                villager.discard();
                 dev.gathering.server.CardShop.restockForTesting(was);
             }
         });

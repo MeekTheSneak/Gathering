@@ -120,16 +120,22 @@ public final class ConfigEdit {
      * <p>A hash inside quotes is part of the value, not the start of a comment.
      */
     private static String trailingComment(String bare, int equals) {
+        int comment = commentAfter(bare, equals);
+        return comment < 0 ? "" : "  " + bare.substring(comment).strip();
+    }
+
+    /** Where the comment after a value on this line starts, or -1 where there is none. */
+    static int commentAfter(String bare, int equals) {
         boolean quoted = false;
         for (int at = equals + 1; at < bare.length(); at++) {
             char here = bare.charAt(at);
             if (here == '"') {
                 quoted = !quoted;
             } else if (here == '#' && !quoted) {
-                return "  " + bare.substring(at).strip();
+                return at;
             }
         }
-        return "";
+        return -1;
     }
 
     private static Edited appended(

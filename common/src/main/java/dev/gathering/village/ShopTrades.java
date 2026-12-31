@@ -35,17 +35,23 @@ public final class ShopTrades {
     /** How many times one trade can be taken before restocking, per level. */
     private static final int[] USES = {12, 8, 5, 4, 3};
 
-    /** What taking it once is worth to the shopkeeper, per level. */
-    private static final int[] EXPERIENCE = {2, 5, 10, 15, 30};
+    /**
+     * What taking it once is worth to the shopkeeper, per level.
+     * <p>As much as vanilla pays for the dearest trades, because from the second level up everything on this
+     * counter is one: a trade is a collector booster, a deck or a box, and a player finds six or seven coins an hour.
+     */
+    private static final int[] EXPERIENCE = {2, 10, 20, 30, 30};
 
     /**
-     * How far a price is allowed to drift, as vanilla scales it.
-     * <p>Not the price. Vanilla moves a trade around its base price with demand and with how
-     * a villager feels about you, and this is the multiplier on that - the same 0.05 an
-     * ordinary villager trade uses. What the thing is actually worth is
-     * {@link dev.gathering.core.sealed.SealedPrice}'s and is the same on every counter.
+     * How far a price is allowed to drift, as vanilla scales it: not at all.
+     * <p>Vanilla moves a trade around its base price with demand and with how a villager feels about
+     * you, by so many whole items at a time. That is a rounding on a price of twenty emeralds and the
+     * whole price on one of seven coins: a shopkeeper cured of being a zombie sold a seven-coin deck
+     * for one. What the thing is worth is
+     * {@link dev.gathering.core.sealed.SealedPrice}'s and is the same on every counter. A raid beaten
+     * off still earns a while of vanilla's own discount, which is a share of the price and not this.
      */
-    private static final float PRICE_DRIFT = 0.05f;
+    private static final float PRICE_DRIFT = 0f;
 
     private ShopTrades() {
     }
@@ -92,17 +98,8 @@ public final class ShopTrades {
                 // to sell it can price a booster lower or its block higher.
                 return null;
             }
-            // Falling back to what the mod ships with rather than to emeralds. The fallback is
-            // for a server that typed an item name wrong, and quietly selling for emeralds
-            // instead is the farmable economy the Mana Coin replaced, running again with
-            // nothing anywhere to say so.
-            Item coin = dev.gathering.item.GatheringContent.MANA_COIN.get();
-            Item loose = itemNamed(collecting.sealedPriceItem(), coin);
-            // A denomination worth one of the loose item is not a denomination: ShopPrice answers such
-            // a price with two piles of the same thing, so both piles are that thing. Reading the block
-            // setting anyway billed a hundred boosters as sixty-four Mana Coins and thirty-six
-            // emeralds on any server that followed the config's advice and set the loose item alone.
-            Item block = perBlock <= 1 ? loose : itemNamed(collecting.sealedPriceBlock(), coin);
+            Item loose = loose();
+            Item block = block();
 
             // The bigger pile first, so the trade reads as a price rather than as change.
             ItemCost first = price.blocks() > 0
@@ -117,6 +114,41 @@ public final class ShopTrades {
                     USES[tier], EXPERIENCE[tier], PRICE_DRIFT);
         }
 
+    }
+
+    /**
+     * What the shop takes.
+     * <p>Falling back to what the mod ships with rather than to emeralds. The fallback is
+     * for a server that typed an item name wrong, and quietly selling for emeralds
+     * instead is the farmable economy the Mana Coin replaced, running again with
+     * nothing anywhere to say so.
+     */
+    private static Item loose() {
+        return itemNamed(ServerSettings.get().collecting().sealedPriceItem(),
+                dev.gathering.item.GatheringContent.MANA_COIN.get());
+    }
+
+    /**
+     * And what it takes for the dear things.
+     * <p>A denomination worth one of the loose item is not a denomination: ShopPrice answers such
+     * a price with two piles of the same thing, so both piles are that thing. Reading the block
+     * setting anyway billed a hundred boosters as sixty-four Mana Coins and thirty-six
+     * emeralds on any server that followed the config's advice and set the loose item alone.
+     */
+    private static Item block() {
+        var collecting = ServerSettings.get().collecting();
+        return collecting.sealedPriceBlockWorth() <= 1 ? loose() : itemNamed(collecting.sealedPriceBlock(),
+                dev.gathering.item.GatheringContent.MANA_COIN.get());
+    }
+
+    /** Whether an offer asks for what this server's shop takes, and nothing else. */
+    static boolean isInWhatTheShopTakes(MerchantOffer offer) {
+        Item loose = loose();
+        Item block = block();
+        return java.util.stream.Stream.concat(
+                        java.util.stream.Stream.of(offer.getItemCostA()), offer.getItemCostB().stream())
+                .map(cost -> cost.item().value())
+                .allMatch(asked -> asked == loose || asked == block);
     }
 
     /** The item a server named, or the one it meant if it named something that is not one. */

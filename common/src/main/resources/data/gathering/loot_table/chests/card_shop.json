@@ -3,7 +3,7 @@
   "random_sequence": "gathering:chests/card_shop",
   "pools": [
     {
-      "rolls": { "type": "minecraft:uniform", "min": 2, "max": 4 },
+      "rolls": { "type": "minecraft:uniform", "min": 1, "max": 2 },
       "entries": [
         { "type": "gathering:sealed_product" }
       ]
@@ -14,19 +14,13 @@
         {
           "type": "minecraft:item",
           "name": "gathering:mana_coin",
-          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 3, "max": 6 } }
+          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 2, "max": 3 } }
         }
       ]
     },
     {
       "rolls": { "type": "minecraft:uniform", "min": 1, "max": 3 },
       "entries": [
-        {
-          "type": "minecraft:item",
-          "name": "minecraft:emerald",
-          "weight": 6,
-          "modifier": { "type": "minecraft:set_count", "count": { "type": "minecraft:uniform", "min": 1, "max": 4 } }
-        },
         {
           "type": "minecraft:item",
           "name": "minecraft:paper",
