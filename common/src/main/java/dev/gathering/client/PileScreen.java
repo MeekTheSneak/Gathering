@@ -194,10 +194,13 @@ public final class PileScreen extends ChildScreen {
         // full one, which is the whole window's worth of nothing this screen was shrunk to
         // stop doing.
 
-        // Wide enough for the cards, and for the writing above and below them, and no wider.
+        // Wide enough for the cards, for the writing above and below them and for the buttons, and no wider.
+        // A library is asked for and comes a moment later, so the first box is drawn round no cards at all.
+        int buttons = searchedMyOwnLibrary() ? SHUFFLE_WIDTH + GAP + DONE_WIDTH : DONE_WIDTH;
         int wanted = Math.max(
                 columns * (cardWidth + GAP) - GAP + MARGIN * 2,
-                Math.min(roomAcross, Math.max(widestLine(rows > shown), searching ? SEARCH_WIDTH : 0) + MARGIN * 2));
+                Math.min(roomAcross, Math.max(Math.max(widestLine(rows > shown), buttons),
+                        searching ? SEARCH_WIDTH : 0) + MARGIN * 2));
         int inTheGrid = sizedFor == 0
                 ? this.font.lineHeight * 2
                 : shown * (cardHeight + GAP) - GAP;

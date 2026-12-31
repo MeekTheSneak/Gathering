@@ -288,8 +288,7 @@ public final class DeckBuilderScreen extends ChildScreen {
             this.searchBox = new EditBox(this.font, MARGIN, SEARCH_TOP, searchWidth, 16,
                     Component.translatable("screen.gathering.collection.search"));
             this.searchBox.setMaxLength(CollectionQuery.MOST_CHARACTERS);
-            this.searchBox.setHint(
-                    Component.translatable("screen.gathering.collection.search_hint"));
+            this.searchBox.setHint(Component.translatable("screen.gathering.collection.search_hint"));
             this.searchBox.setValue(searching);
             // Typing marks the search dirty rather than sending one letter at a time. The
             // server drops a second search inside the same tick, and the one it dropped was

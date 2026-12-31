@@ -151,6 +151,7 @@ extends Button { -> extends dev.gathering.client.input.OlderButton {
 extends Button.Plain { -> extends dev.gathering.client.input.OlderButton {
 .gui.screen() -> .screen
 .gui.setScreen( -> .setScreen(
+.setHint(Component.translatable({key})) -> .setHint(Component.translatable({key}).withStyle(net.minecraft.ChatFormatting.DARK_GRAY))
 .gui.overlay() -> .getOverlay()
 import net.minecraft.client.renderer.RenderPipelines; ->
 extractRenderState( -> render(
