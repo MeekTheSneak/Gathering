@@ -20,8 +20,8 @@ what happens.
 | | |
 |---|---|
 | **Download** | [Gathering on CurseForge](https://www.curseforge.com/minecraft/mc-mods/gathering) |
-| **Minecraft** | 1.21.1 |
-| **Loaders** | NeoForge 21.1.1+, or Fabric Loader 0.15.11+ with Fabric API 0.102.0+ |
+| **Minecraft** | 26.3 |
+| **Loaders** | NeoForge 26.3.0.119+, or Fabric Loader 0.20.1+ with Fabric API 0.170.0+ |
 | **Players** | Singleplayer, LAN, or a dedicated server |
 | **Needs** | An internet connection the first time a card is looked up |
 | **License** | MIT |
@@ -60,9 +60,6 @@ what happens.
 - **Replays.** Watch a finished game back, step by step.
 - **Twelve looks.** Every panel and button is a texture, so a resource pack can restyle all of it.
   Choose a look in **Options > Video Settings**.
-- **Create, on NeoForge.** With Create installed, a Display Link writes a desk's standings,
-  pairings or clock, or a table's life totals, onto a board, and a Deployer tears boosters open.
-  With Create Aeronautics, tables can be built on its moving structures.
 
 ## Screenshots
 
@@ -79,18 +76,25 @@ what happens.
 
 ## Requirements
 
-- **Minecraft 1.21.1** and Java 21, which the Minecraft launcher provides.
-- **NeoForge 21.1.1 or newer** in the 21.1 line, **or** **Fabric Loader 0.15.11 or newer** with
-  **Fabric API 0.102.0+1.21.1 or newer**.
+- **Minecraft 26.3** and Java 25, which the Minecraft launcher provides.
+- **NeoForge 26.3.0.119 or newer** in the 26.3 line, **or** **Fabric Loader 0.20.1 or newer** with
+  **Fabric API 0.170.0+26.3 or newer**.
 - On a server, the mod on the server and on every client, at the same version.
 - An internet connection. The server looks cards up on Scryfall and reads set data from MTGJSON;
   each client downloads the card images it shows. A card seen once works offline after that.
+
+For **Minecraft 1.21.1**, use version 1.1.0. It is also the version that works with Create and Create
+Aeronautics, neither of which is out for 26.3.
 
 ## Installation
 
 1. Download the jar for your loader from [Gathering on CurseForge](https://www.curseforge.com/minecraft/mc-mods/gathering).
 2. Put it in the `mods` folder. On Fabric, put Fabric API there too.
 3. On a server, do the same on the server and on every player's game.
+
+**Moving a world up from 1.21.1.** Back it up first; Minecraft asks. If you make a new installation for
+26.3, copy the `config` folder over along with the world: `config/session.key` is what opens the games
+that were in progress. Without it, such a table says so and gives everybody their deck back.
 
 ## Getting started
 
@@ -188,7 +192,7 @@ the bulk file, ordinary play makes no card requests at all.
 
 ## Building from source
 
-Gradle needs **Java 21**. The first build downloads and decompiles Minecraft, which takes several
+Gradle needs **Java 25**. The first build downloads and decompiles Minecraft, which takes several
 minutes once.
 
 ```bash

@@ -62,9 +62,7 @@ server reads that one deck from Archidekt's public API. Nothing else is fetched 
 ## Libraries
 
 No third-party library is bundled in the mod's jars. JSON is read with Gson, from the copy
-Minecraft already ships. Create, Ponder, Flywheel, Registrate and Sable's companion are compiled
-against for the optional NeoForge integrations and never shipped; they are used only when a player
-has installed them.
+Minecraft already ships.
 
 ## Wizards of the Coast
 

@@ -2,6 +2,24 @@
 
 What each release changed, for players and server owners.
 
+## 1.2.0
+
+For Minecraft 26.3: NeoForge 26.3.0.119 or newer, or Fabric Loader 0.20.1 or newer with Fabric API
+0.170.0. A server and its players all need this version. Everything in 1.1.0 is in it.
+
+**Moving a world up from 1.21.1**
+
+- Tables, collections, display cases, decks, tournaments, replays and games in progress come along.
+  Back the world up first; Minecraft asks.
+- If you make a new installation for 26.3, copy the `config` folder over with the world. The games in
+  progress are locked with `config/session.key`. Without it, a table with a game on it says it cannot
+  open the game, and crouching and using it gives everybody their deck back.
+
+**Changed**
+
+- Create's Display Links and Deployers, and tables on Create Aeronautics ships, are not supported
+  here. Neither mod is out for 26.3. Version 1.1.0 for Minecraft 1.21.1 still works with both.
+
 ## 1.1.0
 
 For Minecraft 1.21.1, like 1.0.0. A server and its players all need this version.
