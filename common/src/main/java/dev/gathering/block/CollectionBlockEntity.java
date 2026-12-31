@@ -113,6 +113,7 @@ public class CollectionBlockEntity extends SavedBlockEntity {
         cards = null;
         revision++;
         setChanged();
+        dev.gathering.server.WorldSaves.soon(this);
     }
 
     /** How many of this card are in here, without building the whole value to find out. */

@@ -8,3 +8,10 @@ accessible	field	net/minecraft/world/level/levelgen/structure/pools/StructureTem
 # Every key mapping by name, which vanilla rebuilds its one-mapping-per-key lookup from. The table's verbs are
 # taken out of it so they never take a key from the game: see GatheringFabricClient.
 accessible	field	net/minecraft/client/KeyMapping	ALL	Ljava/util/Map;
+
+# Where the game writes players and chunks, so that a card that has changed hands is written on both sides of the
+# move at once and not up to five minutes apart: see WorldSaves, and SaveFiles, which is all that goes through here.
+# The world's own file is where 1.21.1 keeps the player whose single-player world it is.
+accessible	field	net/minecraft/server/MinecraftServer	playerDataStorage	Lnet/minecraft/world/level/storage/PlayerDataStorage;
+accessible	field	net/minecraft/server/MinecraftServer	storageSource	Lnet/minecraft/world/level/storage/LevelStorageSource$LevelStorageAccess;
+accessible	method	net/minecraft/server/level/ChunkMap	save	(Lnet/minecraft/world/level/chunk/ChunkAccess;)Z

@@ -129,6 +129,7 @@ public final class PodSignups {
         }
         if (putIn > 0) {
             table.setSignup(signup);
+            WorldSaves.soon(player);
         }
         if (quietly) {
             return putIn;

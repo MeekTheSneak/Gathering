@@ -187,6 +187,7 @@ public class DisplayCaseBlockEntity extends SavedBlockEntity {
             stacks.add(dev.gathering.item.CardItem.of(card));
         }
         setChanged();
+        dev.gathering.server.WorldSaves.soon(this);
         if (level != null) {
             // The card is drawn in the world, so every client that can see the block has to be told.
             level.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);

@@ -35,6 +35,7 @@ public final class ServerState {
         SealedLoot.clear();
         Finds.clear();
         ServerTicks.clear();
+        WorldSaves.clear();
         PackWrappers.clear();
         DeckVault.clear();
         // So the next world in this JVM reads its own key rather than the last one's. Its javadoc

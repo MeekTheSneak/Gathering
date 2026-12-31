@@ -76,6 +76,7 @@ public class PackItem extends Item {
             java.util.List<dev.gathering.core.story.CardStory.Chapter> stamps =
                     dev.gathering.server.CardStories.chaptersOnPack(stack);
             stack.shrink(1);
+            dev.gathering.server.WorldSaves.soon(opener);
             // Sneaking opens it where it stands; an ordinary right-click opens it by hand.
             // The server decides, because the server is what knows a pack came out at all -
             // and it already knows whether this player is sneaking, because that is synced.

@@ -143,6 +143,7 @@ public final class PocketCards {
                     dev.gathering.item.StoryComponent story =
                             stack.get(dev.gathering.registry.GatheringComponents.STORY.get());
                     stack.shrink(1);
+                    WorldSaves.soon(player);
                     return Optional.of(story == null
                             ? dev.gathering.core.story.CardStory.NONE : story.story());
                 }

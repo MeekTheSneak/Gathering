@@ -486,6 +486,7 @@ public class TableBlockEntity extends SavedBlockEntity {
     public void setSignup(PodSignup open) {
         this.signup = open;
         setChanged();
+        dev.gathering.server.WorldSaves.soon(this);
     }
 
     /**
@@ -498,6 +499,7 @@ public class TableBlockEntity extends SavedBlockEntity {
         this.signup = null;
         this.signupToHandBack = false;
         setChanged();
+        dev.gathering.server.WorldSaves.soon(this);
         return held;
     }
 
@@ -641,6 +643,7 @@ public class TableBlockEntity extends SavedBlockEntity {
         held.put(seat, new HeldDeck(deck, pool, owner));
         notLegal.remove(seat);
         setChanged();
+        dev.gathering.server.WorldSaves.soon(this);
     }
 
     /** Marks the deck held for this seat as not legal in the table's format, and played anyway. */
@@ -772,6 +775,7 @@ public class TableBlockEntity extends SavedBlockEntity {
             stakers.put(seat, who);
         }
         setChanged();
+        dev.gathering.server.WorldSaves.soon(this);
         return true;
     }
 
@@ -795,6 +799,7 @@ public class TableBlockEntity extends SavedBlockEntity {
         dev.gathering.core.ante.AntePot taken = pot;
         pot = dev.gathering.core.ante.AntePot.EMPTY;
         setChanged();
+        dev.gathering.server.WorldSaves.soon(this);
         return taken;
     }
 
@@ -860,6 +865,7 @@ public class TableBlockEntity extends SavedBlockEntity {
         held.clear();
         notLegal.clear();
         setChanged();
+        dev.gathering.server.WorldSaves.soon(this);
         // Seat order, for the same reason: this decides what order decks are handed back in.
         return java.util.Collections.unmodifiableMap(released);
     }
@@ -898,6 +904,7 @@ public class TableBlockEntity extends SavedBlockEntity {
             return Optional.empty();
         }
         setChanged();
+        dev.gathering.server.WorldSaves.soon(this);
         return Optional.of(released);
     }
 

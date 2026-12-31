@@ -174,6 +174,7 @@ public class DisplayCaseBlock extends HorizontalDirectionalBlock implements Enti
         // would empty the menu slot somebody is holding.
         if (!player.getAbilities().instabuild) {
             stack.shrink(1);
+            dev.gathering.server.WorldSaves.soon(player);
         }
         return InteractionResult.SUCCESS;
     }

@@ -68,6 +68,7 @@ public final class Handing {
         // whenever any one slot had room was the creative branch above again, a step removed -
         // a stack of sixty-four with room for four kept the four and deleted the sixty.
         to.getInventory().placeItemBackInInventory(stack.copyAndClear(), Prediction.SERVER_ONLY);
+        WorldSaves.soon(to);
     }
 
     /**

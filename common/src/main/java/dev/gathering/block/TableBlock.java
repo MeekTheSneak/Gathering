@@ -1092,6 +1092,7 @@ public class TableBlock extends BaseEntityBlock {
                         player.getUUID()));
 
         stack.shrink(1);
+        dev.gathering.server.WorldSaves.soon(player);
         player.sendSystemMessage(Component.translatable(
                 "message.gathering.deck_committed", deck.deckSize()));
         if (verdict.notLegal() != null && level instanceof net.minecraft.server.level.ServerLevel told) {

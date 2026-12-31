@@ -425,6 +425,7 @@ public final class CollectionView {
         for (CollectionBlockEntity.StoriedCard one : withStories) {
             collection.putStoried(one.card(), one.story());
         }
+        WorldSaves.soon(player);
         DeckItem.playAssembleSound(player);
         Notices.tell(player, Component.translatable(
                 "message.gathering.collection_swept", swept, collection.cards().total()));
@@ -829,6 +830,7 @@ public final class CollectionView {
         ItemStack left = held.copy();
         left.shrink(1);
         player.setItemInHand(hand, left);
+        WorldSaves.soon(player);
         player.sendSystemMessage(Component.translatable(
                 "message.gathering.collection_dissolved",
                 deck.name().isBlank()

@@ -246,6 +246,8 @@ public final class TradeSessions {
             int take = Math.min(still, stack.getCount());
             ItemStack moved = stack.copyWithCount(take);
             stack.shrink(take);
+            // Theirs as well as the other's: somebody who gives and gets nothing back is handed nothing.
+            WorldSaves.soon(player);
             left.put(card, still - take);
             taken.add(moved);
         }

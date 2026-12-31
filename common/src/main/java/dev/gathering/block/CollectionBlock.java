@@ -184,6 +184,7 @@ public class CollectionBlock extends BaseEntityBlock {
             }
         }
         stack.setCount(0);
+        dev.gathering.server.WorldSaves.soon(player);
         dev.gathering.server.Notices.tell(player, net.minecraft.network.chat.Component.translatable(
                 "message.gathering.collection_added", howMany, collection.cards().total()));
         return InteractionResult.SUCCESS;
